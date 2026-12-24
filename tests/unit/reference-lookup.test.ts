@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { ProjectIndex } from '../../src/core/project-index';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
+import { findFrontMatterIds } from '../../src/core/front-matter-ids';
 import { findRelatedEntries } from '../../src/core/related-entries';
 import { findIdAt, resolveId, suggestReferences } from '../../src/core/reference-lookup';
 import { ProjectIndexes } from '../../src/editor/project-indexes';
@@ -89,6 +90,39 @@ test('finds the ID under the cursor and never picks one of several entries', asy
     .map((entry) => entry.path), ['a.md', 'b.md']);
   strictEqual(suggestReferences('[[送信人', 5, twins)?.items.length, 2);
   deepStrictEqual(twins.entries[0]!.links, [{ id: 'evt_n7d4k2q9w3xp', line: 15, column: 8 }]);
+});
+
+test('finds undeclared IDs anywhere in the front matter without making them references', async () => {
+  const fog = await load('fog-harbor');
+  const id = 'chr_7km2x9qp4n8h';
+  const lines = [
+    '---', 'id: evt_aaaaaaaaaaaa', 'type: event', 'shifts:', '  - start: "20:00"',
+    `    keeper: ${id} # ${id}`, `    visitors: ["${id}", mara]`,
+    '    handover: {witness: chr_0000000000zz, id: cty_f3w8ma2k7d9p}',
+    `note: 見 ${id}`, `${id}: key`, 'topic: event_introduction', '---', '', id, '',
+  ];
+  for (const text of [lines.join('\n'), lines.join('\r\n'), '\uFEFF' + lines.join('\n')]) {
+    const found = findFrontMatterIds(text);
+    deepStrictEqual(found.map((token) => token.id),
+      [id, id, 'chr_0000000000zz', 'cty_f3w8ma2k7d9p', 'event_introduction']);
+    found.forEach((token) => strictEqual(text.slice(token.start, token.end), token.id));
+    const resolve = (offset: number) => {
+      const token = findIdAt(text, offset, fog);
+      return token && resolveId(fog, token).map(({ name }) => name);
+    };
+    deepStrictEqual(resolve(text.indexOf(id) + 5), ['送信人']);
+    deepStrictEqual(resolve(text.indexOf('"' + id) + 5), ['送信人']);
+    // The form alone proves nothing, so an ID that no entry uses leads nowhere.
+    deepStrictEqual(resolve(text.indexOf('chr_0000') + 5), []);
+    deepStrictEqual(resolve(text.indexOf('event_intro') + 5), []);
+    for (const part of ['# ' + id, '見 ' + id, id + ': key', 'mara']) {
+      strictEqual(resolve(text.indexOf(part) + 4), undefined, part);
+    }
+    const { entry, diagnostics } = parseEntryFile({ path: 'a.md', text }, fog.config);
+    deepStrictEqual([entry!.references.flatMap(({ values }) => values), diagnostics], [[], []]);
+  }
+  deepStrictEqual(findFrontMatterIds(`---\nkeeper: [${id}\n---\n`), []);
+  deepStrictEqual(findFrontMatterIds(`keeper: ${id}\n`), []);
 });
 
 test('lists declared relations in both directions once, without names from the text', async () => {

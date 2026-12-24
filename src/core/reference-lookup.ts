@@ -1,4 +1,5 @@
 import { searchEntries } from './entry-search';
+import { findFrontMatterIds } from './front-matter-ids';
 import type { EntryReference } from './project-config';
 import type { IndexedEntry, ProjectIndex } from './project-index';
 import { findWikilinks } from './wikilinks';
@@ -76,14 +77,18 @@ function readField(text: string, offset: number, index: ProjectIndex): FieldToke
   };
 }
 
-/** Finds the ID at a position in a reference field, a link or the entry's own `id` field. */
+/**
+ * Finds the ID at a position in a reference field, a link or the entry's own `id` field. Elsewhere
+ * in the front matter, it finds only values that have the form of a generated ID.
+ */
 export function findIdAt(text: string, offset: number, index: ProjectIndex): IdToken | undefined {
   const field = readField(text, offset, index);
-  if (field) {
+  if (field && (field.reference || field.field === 'id')) {
     const { id, start, end, target } = field;
-    return id && (field.reference || field.field === 'id') ? { id, start, end, target } : undefined;
+    return id ? { id, start, end, target } : undefined;
   }
-  return findWikilinks(text).find(({ start, end }) => offset >= start && offset <= end);
+  return (field ? findFrontMatterIds(text) : findWikilinks(text))
+    .find(({ start, end }) => offset >= start && offset <= end);
 }
 
 /** Returns every entry the ID can mean. The caller must not pick one of several. */

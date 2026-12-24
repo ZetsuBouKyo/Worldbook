@@ -182,6 +182,37 @@ async function checkCharacterSource(root: string): Promise<void> {
   strictEqual(readFileSync(event.path, 'utf8'), eventText);
 }
 
+/** Declared and undeclared fields each show the name once, and both lead to the entry. */
+async function checkUndeclaredIds(): Promise<void> {
+  const create = (type: string, name: string) => vscode.commands.executeCommand<CreatedEntry>(
+    'worldbook.createEntry', { type, name });
+  const actor = await create('character', '守夜人');
+  const event = await create('event', '守夜');
+  const document = await vscode.workspace.openTextDocument(event.path);
+  const edit = new vscode.WorkspaceEdit();
+  edit.insert(document.uri, new vscode.Position(1, 0), [
+    `participants: ["${actor.id}"]`, 'shifts:', `  - keeper: ${actor.id}`,
+    '    witness: chr_0000000000zz', '',
+  ].join('\n'));
+  await vscode.workspace.applyEdit(edit);
+  await document.save();
+  const hints = await vscode.commands.executeCommand<vscode.InlayHint[]>(
+    'vscode.executeInlayHintProvider', document.uri,
+    new vscode.Range(0, 0, document.lineCount, 0));
+  deepStrictEqual(hints.map(({ label, position }) => [label, position.line]).sort(),
+    [['守夜人', 1], ['守夜人', 3]]);
+  strictEqual(hints.find(({ position }) => position.line === 3)!.position.character,
+    document.lineAt(3).text.length);
+  const keeper = new vscode.Position(3, 16);
+  const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+    'vscode.executeHoverProvider', document.uri, keeper);
+  match(hovers.flatMap(({ contents }) => contents)
+    .map((item) => (item as vscode.MarkdownString).value).join(), /守夜人/);
+  const targets = await vscode.commands.executeCommand<vscode.Location[]>(
+    'vscode.executeDefinitionProvider', document.uri, keeper);
+  deepStrictEqual(targets.map(({ uri }) => uri.fsPath), [vscode.Uri.file(actor.path).fsPath]);
+}
+
 async function checkNamesFollowRename({ related }: WorldbookViews): Promise<void> {
   const create = (type: string, name: string) => vscode.commands.executeCommand<CreatedEntry>(
     'worldbook.createEntry', { type, name });
@@ -530,6 +561,7 @@ export async function run(): Promise<void> {
   await checkSearch();
   await checkCharacterIdea();
   await checkCharacterSource(root);
+  await checkUndeclaredIds();
   await checkNamesFollowRename(extension.exports as WorldbookViews);
   await checkBackground(root, extension.exports as WorldbookViews);
   await checkHandoff(root, extension.exports as WorldbookViews);

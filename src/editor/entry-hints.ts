@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { readFrontMatter } from '../core/entry';
 import { getEntryExcerpt } from '../core/entry-name';
 import { parseEntry } from '../core/entry-parser';
+import { findFrontMatterIds } from '../core/front-matter-ids';
 import { findIdAt, resolveId } from '../core/reference-lookup';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { findWikilinks } from '../core/wikilinks';
@@ -83,9 +84,18 @@ export function registerEntryHints(
           ...(entry?.references ?? []),
           { target: undefined, values: entry?.knownBy ?? [] },
         ];
+        const listed = new Set<string>();
         for (const { target, values } of fields) {
           for (const { id, line, column } of values) {
+            listed.add(line + ':' + id);
             add(new vscode.Position(line - 1, column - 1 + id.length), id, target);
+          }
+        }
+        for (const { id, end } of findFrontMatterIds(text)) {
+          const position = document.positionAt(end);
+          // A declared field already added its hint, using the target type.
+          if (!listed.has(position.line + 1 + ':' + id)) {
+            add(position, id);
           }
         }
         const body = readFrontMatter(text)?.body ?? text;
