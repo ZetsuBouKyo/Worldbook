@@ -1,6 +1,13 @@
+---
+status: open
+priority: normal
+topic: 引用與連結
+source: 實際使用時發現
+---
+
 # U4 巢狀欄位的引用
 
-[清單](README.md) · 狀態：待討論
+[清單](README.md)
 
 ## 現況
 

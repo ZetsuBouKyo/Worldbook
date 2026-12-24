@@ -1,6 +1,13 @@
+---
+status: open
+priority: normal
+topic: 建立與整理條目
+source: 實際使用時發現
+---
+
 # U6 新條目的預設狀態
 
-[清單](README.md) · 狀態：待討論
+[清單](README.md)
 
 ## 現況
 

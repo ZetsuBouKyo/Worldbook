@@ -1,6 +1,13 @@
+---
+status: open
+priority: normal
+topic: 說明與規劃
+source: 實際使用時發現
+---
+
 # U12 內容的揭露時機
 
-[清單](README.md) · 狀態：待討論
+[清單](README.md)
 
 ## 現況
 

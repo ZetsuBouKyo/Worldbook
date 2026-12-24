@@ -1,6 +1,13 @@
+---
+status: open
+priority: normal
+topic: 識別與檢查
+source: 實際使用時發現
+---
+
 # U9 自訂識別欄位的重複檢查
 
-[清單](README.md) · 狀態：待討論
+[清單](README.md)
 
 ## 現況
 

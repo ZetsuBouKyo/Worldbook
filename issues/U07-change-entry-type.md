@@ -1,6 +1,13 @@
+---
+status: open
+priority: normal
+topic: 建立與整理條目
+source: 實際使用時發現
+---
+
 # U7 轉換條目類型
 
-[清單](README.md) · 狀態：待討論
+[清單](README.md)
 
 ## 現況
 

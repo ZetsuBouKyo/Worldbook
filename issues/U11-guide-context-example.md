@@ -1,6 +1,13 @@
+---
+status: open
+priority: normal
+topic: 說明與規劃
+source: 實際使用時發現
+---
+
 # U11 創作背景與手動交付的說明
 
-[清單](README.md) · 狀態：待討論
+[清單](README.md)
 
 ## 現況
 

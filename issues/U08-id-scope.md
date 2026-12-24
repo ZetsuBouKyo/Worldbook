@@ -1,6 +1,13 @@
+---
+status: open
+priority: normal
+topic: 識別與檢查
+source: 實際使用時發現
+---
+
 # U8 ID 的唯一範圍
 
-[清單](README.md) · 狀態：待討論
+[清單](README.md)
 
 ## 現況
 

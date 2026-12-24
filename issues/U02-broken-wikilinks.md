@@ -1,6 +1,13 @@
+---
+status: decided
+priority: normal
+topic: 引用與連結
+source: 實際使用時發現
+---
+
 # U2 內文連結失效時的提示
 
-[清單](README.md) · 狀態：已接受
+[清單](README.md)
 
 ## 現況
 

@@ -1,6 +1,13 @@
+---
+status: decided
+priority: normal
+topic: 說明與規劃
+source: 實際使用時發現
+---
+
 # U10 ID 格式是否定案
 
-[清單](README.md) · 狀態：已接受
+[清單](README.md)
 
 ## 現況
 
