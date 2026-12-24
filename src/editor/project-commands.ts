@@ -2,19 +2,21 @@ import * as vscode from 'vscode';
 import { IdAllocationError } from '../core/entry';
 import { ConfigError } from '../core/project-config';
 import { createEntry } from './entry-files';
+import { pickEntry } from './entry-picker';
 import type { LiveProjects } from './live-projects';
 import { initializeProject, ProjectPathError, readProject } from './project-files';
 
 async function withFolder<T>(
   action: (folder: vscode.WorkspaceFolder, file: vscode.Uri) => Promise<T>,
+  preferred?: vscode.WorkspaceFolder,
 ): Promise<T | undefined> {
   const { workspace, window, l10n } = vscode;
   const folders = workspace.workspaceFolders ?? [];
-  const folder = folders.length > 1
+  const folder = preferred ?? (folders.length > 1
     ? await window.showWorkspaceFolderPick({
         placeHolder: l10n.t('Choose a Worldbook project folder'),
       })
-    : folders[0];
+    : folders[0]);
   if (!folder && folders.length > 1) {
     return;
   }
@@ -84,6 +86,7 @@ export function registerProjectCommands(
           return;
         }
         const entry = await createEntry(folder.uri.fsPath, config, key, name);
+        projects.schedule(vscode.Uri.file(entry.path));
         await window.showTextDocument(vscode.Uri.file(entry.path), { preview: false });
         return entry;
       }),
@@ -108,6 +111,28 @@ export function registerProjectCommands(
         return result;
       }),
     ),
+    commands.registerCommand('worldbook.searchEntries', (query?: unknown) => {
+      // The file being edited decides the project; otherwise the author chooses one.
+      const uri = window.activeTextEditor?.document.uri;
+      return withFolder(async (folder) => {
+        const config = await readProject(folder.uri.fsPath);
+        const index = config && await projects.current(folder);
+        if (!index) {
+          void window.showWarningMessage(
+            l10n.t('Initialize this folder as a Worldbook project first.'),
+          );
+          return;
+        }
+        const entry = await pickEntry(
+          folder.name, config, index, typeof query === 'string' ? query : '');
+        if (!entry) {
+          return;
+        }
+        const file = vscode.Uri.joinPath(folder.uri, entry.path);
+        await window.showTextDocument(file, { preview: false });
+        return { id: entry.id, path: file.fsPath };
+      }, uri && vscode.workspace.getWorkspaceFolder(uri));
+    }),
     commands.registerCommand('worldbook.rebuildIndex', () =>
       withFolder(async (folder) => {
         const index = await projects.rebuild(folder);

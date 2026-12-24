@@ -99,11 +99,13 @@ class LiveProject {
     }
     this.changed.add(path);
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      const paths = [...this.changed];
-      this.changed.clear();
-      this.runInBackground(() => this.indexes.update(this.root, paths));
-    }, UPDATE_DELAY_MS);
+    this.timer = setTimeout(() => this.flush(), UPDATE_DELAY_MS);
+  }
+
+  /** Includes changes that are still waiting for the update delay. */
+  current(): Promise<ProjectIndex | undefined> {
+    this.flush();
+    return this.indexes.get(this.root);
   }
 
   start(): void {
@@ -120,6 +122,15 @@ class LiveProject {
     this.watcher.dispose();
     this.diagnostics.dispose();
     this.indexes.delete(this.root);
+  }
+
+  private flush(): void {
+    clearTimeout(this.timer);
+    if (this.changed.size) {
+      const paths = [...this.changed];
+      this.changed.clear();
+      this.runInBackground(() => this.indexes.update(this.root, paths));
+    }
   }
 
   private runInBackground(work: () => Promise<ProjectIndex | undefined>): void {
@@ -176,7 +187,7 @@ export class LiveProjects implements vscode.Disposable {
     const { workspace } = vscode;
     const schedule = ({ uri }: vscode.TextDocument) => {
       if (/\.md$/i.test(uri.path)) {
-        this.projects.forEach((project) => project.schedule(uri));
+        this.schedule(uri);
       }
     };
     this.subscriptions.push(
@@ -189,6 +200,15 @@ export class LiveProjects implements vscode.Disposable {
       }),
     );
     workspace.workspaceFolders?.forEach((folder) => this.add(folder));
+  }
+
+  /** Reports a changed file without waiting for the file watcher. */
+  schedule(uri: vscode.Uri): void {
+    this.projects.forEach((project) => project.schedule(uri));
+  }
+
+  async current(folder: vscode.WorkspaceFolder): Promise<ProjectIndex | undefined> {
+    return this.projects.get(folder.uri.toString())?.current();
   }
 
   async rebuild(folder: vscode.WorkspaceFolder): Promise<ProjectIndex | undefined> {

@@ -37,6 +37,7 @@ async function checkLiveDiagnostics(root: string, actor: CreatedEntry): Promise<
     strictEqual(await vscode.workspace.applyEdit(edit), true);
   };
 
+  const body = document.getText();
   // Unsaved edits are checked, and undoing them removes the result.
   await insert('countries: [cty_unknown]\n');
   strictEqual(document.isDirty, true);
@@ -46,7 +47,13 @@ async function checkLiveDiagnostics(root: string, actor: CreatedEntry): Promise<
   strictEqual(problem.message, vscode.env.language === 'zh-tw'
     ? '此專案沒有 ID 為「cty_unknown」的條目。'
     : 'No entry in this project has the ID "cty_unknown".');
-  await vscode.commands.executeCommand('undo');
+  // Undo acts on the focused editor, which another window can briefly interrupt.
+  for (let attempt = 0; attempt < 50 && document.isDirty; attempt++) {
+    await vscode.window.showTextDocument(document);
+    await vscode.commands.executeCommand('undo');
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  strictEqual(document.getText(), body);
   await expectProblems(root, {});
 
   // Another program deletes and restores the target of a saved reference.
@@ -80,6 +87,54 @@ async function checkLiveDiagnostics(root: string, actor: CreatedEntry): Promise<
   await expectProblems(root, { '.worldbook/config.yaml': ['project-unavailable'] });
   writeFileSync(config, source);
   await expectProblems(root, {});
+}
+
+// Searches, moves down the list, accepts and returns the entry that was opened.
+async function searchAndOpen(query: string, position = 0): Promise<CreatedEntry | undefined> {
+  let isDone = false;
+  const result = vscode.commands.executeCommand<CreatedEntry | undefined>(
+    'worldbook.searchEntries', query);
+  void result.then(() => { isDone = true; }, () => { isDone = true; });
+  await new Promise((done) => setTimeout(done, 500));
+  for (let step = 0; step < position; step++) {
+    await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext');
+  }
+  for (let attempt = 0; attempt < 20 && !isDone; attempt++) {
+    await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  if (!isDone) {
+    await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+  }
+  return result;
+}
+
+async function checkSearch(): Promise<void> {
+  // The editor closes pickers when its window loses focus, which other programs can cause.
+  await vscode.workspace.getConfiguration('workbench.quickOpen')
+    .update('closeOnFocusLost', false, vscode.ConfigurationTarget.Global);
+  const create = (name: string) => vscode.commands.executeCommand<CreatedEntry>(
+    'worldbook.createEntry', { type: 'character', name });
+  const twins = [await create('雪'), await create('雪')];
+  const other = await create('守門人');
+  const document = await vscode.workspace.openTextDocument(other.path);
+  const edit = new vscode.WorkspaceEdit();
+  edit.insert(document.uri, new vscode.Position(1, 0),
+    'aliases: [雪中客]\nformer_names: [燈塔看守]\n');
+  await vscode.workspace.applyEdit(edit);
+  strictEqual(await document.save(), true);
+  const sources = [...twins, other].map(({ path }) => readFileSync(path, 'utf8'));
+
+  for (const query of ['守門人', '雪中客', '燈塔看守', other.id]) {
+    await vscode.window.showTextDocument(vscode.Uri.file(twins[0]!.path));
+    strictEqual((await searchAndOpen(query))?.id, other.id, query);
+    strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, other.path);
+  }
+  // Both entries with the same name can be reached from the list.
+  const opened = [await searchAndOpen('雪', 0), await searchAndOpen('雪', 1)];
+  deepStrictEqual(opened.map((entry) => entry?.id).sort(), twins.map(({ id }) => id).sort());
+  strictEqual(await searchAndOpen('不存在的人'), undefined);
+  deepStrictEqual([...twins, other].map(({ path }) => readFileSync(path, 'utf8')), sources);
 }
 
 export async function run(): Promise<void> {
@@ -132,5 +187,6 @@ export async function run(): Promise<void> {
   const damaged = join(root, 'notes/lore/facts/damaged.md');
   writeFileSync(damaged, '---\nid: [\n---\n');
   deepStrictEqual(await rebuild(), { entries: 3, problemFiles: 1 });
+  await checkSearch();
   writeFileSync(report, vscode.env.language, { flag: 'wx' });
 }
