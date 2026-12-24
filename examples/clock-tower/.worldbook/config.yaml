@@ -2,6 +2,7 @@ schema_version: 1
 project_id: example-clock-tower
 language: zh_tw
 name_field: name_zh_tw
+search_fields: [name_en]
 exclude: [notes/views, notes/proposals, notes/archive, notes/ideas]
 types:
   country:

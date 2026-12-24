@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildContext } from '../../src/context/build-context';
 import { chooseEntry, createTask } from '../../src/context/task';
+import { searchEntries } from '../../src/core/entry-search';
 import { hashBody } from '../../src/core/summary-hash';
 import { createEntry, TemplateMissingError } from '../../src/editor/entry-files';
 import { readProject } from '../../src/editor/project-files';
@@ -16,6 +17,9 @@ test('the example project is valid and shows what its guide describes', async ()
   deepStrictEqual(index.problems, []);
   strictEqual(new Set(index.entries.map(({ type }) => type)).size, index.config.types.length);
   strictEqual(index.entries.some(({ body }) => body.includes('雙胞胎')), false);
+
+  deepStrictEqual(searchEntries(index, 'lamp').map(({ entry, key }) => [entry.name, key]),
+    [['賣燈人', 'name_en']]);
 
   const rule = index.entries.find(({ name }) => name === '敲鐘的規矩')!;
   strictEqual(rule.summaryHash, hashBody(rule.body));

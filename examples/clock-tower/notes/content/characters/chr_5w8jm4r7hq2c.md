@@ -2,6 +2,7 @@
 id: chr_5w8jm4r7hq2c
 type: character
 name_zh_tw: 賣燈人
+name_en: Lamp Seller
 status: draft
 name_status: temporary
 countries: [cty_4h8mq2w7kx9d]

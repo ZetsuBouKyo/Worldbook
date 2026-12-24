@@ -2,6 +2,7 @@
 id: chr_9t3vk6p2ndx7
 type: character
 name_zh_tw: 修鐘人
+name_en: Clock Mender
 status: spec
 name_status: temporary
 aliases: [拿鑰匙的人]

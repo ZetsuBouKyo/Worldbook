@@ -432,7 +432,7 @@ async function checkSearch(): Promise<void> {
   const document = await vscode.workspace.openTextDocument(other.path);
   const edit = new vscode.WorkspaceEdit();
   edit.insert(document.uri, new vscode.Position(1, 0),
-    'aliases: [雪中客]\nformer_names: [燈塔看守]\n');
+    'aliases: [雪中客]\nformer_names: [燈塔看守]\nname_en: Gatekeeper\n');
   await vscode.workspace.applyEdit(edit);
   strictEqual(await document.save(), true);
   const sources = [...twins, other].map(({ path }) => readFileSync(path, 'utf8'));
@@ -442,6 +442,19 @@ async function checkSearch(): Promise<void> {
     strictEqual((await searchAndOpen(query))?.id, other.id, query);
     strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, other.path);
   }
+  // A key becomes searchable as soon as the configuration lists it, without a reload.
+  await vscode.window.showTextDocument(document);
+  strictEqual(await searchAndOpen('gatekeeper'), undefined);
+  const config = join(vscode.workspace.workspaceFolders![0]!.uri.fsPath, '.worldbook/config.yaml');
+  writeFileSync(config, readFileSync(config, 'utf8')
+    .replace(/^name_field: .+$/m, '$&\nsearch_fields: [name_en]'));
+  const deadline = Date.now() + 15000;
+  let named = await searchAndOpen('gatekeeper');
+  while (!named && Date.now() < deadline) {
+    await new Promise((done) => setTimeout(done, 100));
+    named = await searchAndOpen('gatekeeper');
+  }
+  strictEqual(named?.id, other.id);
   // Both entries with the same name can be reached from the list.
   const opened = [await searchAndOpen('雪', 0), await searchAndOpen('雪', 1)];
   deepStrictEqual(opened.map((entry) => entry?.id).sort(), twins.map(({ id }) => id).sort());
