@@ -1,0 +1,36 @@
+schema_version: 1
+project_id: star-harbor
+language: zh_tw
+name_field: name_zh_tw
+exclude: [notes/views, notes/proposals, notes/archive, notes/ideas]
+types:
+  country:
+    label: 國度
+    prefix: cty
+    directory: notes/content/countries
+  character:
+    label: 角色
+    prefix: chr
+    directory: notes/content/characters
+    references:
+      countries: {target: country, many: true}
+  event:
+    label: 事件
+    prefix: evt
+    directory: notes/lore/events
+    references:
+      participants: {target: character, many: true}
+  relationship:
+    label: 關係
+    prefix: rel
+    directory: notes/lore/relationships
+    references:
+      from: {target: character, many: false}
+      to: {target: character, many: false}
+      event: {target: event, many: false}
+  fact:
+    label: 事實
+    prefix: fct
+    directory: notes/lore/facts
+    references:
+      event: {target: event, many: false}
