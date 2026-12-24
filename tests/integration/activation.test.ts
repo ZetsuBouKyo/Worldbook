@@ -407,7 +407,7 @@ async function checkGuide(): Promise<void> {
     const text = readFileSync(vscode.Uri.joinPath(extensionUri, 'docs', file).fsPath, 'utf8');
     // The package has no other pages, so every link has to stay inside these two.
     for (const [, target] of text.matchAll(/\]\(([^)]+)\)/g)) {
-      match(target!, /^(?:guide|format)\.md(?:#.+)?$/);
+      match(target!, /^(?:(?:guide|format)\.md(?:#.+)?|#.+)$/);
     }
   }
   await vscode.commands.executeCommand('worldbook.openGuide');
