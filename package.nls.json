@@ -4,6 +4,7 @@
   "initializeProject": "Initialize Project",
   "showTypes": "Show Entry Types",
   "searchEntries": "Search Entries",
+  "showImages": "Show Images of This Entry",
   "createCharacter": "Create Character from an Idea",
   "createCharacterFromSource": "Create Character from Selection or Page",
   "relatedView": "Related Entries",

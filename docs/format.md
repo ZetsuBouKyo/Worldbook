@@ -47,6 +47,7 @@ types:
 | `exclude` | 不讀取的資料夾，不分大小寫 |
 | `types` | 條目類型。`prefix` 是新 ID 的前綴，`directory` 是存放位置，`template` 可省略 |
 | `references` | 存放其他條目 ID 的欄位。`target` 須為已宣告的類型，`many: true` 表示清單，省略時只存一個 ID |
+| `images` | 可省略。尋找條目圖片的路徑，見[圖片路徑](#圖片路徑) |
 
 路徑使用正斜線，不可指向專案外部或使用目錄連結。引用欄位、名稱欄與 `search_fields` 不可互相重複，也不可與下節的固定欄位同名，否則設定檔無法載入。
 
@@ -58,6 +59,33 @@ types:
     prefix: pln
     directory: notes/content/planets
 ```
+
+### 圖片路徑
+
+`images` 是可省略的清單，用來尋找各條目的圖片，供[瀏覽條目的圖片](guide.md#瀏覽條目的圖片)使用。放在類型底下，與 `references` 對齊。
+
+```yaml
+  character:
+    label: 角色
+    prefix: chr
+    directory: notes/content/characters
+    references:
+      countries: {target: country, many: true}
+    images:
+      - {label: 肖像, path: "pictures/portraits/{picture_key}/{looks}/**/*"}
+      - {label: 場景, path: "pictures/scenes/{countries.picture_key}/{picture_key}_*"}
+```
+
+| 寫法 | 說明 |
+|---|---|
+| `{looks}` | 代入目前條目的欄位。清單會逐一比對，沒有對應的資料夾時只是沒有結果 |
+| `{countries.picture_key}` | 沿著 `references` 宣告的欄位，代入所引用條目的欄位。引用多個條目時逐一比對 |
+| `*` | 比對一層資料夾或檔名中的任意文字 |
+| `**` | 比對任意層資料夾，須單獨成一段 |
+
+路徑從專案根目錄算起，使用正斜線，第一層須為固定的資料夾名稱。最後一段比對檔名，不寫副檔名，支援 PNG、JPG、WebP、GIF 與 SVG。大小寫視為相同。
+
+欄位沒有填寫，或值含有斜線、萬用字元等不能當檔名的符號時，略過該條規則，避免列出其他條目的圖。`exclude` 的資料夾、名稱以 `.` 開頭的資料夾與連結不會讀取。
 
 ## 條目
 

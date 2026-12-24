@@ -4,6 +4,7 @@
   "initializeProject": "初始化專案",
   "showTypes": "顯示條目類型",
   "searchEntries": "搜尋條目",
+  "showImages": "顯示此條目的圖片",
   "createCharacter": "從一句話建立人物",
   "createCharacterFromSource": "從選文或本頁建立人物",
   "relatedView": "相關條目",

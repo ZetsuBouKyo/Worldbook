@@ -1,6 +1,6 @@
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { languageProfile, runInHost } from '../host';
 
@@ -29,6 +29,46 @@ test('keep a memo for each project after reopening with an empty profile', async
     rmSync(shared, { recursive: true, force: true, maxRetries: 5 });
   }
 });
+
+// One orange pixel.
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64');
+
+test('show the images of the entry in the active editor', () =>
+  runInHost('integration/gallery.test.js', 'en', (profile) => {
+    const rule = (label: string, path: string) => ({ label, path });
+    const files: Record<string, string | Buffer> = {
+      '.gitignore': '/pictures/\n',
+      '.worldbook/config.yaml': JSON.stringify({
+        schema_version: 1, project_id: 'lamp-street', language: 'zh_tw', name_field: 'name',
+        types: {
+          character: {
+            label: '角色', prefix: 'chr', directory: 'notes/characters',
+            images: [
+              rule('肖像', 'pictures/portraits/{picture_key}/{looks}/**/*'),
+              rule('場景', 'pictures/scenes/*/{picture_key}_*'),
+            ],
+          },
+          town: { label: '城鎮', prefix: 'twn', directory: 'notes/towns' },
+        },
+      }),
+      'notes/characters/chr_seller.md': '---\nid: chr_seller\ntype: character\nname: 賣燈人\n' +
+        'picture_key: lamp_seller\nlooks: [young, old]\n---\n',
+      'notes/characters/chr_keeper.md': '---\nid: chr_keeper\ntype: character\nname: 修鐘人\n' +
+        'looks: [old]\n---\n',
+      'notes/towns/twn_harbor.md': '---\nid: twn_harbor\ntype: town\nname: 燈港\n---\n',
+      'pictures/portraits/lamp_seller/old/front.png': PIXEL,
+      'pictures/portraits/lamp_seller/young/front.png': PIXEL,
+      'pictures/portraits/clock_keeper/old/front.png': PIXEL,
+      'pictures/scenes/market/lamp_seller_01.png': PIXEL,
+    };
+    const root = join(profile, 'lamp-street');
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), content);
+    }
+    return root;
+  }));
 
 for (const roots of [['fog-harbor', 'star-harbor'], ['star-harbor', 'fog-harbor']]) {
   test(`keep both P1 projects separate with ${roots[0]} first`, () =>

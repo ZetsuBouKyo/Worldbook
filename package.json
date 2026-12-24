@@ -44,6 +44,12 @@
         "category": "Worldbook"
       },
       {
+        "command": "worldbook.showImages",
+        "title": "%showImages%",
+        "category": "Worldbook",
+        "icon": "$(file-media)"
+      },
+      {
         "command": "worldbook.createCharacter",
         "title": "%createCharacter%",
         "category": "Worldbook"
@@ -239,6 +245,11 @@
         }
       ],
       "view/title": [
+        {
+          "command": "worldbook.showImages",
+          "when": "view == worldbook.related",
+          "group": "navigation"
+        },
         {
           "command": "worldbook.previewContext",
           "when": "view == worldbook.context",

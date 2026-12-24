@@ -1,4 +1,6 @@
 import { parseDocument } from 'yaml';
+import { parseImagePath } from './image-rules';
+import type { ImageRule } from './image-rules';
 import { PROPOSAL_DIRECTORY } from './proposal';
 
 export interface EntryReference {
@@ -15,6 +17,7 @@ export interface EntryType {
   directory: string;
   template?: string;
   references: EntryReference[];
+  images: ImageRule[];
 }
 
 // Keys with a fixed meaning cannot be redeclared as name, search or reference fields.
@@ -70,6 +73,26 @@ function references(value: unknown, owner: string): EntryReference[] {
   });
 }
 
+function images(value: unknown, owner: string, fields: readonly EntryReference[]): ImageRule[] {
+  const name = owner + '.images';
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new ConfigError(name);
+  }
+  return value.map((item, position) => {
+    const field = name + '[' + position + ']';
+    const data = mapping(item, field);
+    const segments = parseImagePath(
+      text(data.path, field + '.path'), fields.map((reference) => reference.field));
+    if (!segments) {
+      throw new ConfigError(field + '.path');
+    }
+    return { label: text(data.label, field + '.label'), segments };
+  });
+}
+
 // Use portable project-relative paths, including when reading Windows projects elsewhere.
 function relativePath(value: unknown, field: string): string {
   const path = text(value, field);
@@ -107,6 +130,7 @@ export function parseProjectConfig(source: string): ProjectConfig {
     if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(prefix)) {
       throw new ConfigError(key + '.prefix');
     }
+    const declared = references(item.references, key);
     return {
       key: text(key, 'types'),
       label: text(item.label, key + '.label'),
@@ -115,7 +139,8 @@ export function parseProjectConfig(source: string): ProjectConfig {
       template: item.template === undefined
         ? undefined
         : relativePath(item.template, key + '.template'),
-      references: references(item.references, key),
+      references: declared,
+      images: images(item.images, key, declared),
     };
   });
   const nameField = text(data.name_field, 'name_field');
