@@ -1,18 +1,43 @@
 # 開發環境與測試規範
 
-本頁定義 0.1 的開發基準與驗收方式。[A1](tasks/A.md) 建立專案骨架後才會提供建置與測試指令，[D5](tasks/D.md) 負責打包。目前尚無可執行的 npm 專案或 VSIX。
+本頁定義 0.1 的開發基準與驗收方式。[A1](tasks/A.md) 已提供建置與測試指令。[D5](tasks/D.md) 才會加入 VSIX 打包。開發用的 `worldbook-local` 與 `0.1.0-dev.0` 是暫用識別與版號，尚未發布。
 
 ## 開發環境
 
 | 工具 | 專案基準 | 核對方式與用途 |
 |---|---|---|
 | Node.js | 24.x LTS | `node --version`。用於建置與獨立執行核心測試。版本狀態見 [Node.js 發行表](https://nodejs.org/en/about/previous-releases)。 |
-| npm | 11.x | `npm --version`。統一用 npm 管理依賴。A1 將實際使用的完整版本寫入 `package.json` 的 `packageManager`。 |
+| npm | 11.x | `npm --version`。統一用 npm 管理依賴，驗收基準為 `packageManager` 記錄的 11.6.2。 |
 | VS Code | 桌面穩定版 1.151.1 起，限 1.x | `code --version` 或「說明 → 關於」。以 [P2 實測環境](tests/P2.md) 作為初始驗收下限，A1 設定 `engines.vscode` 為 `^1.151.1`。這是專案選定的測試起點，尚未證明更早版本不相容。 |
 
 原始碼遵循[程式碼與架構規範](ARCHITECTURE.md)。TypeScript、VS Code 型別、測試與打包工具列入本機開發依賴，透過 npm scripts 執行。型別採用不高於最低支援版本的穩定 API。開發用 Node.js 版本不代表擴充主機的執行環境，涉及編輯器的行為必須在實際主機驗證。
 
 發布前在最低支援版與當時最新的相容桌面穩定版重跑整合測試，版本相同時只跑一次。調整下限時同步更新[擴充資訊清單](https://code.visualstudio.com/api/references/extension-manifest)、型別、測試紀錄與發布說明。
+
+## 在專案根目錄執行
+
+```sh
+npm ci
+npm run build
+npm run test:unit
+npm run test:integration
+```
+
+修改 TypeScript 後先重新建置，兩組測試都執行 `out/` 內的編譯結果。單元測試使用 Node.js 內建測試工具。整合測試另由 Node.js 啟動本機 VS Code，無須自動下載編輯器。若自動偵測失敗，將 `VSCODE_EXECUTABLE_PATH` 設為桌面版執行檔的絕對路徑，不要指向 CLI 批次檔。
+
+若開發機僅有 Node.js，且已將 npm 解壓至本機的 `.tools/npm/`，可用 `node .tools/npm/bin/npm-cli.js` 代替上述指令開頭的 `npm`。此目錄不納入版本控制。
+
+### 語言測試
+
+預設以獨立的英文設定檔啟動，驗證指令能喚起擴充及回傳英文訊息。另測繁中時，以下 PowerShell 指令將語言套件安裝至獨立測試目錄。首次安裝需連網，請勿指定日常設定檔。
+
+```powershell
+$env:WORLDBOOK_TEST_ZH_TW_DIR = Join-Path $PWD '.tools/locale-test'
+code --user-data-dir "$env:WORLDBOOK_TEST_ZH_TW_DIR/user" --extensions-dir "$env:WORLDBOOK_TEST_ZH_TW_DIR/extensions" --install-extension MS-CEINTL.vscode-language-pack-zh-hant
+npm run test:integration
+```
+
+若首次啟動回報實際語言為 `en`，檢查測試設定檔是否已產生 `user/languagepacks.json`，再重新執行整合測試。必須實際回報 `zh-tw` 且訊息為「世界書已啟動。」才算繁中通過。清除該環境變數後恢復預設測試。
 
 ## 依賴與建置流程
 
@@ -21,7 +46,7 @@
 3. **編譯及測試。** 按下表順序執行。任何一步失敗就先處理該錯誤，保留失敗紀錄。建置及測試不得更改已追蹤的原稿、範例或鎖檔。
 4. **交付。** D5 從通過測試的提交產生 VSIX，包含離線執行所需的程式、依賴與範本。依[發布前檢查](CONTRIBUTING.md#公開與發布前檢查)核對成品，再交給 D6 在乾淨環境驗收同一個檔案。
 
-| 預定指令 | 建立時機 | 成功條件 |
+| 指令 | 建立時機 | 成功條件 |
 |---|---|---|
 | `npm run build` | A1 | 嚴格型別檢查與編譯成功，產生資訊清單所指定的擴充入口。 |
 | `npm run test:unit` | A1 | 不啟動 VS Code 即可執行核心測試。 |

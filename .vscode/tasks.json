@@ -1,0 +1,12 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Worldbook: build",
+      "type": "process",
+      "command": "node",
+      "args": ["node_modules/typescript/bin/tsc", "-p", "tsconfig.json"],
+      "problemMatcher": "$tsc"
+    }
+  ]
+}

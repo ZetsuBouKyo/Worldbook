@@ -8,6 +8,7 @@
 *.log
 
 # Build and test output
+/.tools/
 node_modules/
 out/
 dist/

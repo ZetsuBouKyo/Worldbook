@@ -1,0 +1,35 @@
+{
+  "name": "worldbook",
+  "displayName": "Worldbook",
+  "description": "%description%",
+  "version": "0.1.0-dev.0",
+  "publisher": "worldbook-local",
+  "private": true,
+  "packageManager": "npm@11.6.2",
+  "engines": {
+    "node": "24.x",
+    "npm": "11.x",
+    "vscode": "^1.151.1"
+  },
+  "main": "./out/src/extension.js",
+  "l10n": "./l10n",
+  "contributes": {
+    "commands": [
+      {
+        "command": "worldbook.showStatus",
+        "title": "%showStatus%",
+        "category": "Worldbook"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test:unit": "node --test --test-reporter=tap \"out/tests/unit/**/*.test.js\"",
+    "test:integration": "node --test --test-reporter=tap out/tests/integration/run.js"
+  },
+  "devDependencies": {
+    "@types/node": "22.18.6",
+    "@types/vscode": "1.150.0",
+    "typescript": "5.9.3"
+  }
+}
