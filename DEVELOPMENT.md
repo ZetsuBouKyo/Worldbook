@@ -51,6 +51,7 @@ npm run test:integration
 | `npm run build` | A1 | 嚴格型別檢查與編譯成功，產生資訊清單所指定的擴充入口。 |
 | `npm run test:unit` | A1 | 不啟動 VS Code 即可執行核心測試。 |
 | `npm run test:integration` | A1 | 在隔離的 [Extension Development Host](https://code.visualstudio.com/api/working-with-extensions/testing-extension) 載入擴充，驗證啟動及已實作的編輯器行為。 |
+| `npm run benchmark` | D4 | 在實際主機以 1,000 與 10,000 份合成文件各量測五輪，列出中位數與範圍。只記錄結果，不設通過門檻。 |
 | `npm run package:vsix` | D5 | 用專案鎖定的[打包工具](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)建立本機 VSIX，核對版本與內容，不自動發布。 |
 
 測試指令必須回報執行、失敗與略過數量。必要案例失敗時回傳非零結束碼。零案例或必要案例未執行時不得判為通過。

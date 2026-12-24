@@ -292,7 +292,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test:unit": "node --test --test-reporter=tap \"out/tests/unit/**/*.test.js\"",
-    "test:integration": "node --test --test-reporter=tap out/tests/integration/run.js"
+    "test:integration": "node --test --test-reporter=tap out/tests/integration/run.js",
+    "benchmark": "node out/tests/performance/run.js"
   },
   "devDependencies": {
     "@types/node": "22.18.6",
