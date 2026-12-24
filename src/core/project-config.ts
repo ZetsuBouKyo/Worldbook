@@ -18,7 +18,8 @@ export interface EntryType {
 
 // Keys with a fixed meaning cannot be redeclared as the name field or as references.
 export const RESERVED_FIELDS: readonly string[] = [
-  'id', 'type', 'status', 'name_status', 'aliases', 'former_names', '__proto__',
+  'id', 'type', 'status', 'name_status', 'aliases', 'former_names', 'keywords',
+  'visibility', 'external_use', 'known_by', 'summary', 'summary_short', 'summary_hash', '__proto__',
 ];
 
 export interface ProjectConfig {

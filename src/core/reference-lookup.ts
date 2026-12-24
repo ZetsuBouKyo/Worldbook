@@ -60,8 +60,11 @@ function readField(text: string, offset: number, index: ProjectIndex): FieldToke
   const start = offset - left.length;
   const type = /^type:[ \t]*["']?([^\s"'#]+)/m.exec(header)?.[1];
   const field = key[1]!;
-  const reference = index.config.types.find((item) => item.key === type)?.references
-    .find((item) => item.field === field);
+  const { types } = index.config;
+  // Any entry can record who knows it, without declaring the field for each type.
+  const reference = field === 'known_by'
+    ? { field, target: types.find(({ key }) => key === 'character')?.key ?? '', isMany: true }
+    : types.find((item) => item.key === type)?.references.find((item) => item.field === field);
   return {
     field,
     reference,

@@ -1,0 +1,279 @@
+import { relative } from 'node:path';
+import * as vscode from 'vscode';
+import { buildContext } from '../context/build-context';
+import type { ContextItem, ContextResult, OmittedEntry } from '../context/build-context';
+import { renderContext } from '../context/render-context';
+import { getParagraphAt } from '../context/scan';
+import type { ScanInput } from '../context/scan';
+import { createTask, getSettings } from '../context/task';
+import type { ContextTask } from '../context/task';
+import { readFrontMatter } from '../core/entry';
+import type { ProjectIndex } from '../core/project-index';
+import {
+  describeBlocker, describeCause, describeNotice, describeReason, getModeLabel, getSectionLabel,
+} from './context-labels';
+import { getEntryLabel, getTypeLabel } from './entry-label';
+import type { LiveProjects } from './live-projects';
+
+const SCAN_DELAY_MS = 300;
+const PREVIEW_SCHEME = 'worldbook-context';
+
+interface SettingNode {
+  kind: 'setting';
+  label: string;
+  value: string;
+  command: string;
+}
+
+interface GroupNode {
+  kind: 'group';
+  label: string;
+  children: ContextNode[];
+}
+
+interface MessageNode {
+  kind: 'message';
+  label: string;
+  isError: boolean;
+}
+
+export interface EntryNode {
+  kind: 'entry';
+  folder: vscode.WorkspaceFolder;
+  item: ContextItem | OmittedEntry;
+}
+
+export type ContextNode = SettingNode | GroupNode | MessageNode | EntryNode;
+
+export interface ContextSnapshot {
+  folder: vscode.WorkspaceFolder;
+  index: ProjectIndex;
+  task: ContextTask;
+  result: ContextResult;
+}
+
+/** Shows what would be handed over for the current task, and why. */
+export class ContextView
+implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvider {
+  private readonly changed = new vscode.EventEmitter<void>();
+  private readonly previewChanged = new vscode.EventEmitter<vscode.Uri>();
+  readonly onDidChangeTreeData = this.changed.event;
+  readonly onDidChange = this.previewChanged.event;
+  private readonly scans = new Map<string, ScanInput>();
+  private readonly tasks = new Map<string, ContextTask>();
+  private folder?: vscode.WorkspaceFolder;
+  private isFrozen = false;
+  private timer?: NodeJS.Timeout;
+
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly projects: LiveProjects,
+  ) {
+    const { window, workspace } = vscode;
+    this.readEditor(window.activeTextEditor);
+    context.subscriptions.push(
+      this.changed,
+      this.previewChanged,
+      window.createTreeView('worldbook.context', { treeDataProvider: this }),
+      workspace.registerTextDocumentContentProvider(PREVIEW_SCHEME, this),
+      projects.onDidUpdate(() => this.refresh()),
+      window.onDidChangeActiveTextEditor((editor) => this.scheduleScan(editor)),
+      window.onDidChangeTextEditorSelection(({ textEditor }) => this.scheduleScan(textEditor)),
+      { dispose: () => clearTimeout(this.timer) },
+    );
+  }
+
+  /** Stops or resumes following the cursor. */
+  toggleFrozen(): void {
+    this.isFrozen = !this.isFrozen;
+    if (!this.isFrozen) {
+      this.readEditor(vscode.window.activeTextEditor);
+    }
+    this.refresh();
+  }
+
+  getTask(folder: vscode.WorkspaceFolder): ContextTask {
+    const key = this.keyOf(folder);
+    const task = this.tasks.get(key) ??
+      { ...createTask(), ...this.context.workspaceState.get<Partial<ContextTask>>(key) };
+    this.tasks.set(key, task);
+    return task;
+  }
+
+  /** Remembers the task in the editor's own storage. It never changes project files. */
+  async setTask(folder: vscode.WorkspaceFolder, task: ContextTask): Promise<void> {
+    this.tasks.set(this.keyOf(folder), task);
+    await this.context.workspaceState.update(this.keyOf(folder), task);
+    this.refresh();
+  }
+
+  async getSnapshot(folder = this.folder): Promise<ContextSnapshot | undefined> {
+    const index = folder && await this.projects.current(folder).catch(() => undefined);
+    if (!folder || !index) {
+      return undefined;
+    }
+    const task = this.getTask(folder);
+    const scan = this.scans.get(this.keyOf(folder)) ?? { text: '' };
+    return { folder, index, task, result: buildContext(index, task, scan) };
+  }
+
+  getPreviewUri(folder: vscode.WorkspaceFolder): vscode.Uri {
+    return vscode.Uri.from({
+      scheme: PREVIEW_SCHEME, path: '/' + folder.name + '.md', query: folder.uri.toString(),
+    });
+  }
+
+  async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
+    const folder = vscode.workspace.workspaceFolders
+      ?.find((item) => item.uri.toString() === uri.query);
+    const snapshot = folder && await this.getSnapshot(folder);
+    return snapshot
+      ? renderContext(snapshot.result, snapshot.task, snapshot.index.config.language)
+      : '';
+  }
+
+  async getChildren(node?: ContextNode): Promise<ContextNode[]> {
+    if (node) {
+      return node.kind === 'group' ? node.children : [];
+    }
+    const snapshot = await this.getSnapshot();
+    return snapshot ? this.listNodes(snapshot) : [];
+  }
+
+  getTreeItem(node: ContextNode): vscode.TreeItem {
+    const { ThemeIcon, TreeItem, TreeItemCollapsibleState } = vscode;
+    if (node.kind === 'entry') {
+      return this.getEntryItem(node);
+    }
+    if (node.kind === 'group') {
+      return new TreeItem(node.label, TreeItemCollapsibleState.Expanded);
+    }
+    const item = new TreeItem(node.label);
+    if (node.kind === 'message') {
+      item.tooltip = node.label;
+      item.iconPath = new ThemeIcon(node.isError ? 'error' : 'info');
+    } else {
+      item.description = node.value;
+      item.tooltip = node.value;
+      item.iconPath = new ThemeIcon('gear');
+      item.command = { command: node.command, title: node.label };
+    }
+    return item;
+  }
+
+  private getEntryItem({ folder, item: selected }: EntryNode): vscode.TreeItem {
+    const { l10n, ThemeIcon } = vscode;
+    const { entry, reasons, priority } = selected;
+    const isOmitted = 'cause' in selected;
+    const notices = isOmitted ? [] : selected.notices;
+    const outcome = isOmitted
+      ? describeCause(selected.cause)
+      : [
+          l10n.t('about {0} tokens', selected.tokens),
+          ...(selected.detail === 'summary' ? [l10n.t('Summary')] : []),
+        ].join(' · ');
+    const item = new vscode.TreeItem(getEntryLabel(entry));
+    item.description = ['P' + priority, outcome, describeReason(reasons[0]!)].join(' · ');
+    item.tooltip = [
+      entry.path, ...new Set(reasons.map(describeReason)), ...notices.map(describeNotice),
+    ].join('\n');
+    const needsCare = notices.some((notice) => notice !== 'confirm-external');
+    item.iconPath = new ThemeIcon(isOmitted ? 'circle-slash' : needsCare ? 'warning' : 'check');
+    item.contextValue = isOmitted ? 'omitted' : 'included';
+    item.command = {
+      command: 'vscode.open',
+      title: l10n.t('Open source'),
+      arguments: [vscode.Uri.joinPath(folder.uri, entry.path)],
+    };
+    return item;
+  }
+
+  private listNodes({ folder, index, task, result }: ContextSnapshot): ContextNode[] {
+    const { l10n } = vscode;
+    const settings = getSettings(task);
+    const none = l10n.t('Not set');
+    const nameOf = (id?: string) => {
+      const entry = id === undefined ? undefined : index.entriesById.get(id)?.[0];
+      return entry
+        ? [getEntryLabel(entry), getTypeLabel(entry, index)].filter(Boolean).join(' · ')
+        : id ?? none;
+    };
+    const setting = (label: string, value: string, command: string): SettingNode =>
+      ({ kind: 'setting', label, value, command: 'worldbook.' + command });
+    const message = (label: string, isError = false): MessageNode =>
+      ({ kind: 'message', label, isError });
+    const group = (label: string, items: (ContextItem | OmittedEntry)[]): ContextNode[] =>
+      items.length
+        ? [{ kind: 'group', label, children: items.map((item) => ({ kind: 'entry', folder, item })) }]
+        : [];
+    const { background, available } = result.tokens;
+    const images = result.imagesOfUnknownCost;
+    return [
+      ...result.blockers.map((blocker) => message(describeBlocker(blocker), true)),
+      message(l10n.t('Estimated background: {0} of {1} tokens', background, available)),
+      ...(images
+        ? [message(l10n.t('Cost of {0} images is unknown and not included', images))]
+        : []),
+      setting(l10n.t('Mode'), getModeLabel(task.mode), 'contextMode'),
+      setting(l10n.t('Story position'), nameOf(task.position), 'contextPosition'),
+      setting(l10n.t('Viewpoint'),
+        task.viewpoint === undefined ? l10n.t('Author') : nameOf(task.viewpoint),
+        'contextViewpoint'),
+      setting(l10n.t('Instructions'), task.instruction || none, 'contextInstruction'),
+      setting(l10n.t('Creative limits'),
+        Object.values(task.limits ?? {}).filter(Boolean).join(' / ') || none, 'contextLimits'),
+      setting(l10n.t('Range and budget'), l10n.t('{0} layers, {1} entries, {2} tokens',
+        settings.depth, settings.candidateLimit, settings.backgroundLimit), 'contextSettings'),
+      setting(l10n.t('Output order'), task.sectionOrder.map(getSectionLabel).join(' → '),
+        'contextOrder'),
+      setting(l10n.t('Follow the cursor'), this.isFrozen ? l10n.t('Paused') : l10n.t('On'),
+        'contextFreeze'),
+      ...group(l10n.t('Included, in output order'), result.items),
+      ...group(l10n.t('Left out, only shown here'), result.omitted),
+    ];
+  }
+
+  private keyOf(folder: vscode.WorkspaceFolder): string {
+    return 'context:' + folder.uri.toString();
+  }
+
+  private refresh(): void {
+    this.changed.fire();
+    vscode.workspace.textDocuments
+      .filter(({ uri }) => uri.scheme === PREVIEW_SCHEME)
+      .forEach(({ uri }) => this.previewChanged.fire(uri));
+  }
+
+  private scheduleScan(editor?: vscode.TextEditor): void {
+    clearTimeout(this.timer);
+    if (!this.isFrozen) {
+      this.timer = setTimeout(() => {
+        if (this.readEditor(editor)) {
+          this.refresh();
+        }
+      }, SCAN_DELAY_MS);
+    }
+  }
+
+  // Panels and previews have no folder, so the last text stays in use while they are open.
+  private readEditor(editor?: vscode.TextEditor): boolean {
+    const document = editor?.document;
+    const folder = document && vscode.workspace.getWorkspaceFolder(document.uri);
+    if (!editor || !document || !folder || document.languageId !== 'markdown') {
+      return false;
+    }
+    const markdown = document.getText();
+    const body = readFrontMatter(markdown)?.body ?? markdown;
+    const offset = document.offsetAt(editor.selection.active) - (markdown.length - body.length);
+    const text = document.getText(editor.selection) ||
+      (offset < 0 ? '' : getParagraphAt(body, offset));
+    const currentPath = relative(folder.uri.fsPath, document.uri.fsPath).replaceAll('\\', '/');
+    const key = this.keyOf(folder);
+    const previous = this.scans.get(key);
+    const isSame = this.folder === folder && previous?.text === text &&
+      previous.currentPath === currentPath;
+    this.folder = folder;
+    this.scans.set(key, { text, currentPath });
+    return !isSame;
+  }
+}

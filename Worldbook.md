@@ -210,7 +210,10 @@ countries: [cty_f3w8ma2k7d9p]
 | `version` | 可選發行計畫，與世界內時間、公開權限分開 |
 | `keywords / tags` | 前者觸發設定，後者分類，也可只用名稱 |
 | `summary_short / summary` | 可選短摘要、一般摘要。原文更動後提醒可能過期 |
-| `visibility / external_use` | 可選作者／玩家範圍與外部使用規則。預設作者專用、外部傳送須預覽確認。禁止外送者不可加入外部交付 |
+| `summary_hash` | 作者確認摘要時由工具寫入的原文指紋。與目前原文不符時標示過期，未填時標示未確認 |
+| `visibility` | 可選作者或玩家範圍，`author / player`，預設 `author` |
+| `external_use` | `allowed / confirm / forbidden`。未填視為 `confirm`，外送前須預覽確認。無法辨識的值按 `forbidden` 處理並提示。禁止外送者不可加入外部交付 |
+| `known_by` | 可選，知道這項內容的角色 ID 清單。未填代表沒有記錄，不推定任何角色知情 |
 | `context` | 選用的觸發、預算優先級、輸出位置等覆寫。一般條目使用模式預設即可 |
 
 ### 維護原則

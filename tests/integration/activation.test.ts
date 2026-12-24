@@ -222,6 +222,94 @@ async function checkNamesFollowRename({ related }: WorldbookViews): Promise<void
   await vscode.commands.executeCommand('worldbook.related.focus');
 }
 
+/** Accepts the item at a position of the picker that a command opens. */
+async function acceptItem(command: string, position: number): Promise<void> {
+  let isDone = false;
+  const result = vscode.commands.executeCommand('worldbook.' + command);
+  void result.then(() => { isDone = true; }, () => { isDone = true; });
+  await new Promise((done) => setTimeout(done, 500));
+  for (let step = 0; step < position; step++) {
+    await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext');
+  }
+  for (let attempt = 0; attempt < 20 && !isDone; attempt++) {
+    await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  strictEqual(isDone, true, command);
+}
+
+async function checkBackground(root: string, { background }: WorldbookViews): Promise<void> {
+  const folder = vscode.workspace.workspaceFolders![0]!;
+  const write = (path: string, fields: string, body: string) => {
+    const file = join(root, path);
+    writeFileSync(file, '---\n' + fields + '\n---\n\n' + body + '\n');
+    return vscode.Uri.file(file);
+  };
+  write('notes/lore/facts/fct_tide.md', 'id: fct_tide\ntype: fact\nstatus: spec\n' +
+    'name_zh_tw: 潮汐規則\nkeywords: [潮汐鐘]\nsummary: 漲潮時鐘會倒轉', '漲潮時鐘會倒轉。');
+  write('notes/lore/facts/fct_secret.md', 'id: fct_secret\ntype: fact\nstatus: spec\n' +
+    'name_zh_tw: 鐘匠身世\nkeywords: [潮汐鐘]\nexternal_use: forbidden', 'WB_HOST_NO_EXPORT');
+  await vscode.commands.executeCommand('worldbook.rebuildIndex');
+  const diary = vscode.Uri.file(join(root, 'notes', '場景.md'));
+  writeFileSync(diary.fsPath, '第一段沒有線索。\n\n她停下潮汐鐘。\n');
+
+  const nodes = async () => (await background.getChildren()).flatMap((node) =>
+    node.kind === 'group' ? node.children : [node]);
+  const states = async () => Object.fromEntries((await nodes()).flatMap((node) =>
+    node.kind === 'entry'
+      ? [[node.item.entry.id, background.getTreeItem(node).contextValue]] : []));
+  const waitFor = async (expected: Record<string, string>) => {
+    const deadline = Date.now() + 5000;
+    while (JSON.stringify(await states()) !== JSON.stringify(expected) && Date.now() < deadline) {
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    deepStrictEqual(await states(), expected);
+  };
+  const entryNode = async (id: string) => (await nodes()).find((node) =>
+    node.kind === 'entry' && node.item.entry.id === id);
+
+  // The paragraph at the cursor decides, without selecting anything.
+  await vscode.window.showTextDocument(diary, { selection: new vscode.Range(0, 0, 0, 0) });
+  await waitFor({});
+  await vscode.window.showTextDocument(diary, { selection: new vscode.Range(2, 0, 2, 0) });
+  await waitFor({ fct_tide: 'included', fct_secret: 'omitted' });
+
+  // Pinning a forbidden entry changes nothing. Requiring it is reported as a problem.
+  await vscode.commands.executeCommand('worldbook.contextPin', await entryNode('fct_secret'));
+  deepStrictEqual(await states(), { fct_tide: 'included', fct_secret: 'omitted' });
+  await vscode.commands.executeCommand('worldbook.contextRequire', await entryNode('fct_secret'));
+  strictEqual((await background.getSnapshot())!.result.blockers[0]!.code, 'required-blocked');
+  await vscode.commands.executeCommand('worldbook.previewContext');
+  const preview = await vscode.workspace.openTextDocument(background.getPreviewUri(folder));
+  match(preview.getText(), /潮汐規則[^]*漲潮時鐘會倒轉/);
+  strictEqual(/鐘匠|NO_EXPORT|fct_/.test(preview.getText()), false);
+  strictEqual(preview.isDirty, false);
+  // Moving to the preview keeps the scene that was scanned.
+  deepStrictEqual(await states(), { fct_tide: 'included', fct_secret: 'omitted' });
+
+  await vscode.commands.executeCommand('worldbook.contextExclude', await entryNode('fct_tide'));
+  deepStrictEqual(await states(), { fct_secret: 'omitted', fct_tide: 'omitted' });
+  await vscode.commands.executeCommand('worldbook.contextClearChoice', await entryNode('fct_tide'));
+  await vscode.commands.executeCommand('worldbook.contextClearChoice',
+    await entryNode('fct_secret'));
+  await acceptItem('contextMode', 2);
+  strictEqual(background.getTask(folder).mode, 'free-ideas');
+  await acceptItem('contextSettings', 0);
+  deepStrictEqual(background.getTask(folder).overrides, { depth: 1 });
+  const labels = (await nodes()).map((node) => background.getTreeItem(node).description);
+  strictEqual(labels.includes(vscode.env.language === 'zh-tw' ? '自由發想' : 'Free ideas'), true);
+
+  await vscode.commands.executeCommand('worldbook.contextImages',
+    vscode.Uri.file(join(root, '..', 'outside.png')));
+  deepStrictEqual(background.getTask(folder).attachments, []);
+
+  const tide = await vscode.window.showTextDocument(
+    vscode.Uri.file(join(root, 'notes/lore/facts/fct_tide.md')));
+  await vscode.commands.executeCommand('worldbook.confirmSummary');
+  match(tide.document.getText(), /\nsummary: 漲潮時鐘會倒轉\nsummary_hash: sha256-[0-9a-f]{16}\n---/);
+  await tide.document.save();
+}
+
 async function checkSearch(): Promise<void> {
   // The editor closes pickers when its window loses focus, which other programs can cause.
   await vscode.workspace.getConfiguration('workbench.quickOpen')
@@ -304,5 +392,6 @@ export async function run(): Promise<void> {
   await checkCharacterIdea();
   await checkCharacterSource(root);
   await checkNamesFollowRename(extension.exports as WorldbookViews);
+  await checkBackground(root, extension.exports as WorldbookViews);
   writeFileSync(report, vscode.env.language, { flag: 'wx' });
 }

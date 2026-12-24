@@ -8,6 +8,11 @@ import { findWikilinks } from './wikilinks';
 const STATUSES = ['idea', 'draft', 'spec', 'deprecated'] as const;
 const NAME_STATUSES = ['unnamed', 'temporary', 'confirmed'] as const;
 
+const VISIBILITIES = ['author', 'player'] as const;
+const EXTERNAL_USES = ['allowed', 'confirm', 'forbidden'] as const;
+
+export type Visibility = (typeof VISIBILITIES)[number];
+export type ExternalUse = (typeof EXTERNAL_USES)[number];
 export type EntryStatus = (typeof STATUSES)[number];
 export type NameStatus = (typeof NAME_STATUSES)[number];
 
@@ -58,6 +63,16 @@ export interface ParsedEntry {
   nameStatus?: NameStatus;
   aliases: string[];
   formerNames: string[];
+  keywords: string[];
+  visibility: Visibility;
+  /** Unset means `confirm`. An unreadable value means `forbidden`, so a typo cannot leak text. */
+  externalUse: ExternalUse;
+  /** Characters who know this entry. Undefined means that nobody recorded it. */
+  knownBy?: ReferenceValue[];
+  summary?: string;
+  summaryShort?: string;
+  /** Fingerprint of the text for which the author confirmed the summary. */
+  summaryHash?: string;
   references: ParsedReference[];
   /** IDs linked from the text as `[[ID]]` or `[[ID|text]]`. */
   links: ReferenceValue[];
@@ -217,6 +232,13 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
   const names = (field: string) => reader.list(field).map((item) => item.id);
   const aliases = names('aliases');
   const formerNames = names('former_names');
+  const keywords = names('keywords');
+  const visibility = reader.choice('visibility', VISIBILITIES) ?? 'author';
+  const isUseSet = ![undefined, null, ''].includes(fields.external_use as string | undefined);
+  const externalUse = reader.choice('external_use', EXTERNAL_USES) ??
+    (isUseSet ? 'forbidden' : 'confirm');
+  const isKnowledgeSet = fields.known_by !== undefined && fields.known_by !== null;
+  const knownBy = isKnowledgeSet ? reader.list('known_by') : undefined;
   const references = (typeConfig?.references ?? []).map(({ field, target, isMany }) => ({
     field,
     target,
@@ -232,6 +254,13 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
       nameStatus,
       aliases,
       formerNames,
+      keywords,
+      visibility,
+      externalUse,
+      knownBy,
+      summary: reader.text('summary'),
+      summaryShort: reader.text('summary_short'),
+      summaryHash: reader.text('summary_hash'),
       references,
       links: findWikilinks(header.body).map(({ id: linked, start }) => ({
         id: linked,

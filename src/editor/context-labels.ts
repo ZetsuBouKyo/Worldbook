@@ -1,0 +1,98 @@
+import * as vscode from 'vscode';
+import type { Blocker, Notice, OmissionCause } from '../context/build-context';
+import type { Reason } from '../context/scan';
+import type { ContextMode, Section } from '../context/task';
+import { getEntryLabel } from './entry-label';
+
+export function getModeLabel(mode: ContextMode): string {
+  const { l10n } = vscode;
+  return {
+    'new-character': l10n.t('New character'),
+    'new-chapter': l10n.t('New chapter'),
+    'free-ideas': l10n.t('Free ideas'),
+  }[mode];
+}
+
+export function getSectionLabel(section: Section): string {
+  const { l10n } = vscode;
+  return {
+    world: l10n.t('World and places'),
+    time: l10n.t('Events and time'),
+    people: l10n.t('Characters and relations'),
+    other: l10n.t('Other settings'),
+  }[section];
+}
+
+export function describeReason({ kind, term = '', field = '', from }: Reason): string {
+  const { l10n } = vscode;
+  const source = from ? getEntryLabel(from) : '';
+  switch (kind) {
+    case 'required':
+      return l10n.t('Required by you');
+    case 'pinned':
+      return l10n.t('Pinned by you');
+    case 'position':
+      return l10n.t('Story position');
+    case 'viewpoint':
+      return l10n.t('Viewpoint character');
+    case 'current':
+      return l10n.t('Entry being edited');
+    case 'name':
+      return l10n.t('Name in the text: {0}', term);
+    case 'alias':
+      return l10n.t('Alias in the text: {0}', term);
+    case 'keyword':
+      return l10n.t('Keyword in the text: {0}', term);
+    case 'reference':
+      return l10n.t('Referenced by {0} ({1})', source, field);
+    case 'link':
+      return from ? l10n.t('Linked from {0}', source) : l10n.t('Linked in the scanned text');
+    case 'backlink':
+      return l10n.t('Refers to {0}', source);
+  }
+}
+
+export function describeCause(cause: OmissionCause): string {
+  const { l10n } = vscode;
+  return {
+    'external-forbidden': l10n.t('Must not leave the project'),
+    deprecated: l10n.t('Deprecated'),
+    'not-known': l10n.t('The viewpoint character does not know this'),
+    'knowledge-unrecorded': l10n.t('No record that the viewpoint character knows this'),
+    excluded: l10n.t('Excluded by you'),
+    'candidate-limit': l10n.t('Over the entry limit'),
+    'over-budget': l10n.t('No room left'),
+  }[cause];
+}
+
+export function describeNotice(notice: Notice): string {
+  const { l10n } = vscode;
+  return {
+    unsettled: l10n.t('Not settled yet'),
+    'ambiguous-name': l10n.t('Several entries share this name'),
+    'confirm-external': l10n.t('Confirm before handing over'),
+    'knowledge-unrecorded': l10n.t('No record that the viewpoint character knows this'),
+    'summary-stale': l10n.t('The summary may be out of date'),
+    'summary-unconfirmed': l10n.t('The summary was never confirmed'),
+    'summary-missing': l10n.t('No summary, so the full text is used'),
+    'mentions-forbidden': l10n.t('Mentions an entry that must not leave the project'),
+  }[notice];
+}
+
+export function describeBlocker(blocker: Blocker): string {
+  const { l10n } = vscode;
+  switch (blocker.code) {
+    case 'required-blocked':
+      return l10n.t('{0} is required but cannot be included: {1}',
+        getEntryLabel(blocker.entry), describeCause(blocker.cause));
+    case 'required-over-budget':
+      return l10n.t(
+        'Required text is about {0} tokens over the limit. Raise it, use a summary or narrow down.',
+        blocker.missing);
+    case 'instruction-mentions-forbidden':
+      return l10n.t('Your instructions mention {0}, which must not leave the project.',
+        getEntryLabel(blocker.entry));
+    case 'id-missing':
+      return l10n.t('No entry in this project has the ID "{0}".', blocker.id);
+  }
+}

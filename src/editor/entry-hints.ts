@@ -78,7 +78,12 @@ export function registerEntryHints(
             }
           }
         };
-        for (const { target, values } of parseEntry(text, index.config).entry?.references ?? []) {
+        const { entry } = parseEntry(text, index.config);
+        const fields = [
+          ...(entry?.references ?? []),
+          { target: undefined, values: entry?.knownBy ?? [] },
+        ];
+        for (const { target, values } of fields) {
           for (const { id, line, column } of values) {
             add(new vscode.Position(line - 1, column - 1 + id.length), id, target);
           }

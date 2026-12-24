@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 import { registerCharacterCommands } from './editor/character-commands';
+import { registerContextCommands } from './editor/context-commands';
+import { ContextView } from './editor/context-view';
 import { registerEntryHints } from './editor/entry-hints';
 import { LiveProjects } from './editor/live-projects';
 import { registerMemoCommands } from './editor/memo-commands';
@@ -10,6 +12,7 @@ import { RelatedView } from './editor/related-view';
 /** Views exposed so that host tests can read what they show. */
 export interface WorldbookViews {
   related: RelatedView;
+  background: ContextView;
 }
 
 export function activate(context: vscode.ExtensionContext): WorldbookViews {
@@ -20,6 +23,8 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
   registerReferenceProviders(context, projects);
   registerEntryHints(context, projects);
   const related = new RelatedView(context, projects);
+  const background = new ContextView(context, projects);
+  registerContextCommands(context, background, projects);
   context.subscriptions.push(
     projects,
     vscode.commands.registerCommand('worldbook.showStatus', () => {
@@ -28,5 +33,5 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
       return message;
     }),
   );
-  return { related };
+  return { related, background };
 }

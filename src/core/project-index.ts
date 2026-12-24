@@ -86,6 +86,11 @@ function checkRelations(
       }
     }
   }
+  for (const { id, line, column } of entry.knownBy ?? []) {
+    if (!entriesById.has(id) && !unidentified.has(id)) {
+      diagnostics.push({ code: 'reference-missing', field: 'known_by', id, line, column });
+    }
+  }
   return diagnostics;
 }
 

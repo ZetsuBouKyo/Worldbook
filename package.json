@@ -64,6 +64,92 @@
         "category": "Worldbook"
       },
       {
+        "command": "worldbook.previewContext",
+        "title": "%previewContext%",
+        "category": "Worldbook",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "worldbook.contextMode",
+        "title": "%contextMode%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.contextPosition",
+        "title": "%contextPosition%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.contextViewpoint",
+        "title": "%contextViewpoint%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.contextInstruction",
+        "title": "%contextInstruction%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.contextLimits",
+        "title": "%contextLimits%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.contextSettings",
+        "title": "%contextSettings%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.contextOrder",
+        "title": "%contextOrder%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.contextFreeze",
+        "title": "%contextFreeze%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.contextImages",
+        "title": "%contextImages%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.confirmSummary",
+        "title": "%confirmSummary%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.contextPin",
+        "title": "%contextPin%",
+        "category": "Worldbook",
+        "icon": "$(pin)"
+      },
+      {
+        "command": "worldbook.contextRequire",
+        "title": "%contextRequire%",
+        "category": "Worldbook",
+        "icon": "$(star)"
+      },
+      {
+        "command": "worldbook.contextExclude",
+        "title": "%contextExclude%",
+        "category": "Worldbook",
+        "icon": "$(close)"
+      },
+      {
+        "command": "worldbook.contextSummarize",
+        "title": "%contextSummarize%",
+        "category": "Worldbook",
+        "icon": "$(fold)"
+      },
+      {
+        "command": "worldbook.contextClearChoice",
+        "title": "%contextClearChoice%",
+        "category": "Worldbook",
+        "icon": "$(discard)"
+      },
+      {
         "command": "worldbook.rebuildIndex",
         "title": "%rebuildIndex%",
         "category": "Worldbook"
@@ -81,12 +167,20 @@
     "views": {
       "worldbook": [
         {
+          "id": "worldbook.context",
+          "name": "%contextView%"
+        },
+        {
           "id": "worldbook.related",
           "name": "%relatedView%"
         }
       ]
     },
     "viewsWelcome": [
+      {
+        "view": "worldbook.context",
+        "contents": "%contextViewEmpty%"
+      },
       {
         "view": "worldbook.related",
         "contents": "%relatedViewEmpty%"
@@ -97,6 +191,72 @@
         {
           "command": "worldbook.createCharacterFromSource",
           "when": "editorLangId == markdown && resourceScheme == file",
+          "group": "worldbook"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "worldbook.contextPin",
+          "when": "false"
+        },
+        {
+          "command": "worldbook.contextRequire",
+          "when": "false"
+        },
+        {
+          "command": "worldbook.contextExclude",
+          "when": "false"
+        },
+        {
+          "command": "worldbook.contextSummarize",
+          "when": "false"
+        },
+        {
+          "command": "worldbook.contextClearChoice",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "worldbook.previewContext",
+          "when": "view == worldbook.context",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "worldbook.contextPin",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
+          "group": "worldbook"
+        },
+        {
+          "command": "worldbook.contextPin",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
+          "group": "inline"
+        },
+        {
+          "command": "worldbook.contextRequire",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
+          "group": "worldbook"
+        },
+        {
+          "command": "worldbook.contextExclude",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
+          "group": "worldbook"
+        },
+        {
+          "command": "worldbook.contextExclude",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
+          "group": "inline"
+        },
+        {
+          "command": "worldbook.contextSummarize",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
+          "group": "worldbook"
+        },
+        {
+          "command": "worldbook.contextClearChoice",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
           "group": "worldbook"
         }
       ]

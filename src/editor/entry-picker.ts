@@ -32,11 +32,14 @@ export function pickEntry(
   projectName: string,
   index: ProjectIndex,
   query: string,
+  types?: readonly string[],
 ): Promise<IndexedEntry | undefined> {
   const { window, l10n } = vscode;
   const picker = window.createQuickPick<EntryItem>();
   const refresh = () => {
-    picker.items = searchEntries(index, picker.value).map((match) => toItem(match, index));
+    picker.items = searchEntries(index, picker.value)
+      .filter(({ entry }) => !types || types.includes(entry.type ?? ''))
+      .map((match) => toItem(match, index));
   };
   picker.title = l10n.t('Search entries in {0}', projectName);
   picker.placeholder = l10n.t('Type a name, alias, former name, ID or words from the text');

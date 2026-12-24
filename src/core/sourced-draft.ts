@@ -4,6 +4,10 @@ import type { DraftSource } from './source-link';
 /** Headings that mark the author's guesses, which are never part of the settled facts. */
 export const GUESS_HEADINGS: readonly string[] = ['猜想（未定案）', 'Guesses (not settled)'];
 
+export function isGuessHeading(heading: string): boolean {
+  return /^(?:猜想|guess(?:es)?)(?![\p{L}\p{N}])/iu.test(heading.trim());
+}
+
 /** Keeps the quoted words exactly, links back to them and separates later guesses. */
 export function renderSourcedDraft(
   directory: string,
