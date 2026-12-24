@@ -29,7 +29,7 @@ npm run test:integration
 
 ### 語言測試
 
-預設以獨立的英文設定檔啟動，驗證指令能喚起擴充及回傳英文訊息。另測繁中時，以下 PowerShell 指令將語言套件安裝至獨立測試目錄。首次安裝需連網，請勿指定日常設定檔。
+預設以獨立的英文設定檔啟動，驗證指令能喚起擴充及回傳英文訊息。測試主機另開暫存空目錄，驗證初始化、讀取自訂類型及重跑不覆寫。另測繁中時，以下 PowerShell 指令將語言套件安裝至獨立測試目錄。首次安裝需連網，請勿指定日常設定檔。
 
 ```powershell
 $env:WORLDBOOK_TEST_ZH_TW_DIR = Join-Path $PWD '.tools/locale-test'

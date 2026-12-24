@@ -1,0 +1,96 @@
+import * as vscode from 'vscode';
+import { ConfigError } from '../core/project-config';
+import { initializeProject, ProjectPathError, readProject } from './project-files';
+
+async function withFolder<T>(
+  action: (folder: vscode.WorkspaceFolder, file: vscode.Uri) => Promise<T>,
+): Promise<T | undefined> {
+  const { workspace, window, l10n } = vscode;
+  const folders = workspace.workspaceFolders ?? [];
+  const folder = folders.length > 1
+    ? await window.showWorkspaceFolderPick({
+        placeHolder: l10n.t('Choose a Worldbook project folder'),
+      })
+    : folders[0];
+  if (!folder && folders.length > 1) {
+    return;
+  }
+  if (!folder || folder.uri.scheme !== 'file') {
+    void window.showWarningMessage(l10n.t('Open a local folder to use Worldbook.'));
+    return;
+  }
+  const file = vscode.Uri.joinPath(folder.uri, '.worldbook', 'config.yaml');
+  if (workspace.textDocuments.some((doc) => doc.uri.fsPath === file.fsPath && doc.isDirty)) {
+    void window.showWarningMessage(l10n.t('Save the project configuration before continuing.'));
+    return;
+  }
+  try {
+    return await action(folder, file);
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      void window.showErrorMessage(
+        l10n.t('Invalid .worldbook/config.yaml ({0}). Check the saved file.', error.field),
+      );
+    } else if (error instanceof ProjectPathError) {
+      void window.showErrorMessage(
+        l10n.t('Worldbook found a link or an unexpected file type. Check the project paths.'),
+      );
+    } else {
+      void window.showErrorMessage(
+        l10n.t('Worldbook could not access the project files. Check permissions and retry.'),
+      );
+    }
+  }
+}
+
+export function registerProjectCommands(context: vscode.ExtensionContext): void {
+  const { commands, window, l10n } = vscode;
+  context.subscriptions.push(
+    commands.registerCommand('worldbook.initializeProject', () =>
+      withFolder(async (folder, file) => {
+        const result = await initializeProject(
+          folder.uri.fsPath,
+          context.asAbsolutePath('templates'),
+        );
+        const message = l10n.t(
+          'Worldbook: {0} is ready. Added {1} files. Existing files were preserved.',
+          folder.name,
+          result.created,
+        );
+        const open = l10n.t('Open configuration');
+        void window.showInformationMessage(message, open).then((choice) => {
+          if (choice === open) {
+            void window.showTextDocument(file);
+          }
+        });
+        return result;
+      }),
+    ),
+    commands.registerCommand('worldbook.showTypes', () =>
+      withFolder(async (folder, file) => {
+        const config = await readProject(folder.uri.fsPath);
+        if (!config) {
+          void window.showWarningMessage(
+            l10n.t('Initialize this folder as a Worldbook project first.'),
+          );
+          return;
+        }
+        const items = config.types.map(({ label, key, directory, prefix }) => ({
+          label,
+          description: key + ' · ' + prefix,
+          detail: directory,
+        }));
+        void window.showQuickPick(items, {
+          title: l10n.t('Entry types in {0}', folder.name),
+          matchOnDescription: true,
+          matchOnDetail: true,
+        }).then((choice) => {
+          if (choice) {
+            void window.showTextDocument(file);
+          }
+        });
+        return config.types;
+      }),
+    ),
+  );
+}

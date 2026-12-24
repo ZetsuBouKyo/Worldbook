@@ -19,6 +19,16 @@
         "command": "worldbook.showStatus",
         "title": "%showStatus%",
         "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.initializeProject",
+        "title": "%initializeProject%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.showTypes",
+        "title": "%showTypes%",
+        "category": "Worldbook"
       }
     ]
   },
@@ -31,5 +41,8 @@
     "@types/node": "22.18.6",
     "@types/vscode": "1.150.0",
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
   }
 }

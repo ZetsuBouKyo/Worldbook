@@ -1,6 +1,6 @@
 import { strictEqual } from 'node:assert';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -26,11 +26,13 @@ function findEditor(): string {
 
 const languageProfile = process.env.WORLDBOOK_TEST_ZH_TW_DIR;
 for (const locale of languageProfile ? ['en', 'zh-tw'] : ['en']) {
-  test(`activate Worldbook in an isolated VS Code host (${locale})`, async () => {
+  test(`activate, initialize and reload custom types in VS Code (${locale})`, async () => {
     const executable = findEditor();
     const profile = mkdtempSync(join(tmpdir(), 'worldbook-test-'));
     const result = join(profile, 'activation.txt');
     try {
+      const project = join(profile, 'project');
+      mkdirSync(project);
       const data = locale === 'zh-tw' && languageProfile ? resolve(languageProfile) : profile;
       const args = [
         `--locale=${locale}`,
@@ -43,6 +45,7 @@ for (const locale of languageProfile ? ['en', 'zh-tw'] : ['en']) {
         '--disable-telemetry',
         '--skip-welcome',
         '--skip-release-notes',
+        project,
       ];
       const env: NodeJS.ProcessEnv = { ...process.env, WORLDBOOK_TEST_RESULT: result };
       delete env.ELECTRON_RUN_AS_NODE;

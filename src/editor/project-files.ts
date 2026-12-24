@@ -1,0 +1,98 @@
+import { randomUUID } from 'node:crypto';
+import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parseProjectConfig } from '../core/project-config';
+import type { ProjectConfig } from '../core/project-config';
+
+export class ProjectPathError extends Error {}
+
+async function inspect(path: string, directory: boolean): Promise<boolean> {
+  try {
+    const stat = await lstat(path);
+    if (directory ? !stat.isDirectory() : !stat.isFile()) {
+      throw new ProjectPathError(path);
+    }
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return false;
+    }
+    throw error;
+  }
+}
+
+// Check each component before descending so a pre-existing link cannot redirect writes.
+async function ensureDirectory(root: string, relative: string): Promise<string> {
+  let path = root;
+  for (const part of relative.split('/')) {
+    path = join(path, part);
+    try {
+      await mkdir(path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || !await inspect(path, true)) {
+        throw error;
+      }
+    }
+  }
+  return path;
+}
+
+async function createMissing(path: string, content: string): Promise<boolean> {
+  try {
+    await writeFile(path, content, { flag: 'wx' });
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST' && await inspect(path, false)) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+export async function readProject(root: string): Promise<ProjectConfig | undefined> {
+  const dir = join(root, '.worldbook');
+  const file = join(dir, 'config.yaml');
+  if (!await inspect(dir, true) || !await inspect(file, false)) {
+    return undefined;
+  }
+  return parseProjectConfig(await readFile(file, 'utf8'));
+}
+
+export async function initializeProject(
+  root: string,
+  bundled: string,
+): Promise<{ config: ProjectConfig; created: number }> {
+  let config = await readProject(root);
+  const source = (await readFile(join(bundled, 'config.yaml'), 'utf8'))
+    .replace('__PROJECT_ID__', randomUUID());
+  const defaults = parseProjectConfig(source);
+  let created = 0;
+  if (!config) {
+    const dir = await ensureDirectory(root, '.worldbook');
+    if (await createMissing(join(dir, 'config.yaml'), source)) {
+      created++;
+    }
+    config = await readProject(root);
+    if (!config) {
+      throw new ProjectPathError(dir);
+    }
+  }
+  const templates = await ensureDirectory(root, '.worldbook/templates');
+  // Only copy resources declared by the bundled manifest, never a user-supplied source.
+  for (const { template } of defaults.types) {
+    if (!template) {
+      continue;
+    }
+    const body = await readFile(join(bundled, template), 'utf8');
+    if (await createMissing(join(templates, template), body)) {
+      created++;
+    }
+  }
+  for (const path of ['.worldbook/presets', 'notes/proposals', 'notes/views']) {
+    await ensureDirectory(root, path);
+  }
+  for (const type of config.types) {
+    await ensureDirectory(root, type.directory);
+  }
+  return { config, created };
+}

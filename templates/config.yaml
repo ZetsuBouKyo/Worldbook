@@ -1,0 +1,51 @@
+schema_version: 1
+project_id: __PROJECT_ID__
+language: zh_tw
+name_field: name_zh_tw
+exclude: [notes/views, notes/proposals, notes/archive, notes/ideas]
+types:
+  country:
+    template: country.md
+    label: 國度
+    prefix: cty
+    directory: notes/content/countries
+  character:
+    template: character.md
+    label: 角色
+    prefix: chr
+    directory: notes/content/characters
+    references:
+      countries: {target: country, many: true}
+  event:
+    template: event.md
+    label: 事件
+    prefix: evt
+    directory: notes/lore/events
+    references:
+      participants: {target: character, many: true}
+  relationship:
+    template: relationship.md
+    label: 關係
+    prefix: rel
+    directory: notes/lore/relationships
+    references:
+      from: {target: character, many: false}
+      to: {target: character, many: false}
+      event: {target: event, many: false}
+  fact:
+    template: fact.md
+    label: 事實
+    prefix: fct
+    directory: notes/lore/facts
+    references:
+      event: {target: event, many: false}
+  chapter:
+    label: 篇章
+    prefix: chp
+    directory: notes/content/chapters
+    template: chapter.md
+  storyline:
+    label: 劇情線
+    prefix: stl
+    directory: notes/lore/storylines
+    template: storyline.md

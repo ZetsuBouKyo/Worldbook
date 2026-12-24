@@ -1,3 +1,13 @@
 {
-  "Worldbook is active.": "世界書已啟動。"
+  "Worldbook is active.": "世界書已啟動。",
+  "Open a local folder to use Worldbook.": "請先開啟本機資料夾以使用世界書。",
+  "Choose a Worldbook project folder": "選擇世界書專案資料夾",
+  "Save the project configuration before continuing.": "請先儲存專案設定再繼續。",
+  "Worldbook: {0} is ready. Added {1} files. Existing files were preserved.": "世界書：{0} 已就緒。新增 {1} 個檔案，既有檔案均已保留。",
+  "Open configuration": "開啟設定檔",
+  "Initialize this folder as a Worldbook project first.": "請先將此資料夾初始化為世界書專案。",
+  "Entry types in {0}": "{0} 的條目類型",
+  "Invalid .worldbook/config.yaml ({0}). Check the saved file.": "設定檔 .worldbook/config.yaml 有誤（{0}），請檢查儲存的內容。",
+  "Worldbook found a link or an unexpected file type. Check the project paths.": "世界書發現連結或不符預期的檔案類型，請檢查專案路徑。",
+  "Worldbook could not access the project files. Check permissions and retry.": "世界書無法存取專案檔案，請檢查權限後重試。"
 }
