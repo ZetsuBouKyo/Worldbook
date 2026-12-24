@@ -3,7 +3,7 @@ import type { Document } from 'yaml';
 import { readFrontMatter } from './entry';
 import { getEntryName } from './entry-name';
 import type { ProjectConfig } from './project-config';
-import { findWikilinks } from './wikilinks';
+import { findWikilinks, maskNonProse } from './wikilinks';
 
 const STATUSES = ['idea', 'draft', 'spec', 'deprecated'] as const;
 const NAME_STATUSES = ['unnamed', 'temporary', 'confirmed'] as const;
@@ -46,6 +46,11 @@ export interface ReferenceValue extends SourcePosition {
   id: string;
 }
 
+export interface ParsedLink extends ReferenceValue {
+  /** Set inside code or an HTML comment, where a link may only be an example or a note. */
+  isInactive?: true;
+}
+
 export interface ParsedReference {
   field: string;
   target: string;
@@ -83,7 +88,7 @@ export interface ParsedEntry {
   summaryHash?: string;
   references: ParsedReference[];
   /** IDs linked from the text as `[[ID]]` or `[[ID|text]]`. */
-  links: ReferenceValue[];
+  links: ParsedLink[];
   /** Every front matter key, including ones Worldbook does not know. */
   fields: Readonly<Record<string, unknown>>;
   /** Markdown after the front matter. */
@@ -256,6 +261,7 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
     target,
     values: isMany ? reader.list(field) : reader.single(field),
   }));
+  const prose = maskNonProse(header.body);
   return {
     entry: {
       id,
@@ -278,6 +284,7 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
       links: findWikilinks(header.body).map(({ id: linked, start }) => ({
         id: linked,
         ...positionAt(markdown, markdown.length - header.body.length + start),
+        ...(prose[start] === ' ' ? { isInactive: true as const } : {}),
       })),
       fields,
       body: header.body,

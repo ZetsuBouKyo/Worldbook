@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { allocateEntryId, readExistingId, renderEntry } from '../core/entry';
+import { allocateEntryId, isGeneratedId, readExistingId, renderEntry } from '../core/entry';
 import { ConfigError } from '../core/project-config';
 import type { ProjectConfig } from '../core/project-config';
 import { createMissing, ensureDirectory, inspect, listEntryFiles } from './project-files';
@@ -40,7 +40,7 @@ async function rememberExisting(
 ): Promise<void> {
   const known = new Set(await readdir(registry));
   async function remember(id: string | undefined): Promise<void> {
-    if (!id || known.has(id) || !/^[\p{L}\p{N}][\p{L}\p{N}_-]*_[a-z0-9]{12}$/u.test(id)) {
+    if (!id || known.has(id) || !isGeneratedId(id)) {
       return;
     }
     await createMissing(join(registry, id), '');

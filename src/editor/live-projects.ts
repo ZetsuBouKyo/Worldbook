@@ -8,7 +8,7 @@ const UPDATE_DELAY_MS = 200;
 
 const WARNINGS: readonly ProjectDiagnostic['code'][] = [
   'front-matter-missing', 'field-invalid', 'type-unknown',
-  'reference-missing', 'reference-type-mismatch',
+  'reference-missing', 'reference-type-mismatch', 'link-missing',
 ];
 
 function describe(diagnostic: ProjectDiagnostic): string {
@@ -38,11 +38,24 @@ function describe(diagnostic: ProjectDiagnostic): string {
     case 'duplicate-id':
       return l10n.t('The ID "{0}" is used by more than one entry.', id);
     case 'reference-missing':
+    case 'link-missing':
       return l10n.t('No entry in this project has the ID "{0}".', id);
     case 'reference-type-mismatch':
       return l10n.t('"{0}" is not an entry of type "{1}", which "{2}" requires.',
         id, target, field);
+    case 'link-unresolved':
+      return l10n.t('No entry has the ID "{0}". Links need an entry ID, not a name. ' +
+        'If the entry is not written yet, you can leave this for later.', id);
   }
+}
+
+function getSeverity(code: ProjectDiagnostic['code']): vscode.DiagnosticSeverity {
+  if (code === 'link-unresolved') {
+    return vscode.DiagnosticSeverity.Information;
+  }
+  return WARNINGS.includes(code)
+    ? vscode.DiagnosticSeverity.Warning
+    : vscode.DiagnosticSeverity.Error;
 }
 
 function toDiagnostic(root: string, problem: ProjectDiagnostic): vscode.Diagnostic {
@@ -50,9 +63,7 @@ function toDiagnostic(root: string, problem: ProjectDiagnostic): vscode.Diagnost
   const result = new vscode.Diagnostic(
     new vscode.Range(start, start.translate(0, problem.id?.length ?? 0)),
     describe(problem),
-    WARNINGS.includes(problem.code)
-      ? vscode.DiagnosticSeverity.Warning
-      : vscode.DiagnosticSeverity.Error,
+    getSeverity(problem.code),
   );
   result.source = 'Worldbook';
   result.code = problem.code;

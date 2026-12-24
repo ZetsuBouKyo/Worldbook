@@ -23,7 +23,7 @@
 | 編號 | 問題 | 狀態 |
 |---|---|---|
 | [U1](U01-markdown-links.md) | Markdown 連結是否算引用 | 待討論 |
-| [U2](U02-broken-wikilinks.md) | 內文連結失效時的提示 | 待討論 |
+| [U2](U02-broken-wikilinks.md) | 內文連結失效時的提示 | 已接受 |
 | [U3](U03-section-links.md) | 連到條目內的章節 | 待討論 |
 | [U4](U04-nested-references.md) | 巢狀欄位的引用 | 待討論 |
 

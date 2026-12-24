@@ -11,6 +11,11 @@ function randomCode(): string {
   return Array.from({ length: 12 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
 }
 
+/** Whether an ID has the form this tool generates. Other IDs are chosen by the author. */
+export function isGeneratedId(id: string): boolean {
+  return /^[\p{L}\p{N}][\p{L}\p{N}_-]*_[a-z0-9]{12}$/u.test(id);
+}
+
 export async function allocateEntryId(
   prefix: string,
   tryCreate: (id: string) => Promise<boolean>,

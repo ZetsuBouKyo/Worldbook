@@ -186,6 +186,41 @@ test('updates duplicates and references as files change, matching a full rebuild
   strictEqual(await indexes.get(other), separate);
 });
 
+test('grades broken links by whether the ID was generated', async (t) => {
+  const [root] = await copies(t, 'fog-harbor') as [string];
+  const indexes = new ProjectIndexes();
+  await indexes.get(root);
+  const path = 'notes/lore/facts/links.md';
+  const id = 'chr_a1b2c3d4e5f6';
+  const target = 'notes/content/characters/' + id + '.md';
+  const write = (body: string) => writeFile(join(root, path),
+    '---\nid: fct_links\ntype: fact\n---\n' + body);
+  const update = async (...paths: string[]) => problems(await indexes.update(root, paths));
+
+  await write('見 [[' + id + '|她]]、[[ 送信人 ]]、[[old_mayor]] 與 [[' + sharedId + ']]。\r\n');
+  const unresolved = ['link-unresolved:5:29', 'link-unresolved:5:38'];
+  deepStrictEqual(await update(path), [[path, 'link-missing:5:5', ...unresolved]]);
+  const text = '---\nid: ' + id + '\ntype: character\n---\n';
+  await writeFile(join(root, target), text);
+  deepStrictEqual(await update(target), [[path, ...unresolved]]);
+  // A damaged target only reports itself.
+  await writeFile(join(root, target), text.replace('type: ', 'type: ['));
+  deepStrictEqual(await update(target), [[target, 'yaml-syntax:4:1'], [path, ...unresolved]]);
+  await rm(join(root, target));
+  deepStrictEqual(await update(target), [[path, 'link-missing:5:5', ...unresolved]]);
+
+  // Code and comments are skipped, but text after them is still checked.
+  for (const newline of ['\n', '\r\n']) {
+    await write([
+      '@[[a]]@ @@[[b]] @ [[c]]@@ <!-- [[d]]', '[[e]] --> [[seen_1]]',
+      '@@@md', '[[f]] <!--', '@@@', '[[seen_2]] 單一 @ 符號', '', '[[seen_3]] @',
+      '> ~~~', '> [[g]]', '> ~~~', '[[seen_4]]', '<!-- [[h]]',
+    ].join(newline).replaceAll('@', '\x60'));
+    deepStrictEqual(await update(path), [[path, 'link-unresolved:6:13', 'link-unresolved:10:3',
+      'link-unresolved:12:3', 'link-unresolved:16:3']]);
+  }
+});
+
 test('handles moved folders, links, exclusions and configuration changes', async (t) => {
   const [root, outside] = await copies(t, 'fog-harbor', 'star-harbor') as [string, string];
   const indexes = new ProjectIndexes();

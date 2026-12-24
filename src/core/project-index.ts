@@ -1,3 +1,4 @@
+import { isGeneratedId } from './entry';
 import { parseEntry } from './entry-parser';
 import type { EntryDiagnostic, EntryParseResult, ParsedEntry, SourcePosition } from './entry-parser';
 import type { ProjectConfig } from './project-config';
@@ -22,7 +23,11 @@ export type ProjectDiagnosticCode =
   | EntryDiagnostic['code']
   | 'duplicate-id'
   | 'reference-missing'
-  | 'reference-type-mismatch';
+  | 'reference-type-mismatch'
+  /** A link to a generated ID, which only fits a lost entry or a typing error. */
+  | 'link-missing'
+  /** A link to any other text, which may stand for an entry that is not written yet. */
+  | 'link-unresolved';
 
 export interface ProjectDiagnostic extends Omit<EntryDiagnostic, 'code'> {
   code: ProjectDiagnosticCode;
@@ -89,6 +94,12 @@ function checkRelations(
   for (const { id, line, column } of entry.knownBy ?? []) {
     if (!entriesById.has(id) && !unidentified.has(id)) {
       diagnostics.push({ code: 'reference-missing', field: 'known_by', id, line, column });
+    }
+  }
+  for (const { id, line, column, isInactive } of entry.links) {
+    if (!isInactive && !entriesById.has(id) && !unidentified.has(id)) {
+      const code = isGeneratedId(id) ? 'link-missing' : 'link-unresolved';
+      diagnostics.push({ code, id, line, column });
     }
   }
   return diagnostics;

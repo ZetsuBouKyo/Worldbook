@@ -67,6 +67,21 @@ async function checkLiveDiagnostics(root: string, actor: CreatedEntry): Promise<
   writeFileSync(country.path, target);
   await expectProblems(root, {});
 
+  // Links to generated IDs are warnings; other text may be an entry that is not written yet.
+  const links = join(root, 'notes/lore/facts/links.md');
+  writeFileSync(links, '---\nid: fct_links\ntype: fact\n---\n[[chr_a1b2c3d4e5f6]] [[送信人]]\n');
+  await expectProblems(root, {
+    'notes/lore/facts/links.md': ['link-missing', 'link-unresolved'],
+  });
+  const found = vscode.languages.getDiagnostics(vscode.Uri.file(links));
+  deepStrictEqual(found.map(({ severity }) => severity),
+    [vscode.DiagnosticSeverity.Warning, vscode.DiagnosticSeverity.Information]);
+  deepStrictEqual(found[1]!.range, new vscode.Range(4, 23, 4, 26));
+  match(found[1]!.message, vscode.env.language === 'zh-tw'
+    ? /^找不到 ID 為「送信人」的條目。/ : /^No entry has the ID "送信人"\./);
+  rmSync(links);
+  await expectProblems(root, {});
+
   // Another program copies an entry, moves the folder holding the copy, then deletes it.
   const first = join(root, 'notes/lore/facts/first');
   const second = join(root, 'notes/lore/facts/second');
