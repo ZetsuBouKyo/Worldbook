@@ -53,6 +53,12 @@ export async function withFolder<T>(
   }
 }
 
+/** The file being edited decides the project. Without one, commands let the author choose. */
+export function findActiveFolder(): vscode.WorkspaceFolder | undefined {
+  const uri = vscode.window.activeTextEditor?.document.uri;
+  return uri && vscode.workspace.getWorkspaceFolder(uri);
+}
+
 /** Reads the saved configuration, or tells the author that the folder has none. */
 export async function requireConfig(
   folder: vscode.WorkspaceFolder,
@@ -100,7 +106,7 @@ export function registerProjectCommands(
         projects.schedule(vscode.Uri.file(entry.path));
         await window.showTextDocument(vscode.Uri.file(entry.path), { preview: false });
         return entry;
-      }),
+      }, findActiveFolder()),
     ),
     commands.registerCommand('worldbook.initializeProject', () =>
       withFolder(async (folder, file) => {
@@ -122,10 +128,8 @@ export function registerProjectCommands(
         return result;
       }),
     ),
-    commands.registerCommand('worldbook.searchEntries', (query?: unknown) => {
-      // The file being edited decides the project; otherwise the author chooses one.
-      const uri = window.activeTextEditor?.document.uri;
-      return withFolder(async (folder) => {
+    commands.registerCommand('worldbook.searchEntries', (query?: unknown) =>
+      withFolder(async (folder) => {
         const index = await projects.current(folder);
         if (!index) {
           void window.showWarningMessage(
@@ -141,8 +145,8 @@ export function registerProjectCommands(
         const file = vscode.Uri.joinPath(folder.uri, entry.path);
         await window.showTextDocument(file, { preview: false });
         return { id: entry.id, path: file.fsPath };
-      }, uri && vscode.workspace.getWorkspaceFolder(uri));
-    }),
+      }, findActiveFolder()),
+    ),
     commands.registerCommand('worldbook.rebuildIndex', () =>
       withFolder(async (folder) => {
         const index = await projects.rebuild(folder);
@@ -160,7 +164,7 @@ export function registerProjectCommands(
           result.problemFiles,
         ));
         return result;
-      }),
+      }, findActiveFolder()),
     ),
     commands.registerCommand('worldbook.showTypes', () =>
       withFolder(async (folder, file) => {
@@ -186,7 +190,7 @@ export function registerProjectCommands(
           }
         });
         return config.types;
-      }),
+      }, findActiveFolder()),
     ),
   );
 }

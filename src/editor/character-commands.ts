@@ -5,7 +5,7 @@ import { renderSourcedDraft } from '../core/sourced-draft';
 import { createEntry } from './entry-files';
 import type { CreatedEntry } from './entry-files';
 import type { LiveProjects } from './live-projects';
-import { requireConfig, withFolder } from './project-commands';
+import { findActiveFolder, requireConfig, withFolder } from './project-commands';
 
 const CHARACTER_TYPE = 'character';
 
@@ -40,9 +40,8 @@ export function registerCharacterCommands(
   }
 
   context.subscriptions.push(
-    commands.registerCommand('worldbook.createCharacter', (supplied?: unknown) => {
-      const uri = window.activeTextEditor?.document.uri;
-      return withFolder(async (folder) => {
+    commands.registerCommand('worldbook.createCharacter', (supplied?: unknown) =>
+      withFolder(async (folder) => {
         const config = await requireConfig(folder);
         const type = config && await chooseType(config);
         if (!config || !type) {
@@ -53,8 +52,8 @@ export function registerCharacterCommands(
           ignoreFocusOut: true,
         });
         return idea === undefined ? undefined : createDraft(folder, config, type, idea);
-      }, uri && vscode.workspace.getWorkspaceFolder(uri));
-    }),
+      }, findActiveFolder()),
+    ),
     commands.registerCommand('worldbook.createCharacterFromSource', (supplied?: unknown) => {
       const editor = window.activeTextEditor;
       const document = editor?.document;

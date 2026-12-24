@@ -8,6 +8,8 @@
   "createCharacterFromSource": "從選文或本頁建立人物",
   "relatedView": "相關條目",
   "relatedViewEmpty": "開啟條目後，會列出它的引用、內文連結，以及引用它的條目。",
+  "addMemo": "新增創作備忘",
+  "openMemo": "開啟創作備忘",
   "rebuildIndex": "重建索引",
   "createEntry": "新增條目"
 }

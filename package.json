@@ -54,6 +54,16 @@
         "category": "Worldbook"
       },
       {
+        "command": "worldbook.addMemo",
+        "title": "%addMemo%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.openMemo",
+        "title": "%openMemo%",
+        "category": "Worldbook"
+      },
+      {
         "command": "worldbook.rebuildIndex",
         "title": "%rebuildIndex%",
         "category": "Worldbook"
