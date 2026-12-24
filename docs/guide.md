@@ -4,7 +4,7 @@
 
 *Worldbook helps game writers keep story settings in local Markdown files and choose the background for each scene. Commands and messages are available in English and Traditional Chinese. This guide is in Traditional Chinese.*
 
-所有指令都可從命令選擇區執行（Ctrl+Shift+P，輸入 Worldbook）。欄位與檔案的寫法見[資料格式](format.md)。
+大多數指令都可從命令選擇區執行（Ctrl+Shift+P，輸入 Worldbook），各指令的用途見[指令一覽](#指令一覽)。欄位與檔案的寫法見[資料格式](format.md)。
 
 ## 安裝與移除
 
@@ -102,3 +102,55 @@ ID 旁會以淡色提示目前的名稱，未命名角色則顯示第一句內�
 編輯、復原、存檔，或由其他程式新增、搬移、刪除檔案後，提示會自動更新。未存檔的修改也會檢查，原稿不會被改動。例如刪除某個國度後，引用它的角色會出現提示，放回檔案後提示消失。設定檔需存檔後才會生效，有誤時會暫停檢查，並在設定檔上顯示原因。
 
 `exclude` 目錄與連結不會讀取。每個專案根目錄的索引各自獨立，只存放在記憶體。若結果與檔案不符，執行「Worldbook: 重建索引」（`Worldbook: Rebuild Index`）重新讀取，完成後會回報條目數與有問題的檔案數。
+
+## 指令一覽
+
+### 專案與條目
+
+| 指令 | 英文名稱 | 用途 |
+|---|---|---|
+| 初始化專案 | Initialize Project | 建立設定檔、範本與 `notes/` 目錄。再次執行只補回缺少的部分 |
+| 新增條目 | Create Entry | 選擇角色、事件或其他類型，建立新檔案 |
+| 從一句話建立人物 | Create Character from an Idea | 用一個念頭建立未命名角色草稿 |
+| 從選文或本頁建立人物 | Create Character from Selection or Page | 用選取的文字建立角色草稿，並附上來源連結。編輯 Markdown 檔案時才會出現 |
+| 搜尋條目 | Search Entries | 以名稱、別名、舊名、ID 或內文搜尋並開啟 |
+| 顯示條目類型 | Show Entry Types | 列出專案的條目類型，選取後開啟設定檔 |
+| 重建索引 | Rebuild Index | 搜尋或問題提示與檔案不符時，重新讀取檔案 |
+
+### 創作背景
+
+| 指令 | 英文名稱 | 用途 |
+|---|---|---|
+| 選擇創作模式 | Choose Writing Mode | 切換新增角色、新增篇章或自由發想。範圍與預算會重設為該模式的預設值 |
+| 設定故事位置 | Set Story Position | 選擇作為起點的事件或篇章，也可清除 |
+| 設定視角 | Set Viewpoint | 只納入某個角色知道的內容，也可改回作者視角 |
+| 編輯本次指示 | Edit Instructions | 寫下這次要寫什麼，文字會原樣交付 |
+| 編輯創作限制 | Edit Creative Limits | 分別填寫可自由發揮、只能提議與不可更動的部分 |
+| 設定範圍與預算 | Set Range and Budget | 調整是否納入直接關聯、條目數與 token 上限，以及接收模型的容量 |
+| 設定輸出順序 | Set Output Order | 調整輸出各區段的先後 |
+| 暫停或繼續跟隨游標 | Pause or Resume Following the Cursor | 暫停後，移動游標或切換檔案不會改變背景的依據 |
+| 選擇圖片 | Choose Images | 加入或移除要附上的圖片，限專案內的檔案 |
+| 確認此條目的摘要 | Confirm Summary of This Entry | 確認後才會自動採用摘要，原文改動後需重新確認 |
+| 預覽背景資料 | Preview Background | 查看實際會交付的文字 |
+| 複製背景資料 | Copy Background | 預覽並確認後，複製到剪貼簿 |
+| 匯出背景資料 | Export Background | 預覽並確認後，匯出到專案以外的資料夾 |
+| 將剪貼簿存為待審提案 | Save Clipboard as Proposal | 將 AI 的回覆存入 `notes/proposals/`，不混入正式條目 |
+
+以下指令不在命令選擇區，請在「創作背景」清單的項目上按右鍵執行。
+
+| 指令 | 英文名稱 | 用途 |
+|---|---|---|
+| 釘選 | Pin | 優先納入該條目，但空間不足時仍可能略過 |
+| 設為必帶 | Require | 該條目一定要納入。空間不足、禁止外送或受其他限制時，會停止交付並提示 |
+| 排除 | Exclude | 這次不納入該條目 |
+| 切換摘要或全文 | Switch Summary or Full Text | 改用摘要，或改回全文 |
+| 清除選擇 | Clear Choice | 取消釘選、必帶或排除 |
+
+### 備忘與說明
+
+| 指令 | 英文名稱 | 用途 |
+|---|---|---|
+| 新增創作備忘 | Add Writing Memo | 記下下次要做的事，附上日期與目前檔案的連結 |
+| 開啟創作備忘 | Open Writing Memo | 從最後一則備忘繼續 |
+| 開啟操作指南 | Open Guide | 離線查看本頁 |
+| 顯示狀態 | Show Status | 顯示啟動通知，用來確認擴充已載入 |
