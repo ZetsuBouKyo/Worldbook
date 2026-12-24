@@ -60,6 +60,8 @@ export interface ParsedEntry {
   references: ParsedReference[];
   /** Every front matter key, including ones Worldbook does not know. */
   fields: Readonly<Record<string, unknown>>;
+  /** Markdown after the front matter. */
+  body: string;
 }
 
 export interface EntryParseResult {
@@ -229,6 +231,7 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
       formerNames,
       references,
       fields,
+      body: header.body,
     },
     diagnostics: reader.diagnostics,
   };

@@ -57,8 +57,10 @@ test('short words in names or text never create a relation', () => {
   const before = JSON.stringify(index);
   searchEntries(index, '雪');
   strictEqual(JSON.stringify(index), before);
-  // Every body mentions 下雪, which is neither a match for 雪 nor a reference to it.
-  deepStrictEqual(found(index, '正在下雪'), []);
+  // Every body mentions 下雪. Searching 雪 does not list them, and a longer phrase only
+  // produces candidates marked as text.
+  strictEqual(found(index, '雪').some(([, field]) => field === 'text'), false);
+  deepStrictEqual(new Set(found(index, '正在下雪').map(([, field]) => field)), new Set(['text']));
   for (const entry of index.entries) {
     deepStrictEqual(entry.references.flatMap(({ values }) => values), []);
   }
@@ -74,7 +76,9 @@ test('searching one P1 project never returns entries of the other', async () => 
   deepStrictEqual(searchEntries(star, '紅信使'), []);
   for (const project of [fog, star]) {
     const matches = searchEntries(project, 'chr_7km2x9qp4n8h');
-    strictEqual(matches.length, 1);
+    // Other entries of this project only mention the ID in their text.
+    deepStrictEqual(matches.filter(({ field }) => field !== 'text').length, 1);
+    strictEqual(matches.every(({ entry }) => project.entries.includes(entry)), true);
     strictEqual(matches[0]!.entry, project.entriesById.get('chr_7km2x9qp4n8h')![0]);
   }
 });

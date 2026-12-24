@@ -44,6 +44,11 @@
         "category": "Worldbook"
       },
       {
+        "command": "worldbook.createCharacter",
+        "title": "%createCharacter%",
+        "category": "Worldbook"
+      },
+      {
         "command": "worldbook.rebuildIndex",
         "title": "%rebuildIndex%",
         "category": "Worldbook"

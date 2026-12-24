@@ -6,8 +6,11 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { parse } from 'yaml';
 import { allocateEntryId, IdAllocationError, readExistingId, renderEntry } from '../../src/core/entry';
+import { getEntryExcerpt } from '../../src/core/entry-name';
+import { searchEntries } from '../../src/core/entry-search';
 import { ConfigError, parseProjectConfig } from '../../src/core/project-config';
 import { createEntry } from '../../src/editor/entry-files';
+import { ProjectIndexes } from '../../src/editor/project-indexes';
 import { initializeProject, ProjectPathError, readProject } from '../../src/editor/project-files';
 
 const first = '111111111111';
@@ -119,4 +122,32 @@ test('does not follow a linked ID registry or consume a missing template', async
   deepStrictEqual(await readdir(outside), before);
   await rm(join(root, '.worldbook/templates/country.md'));
   await rejects(createEntry(root, config, 'country', '乙'), ConfigError);
+});
+
+test('an idea without a name is saved, found after reopening and keeps its ID', async (t) => {
+  const { root, config } = await project(t);
+  const idea = '每次我去寄信，窗口那個人總會先把牆上的鐘撥慢五分鐘';
+  const entry = await createEntry(root, config, 'character', '', undefined, idea);
+  const source = await readFile(entry.path, 'utf8');
+  match(source, /name_status: unnamed/);
+  strictEqual(source.indexOf(idea) < source.indexOf('## 人物印象'), true);
+
+  // A new instance has no cache, as after reopening the project.
+  const reopened = (await new ProjectIndexes().get(root))!;
+  deepStrictEqual(reopened.problems, []);
+  const [found, ...others] = searchEntries(reopened, '撥慢五分鐘');
+  deepStrictEqual([found?.entry.id, found?.field, others.length], [entry.id, 'text', 0]);
+  strictEqual(getEntryExcerpt(found!.entry.body), idea);
+
+  await writeFile(entry.path, source.replace('name_zh_tw: ""', 'name_zh_tw: 撥慢鐘的職員'));
+  const named = (await new ProjectIndexes().get(root))!;
+  deepStrictEqual(searchEntries(named, '撥慢鐘').map((item) => [item.entry.id, item.field]),
+    [[entry.id, 'name']]);
+  strictEqual(entry.path.endsWith(entry.id + '.md'), true);
+});
+
+test('excerpts skip headings and markers and shorten long text', () => {
+  strictEqual(getEntryExcerpt('\r\n# 標題\r\n\r\n> - 引文\r\n'), '引文');
+  strictEqual(getEntryExcerpt('# 標題\n\n## 小節\n'), undefined);
+  strictEqual(getEntryExcerpt('字'.repeat(50)), '字'.repeat(40) + '…');
 });

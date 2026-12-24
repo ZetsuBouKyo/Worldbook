@@ -4,6 +4,7 @@
   "initializeProject": "Initialize Project",
   "showTypes": "Show Entry Types",
   "searchEntries": "Search Entries",
+  "createCharacter": "Create Character from an Idea",
   "rebuildIndex": "Rebuild Index",
   "createEntry": "Create Entry"
 }

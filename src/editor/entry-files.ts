@@ -52,12 +52,14 @@ export async function createEntry(
   typeKey: string,
   name: string,
   nextCode?: () => string,
+  idea = '',
 ): Promise<CreatedEntry> {
   const type = config.types.find((item) => item.key === typeKey);
   if (!type) {
     throw new ConfigError('types');
   }
   const template = await readTemplate(root, type.template);
+  const content = [idea.trim(), template].filter(Boolean).join('\n\n');
   const registry = await ensureDirectory(root, '.worldbook/used-ids');
   await rememberExisting(root, config, registry);
   const directory = await ensureDirectory(root, type.directory);
@@ -66,7 +68,7 @@ export async function createEntry(
     if (!await createMissing(join(registry, candidate), '')) {
       return false;
     }
-    const markdown = renderEntry(candidate, type, config.nameField, name, template);
+    const markdown = renderEntry(candidate, type, config.nameField, name, content);
     return createMissing(join(directory, candidate + '.md'), markdown);
   }, nextCode);
   return { id, path: join(directory, id + '.md') };

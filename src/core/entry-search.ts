@@ -1,12 +1,15 @@
 import type { IndexedEntry, ProjectIndex } from './project-index';
 
-export type SearchField = 'name' | 'alias' | 'former-name' | 'id';
+export type SearchField = 'name' | 'alias' | 'former-name' | 'id' | 'text';
+
+// A single character appears in almost every text, so it only searches names and IDs.
+const MIN_TEXT_QUERY_LENGTH = 2;
 
 export interface SearchMatch {
   entry: IndexedEntry;
   /** Field that best matched the query. */
   field: SearchField;
-  /** Matched value as the author wrote it. */
+  /** Matched value, or the line of text containing it, as the author wrote it. */
   value: string;
 }
 
@@ -28,8 +31,14 @@ function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+function findLine(body: string, query: string): string | undefined {
+  return [...query].length < MIN_TEXT_QUERY_LENGTH
+    ? undefined
+    : body.split(/\r?\n/).find((line) => normalize(line).includes(query))?.trim();
+}
+
 /**
- * Lists each matching entry once, exact matches first. Entries sharing a name are all returned.
+ * Lists each matching entry once, exact matches first and matches in the text last. Entries sharing a name are all returned.
  * A match is only a candidate for the author to open and never implies a relation.
  */
 export function searchEntries(index: ProjectIndex, text: string): SearchMatch[] {
@@ -50,9 +59,14 @@ export function searchEntries(index: ProjectIndex, text: string): SearchMatch[] 
     const best = matches.sort((a, b) => a.rank - b.rank || a.order - b.order)[0];
     if (best) {
       results.push(best);
+      continue;
+    }
+    const line = findLine(entry.body, query);
+    if (line !== undefined) {
+      results.push({ entry, field: 'text', value: line, rank: 3, order: 0 });
     }
   }
-  const fields: SearchField[] = ['name', 'alias', 'former-name', 'id'];
+  const fields: SearchField[] = ['name', 'alias', 'former-name', 'id', 'text'];
   return results
     .sort((a, b) => a.rank - b.rank ||
       fields.indexOf(a.field) - fields.indexOf(b.field) ||

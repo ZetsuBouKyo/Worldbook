@@ -4,6 +4,7 @@
   "initializeProject": "初始化專案",
   "showTypes": "顯示條目類型",
   "searchEntries": "搜尋條目",
+  "createCharacter": "從一句話建立人物",
   "rebuildIndex": "重建索引",
   "createEntry": "新增條目"
 }

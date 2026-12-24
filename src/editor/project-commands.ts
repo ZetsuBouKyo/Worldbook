@@ -1,12 +1,13 @@
 import * as vscode from 'vscode';
 import { IdAllocationError } from '../core/entry';
 import { ConfigError } from '../core/project-config';
+import type { ProjectConfig } from '../core/project-config';
 import { createEntry } from './entry-files';
 import { pickEntry } from './entry-picker';
 import type { LiveProjects } from './live-projects';
 import { initializeProject, ProjectPathError, readProject } from './project-files';
 
-async function withFolder<T>(
+export async function withFolder<T>(
   action: (folder: vscode.WorkspaceFolder, file: vscode.Uri) => Promise<T>,
   preferred?: vscode.WorkspaceFolder,
 ): Promise<T | undefined> {
@@ -52,6 +53,19 @@ async function withFolder<T>(
   }
 }
 
+/** Reads the saved configuration, or tells the author that the folder has none. */
+export async function requireConfig(
+  folder: vscode.WorkspaceFolder,
+): Promise<ProjectConfig | undefined> {
+  const config = await readProject(folder.uri.fsPath);
+  if (!config) {
+    void vscode.window.showWarningMessage(
+      vscode.l10n.t('Initialize this folder as a Worldbook project first.'),
+    );
+  }
+  return config;
+}
+
 export function registerProjectCommands(
   context: vscode.ExtensionContext,
   projects: LiveProjects,
@@ -60,11 +74,8 @@ export function registerProjectCommands(
   context.subscriptions.push(
     commands.registerCommand('worldbook.createEntry', (request?: unknown) =>
       withFolder(async (folder) => {
-        const config = await readProject(folder.uri.fsPath);
+        const config = await requireConfig(folder);
         if (!config) {
-          void window.showWarningMessage(
-            l10n.t('Initialize this folder as a Worldbook project first.'),
-          );
           return;
         }
         const supplied = request && typeof request === 'object' &&

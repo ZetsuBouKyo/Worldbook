@@ -34,7 +34,7 @@ export function renderEntry(
   type: EntryType,
   nameField: string,
   name: string,
-  template: string,
+  content: string,
 ): string {
   const title = name.replace(/[\r\n]+/g, ' ').trim();
   const fields = {
@@ -45,13 +45,15 @@ export function renderEntry(
     name_status: title ? 'temporary' : 'unnamed',
   };
   const heading = getEntryName(id, fields, nameField);
-  return '---\n' + stringify(fields) + '---\n\n# ' + heading + '\n\n' + template;
+  return '---\n' + stringify(fields) + '---\n\n# ' + heading + '\n\n' + content;
 }
 
 export interface FrontMatter {
   source: string;
   /** Offset of `source` within the whole Markdown text, for mapping YAML positions back. */
   offset: number;
+  /** Markdown after the closing line. */
+  body: string;
 }
 
 /** Returns the YAML between the opening and closing `---` lines when the file starts with one. */
@@ -60,7 +62,11 @@ export function readFrontMatter(markdown: string): FrontMatter | undefined {
   if (header?.[1] === undefined || header.index !== 0) {
     return undefined;
   }
-  return { source: header[1], offset: header[0].indexOf('\n') + 1 };
+  return {
+    source: header[1],
+    offset: header[0].indexOf('\n') + 1,
+    body: markdown.slice(header[0].length),
+  };
 }
 
 // Imported entries can have a descriptive filename or a prefix from an earlier type.

@@ -109,6 +109,23 @@ async function searchAndOpen(query: string, position = 0): Promise<CreatedEntry 
   return result;
 }
 
+async function checkCharacterIdea(): Promise<void> {
+  const entry = await vscode.commands.executeCommand<CreatedEntry>(
+    'worldbook.createCharacter', '這個人喜歡收集蓋錯日期的郵戳');
+  strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, entry.path);
+  match(readFileSync(entry.path, 'utf8'), /name_status: unnamed/);
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  strictEqual((await searchAndOpen('蓋錯日期'))?.id, entry.id);
+  const document = vscode.window.activeTextEditor!.document;
+  const edit = new vscode.WorkspaceEdit();
+  const start = document.positionAt(document.getText().indexOf('name_zh_tw: ""'));
+  edit.replace(document.uri, new vscode.Range(start, start.translate(0, 14)),
+    'name_zh_tw: 郵戳收藏家');
+  await vscode.workspace.applyEdit(edit);
+  strictEqual(await document.save(), true);
+  strictEqual((await searchAndOpen('郵戳收藏家'))?.id, entry.id);
+}
+
 async function checkSearch(): Promise<void> {
   // The editor closes pickers when its window loses focus, which other programs can cause.
   await vscode.workspace.getConfiguration('workbench.quickOpen')
@@ -188,5 +205,6 @@ export async function run(): Promise<void> {
   writeFileSync(damaged, '---\nid: [\n---\n');
   deepStrictEqual(await rebuild(), { entries: 3, problemFiles: 1 });
   await checkSearch();
+  await checkCharacterIdea();
   writeFileSync(report, vscode.env.language, { flag: 'wx' });
 }
