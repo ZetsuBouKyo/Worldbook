@@ -84,7 +84,10 @@ export function findIdAt(text: string, offset: number, index: ProjectIndex): IdT
 }
 
 /** Returns every entry the ID can mean. The caller must not pick one of several. */
-export function resolveId(index: ProjectIndex, { id, target }: IdToken): readonly IndexedEntry[] {
+export function resolveId(
+  index: ProjectIndex,
+  { id, target }: Pick<IdToken, 'id' | 'target'>,
+): readonly IndexedEntry[] {
   const matches = index.entriesById.get(id) ?? [];
   const typed = matches.filter(({ type }) => type === target);
   return typed.length ? typed : matches;

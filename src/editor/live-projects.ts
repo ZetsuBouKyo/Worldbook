@@ -76,7 +76,11 @@ class LiveProject {
   private timer?: NodeJS.Timeout;
   private generation = 0;
 
-  constructor(folder: vscode.WorkspaceFolder, private readonly indexes: ProjectIndexes) {
+  constructor(
+    folder: vscode.WorkspaceFolder,
+    private readonly indexes: ProjectIndexes,
+    private readonly onDidPublish: () => void,
+  ) {
     this.root = folder.uri.fsPath;
     // Watch folders too, because moving one may not report the files inside it.
     this.watcher = vscode.workspace.createFileSystemWatcher(
@@ -150,11 +154,13 @@ class LiveProject {
           vscode.Uri.file(join(this.root, path)),
           diagnostics.map((item) => toDiagnostic(this.root, item)),
         ]));
+        this.onDidPublish();
       }
       return index;
     } catch (error) {
       if (generation === this.generation) {
         this.showFailure(error);
+        this.onDidPublish();
       }
       throw error;
     }
@@ -179,6 +185,9 @@ class LiveProject {
 export class LiveProjects implements vscode.Disposable {
   private readonly projects = new Map<string, LiveProject>();
   private readonly subscriptions: vscode.Disposable[] = [];
+  private readonly updated = new vscode.EventEmitter<void>();
+  /** Fires after any index changes, so that views can show current names. */
+  readonly onDidUpdate = this.updated.event;
   private readonly indexes = new ProjectIndexes((path) =>
     vscode.workspace.textDocuments.find((doc) =>
       doc.isDirty && doc.uri.scheme === 'file' && doc.uri.fsPath === path)?.getText());
@@ -191,6 +200,7 @@ export class LiveProjects implements vscode.Disposable {
       }
     };
     this.subscriptions.push(
+      this.updated,
       workspace.onDidChangeTextDocument(({ document }) => schedule(document)),
       // Closing a file without saving discards its unsaved text.
       workspace.onDidCloseTextDocument(schedule),
@@ -224,7 +234,7 @@ export class LiveProjects implements vscode.Disposable {
   private add(folder: vscode.WorkspaceFolder): void {
     const key = folder.uri.toString();
     if (folder.uri.scheme === 'file' && !this.projects.has(key)) {
-      const project = new LiveProject(folder, this.indexes);
+      const project = new LiveProject(folder, this.indexes, () => this.updated.fire());
       this.projects.set(key, project);
       project.start();
     }

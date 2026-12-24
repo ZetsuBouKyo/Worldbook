@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
-import { getEntryExcerpt } from '../core/entry-name';
 import { searchEntries } from '../core/entry-search';
 import type { SearchMatch } from '../core/entry-search';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
+import { getEntryLabel, getTypeLabel } from './entry-label';
 
 interface EntryItem extends vscode.QuickPickItem {
   entry: IndexedEntry;
@@ -10,18 +10,17 @@ interface EntryItem extends vscode.QuickPickItem {
 
 function toItem({ entry, field, value }: SearchMatch, index: ProjectIndex): EntryItem {
   const { l10n } = vscode;
-  const type = index.config.types.find(({ key }) => key === entry.type)?.label;
   const reason = field === 'alias'
     ? l10n.t('Alias: {0}', value)
     : field === 'former-name'
       ? l10n.t('Former name: {0}', value)
       : field === 'text' ? l10n.t('Text: {0}', value) : undefined;
-  const isUnnamed = entry.name === entry.id;
-  const excerpt = isUnnamed ? getEntryExcerpt(entry.body) : undefined;
+  const label = getEntryLabel(entry);
   return {
     entry,
-    label: excerpt ? l10n.t('Unnamed: {0}', excerpt) : entry.name,
-    description: [type, isUnnamed && !excerpt ? undefined : entry.id].filter(Boolean).join(' · '),
+    label,
+    description: [getTypeLabel(entry, index), label === entry.id ? undefined : entry.id]
+      .filter(Boolean).join(' · '),
     detail: [reason, entry.path].filter(Boolean).join(' · '),
     // The core decides what matches. Without this, the editor would hide alias matches.
     alwaysShow: true,

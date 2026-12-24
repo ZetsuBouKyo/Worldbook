@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { ProjectIndex } from '../../src/core/project-index';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
+import { findRelatedEntries } from '../../src/core/related-entries';
 import { findIdAt, resolveId, suggestReferences } from '../../src/core/reference-lookup';
 import { ProjectIndexes } from '../../src/editor/project-indexes';
 
@@ -84,8 +85,23 @@ test('finds the ID under the cursor and never picks one of several entries', asy
 
   const copies = ['a.md', 'b.md'].map((name) => parseEntryFile({ path: name, text }, fog.config));
   const twins = buildProjectIndex('root', fog.config, copies);
-  deepStrictEqual(resolveId(twins, { id: 'chr_7km2x9qp4n8h', start: 0, end: 0 })
+  deepStrictEqual(resolveId(twins, { id: 'chr_7km2x9qp4n8h' })
     .map((entry) => entry.path), ['a.md', 'b.md']);
   strictEqual(suggestReferences('[[送信人', 5, twins)?.items.length, 2);
   deepStrictEqual(twins.entries[0]!.links, [{ id: 'evt_n7d4k2q9w3xp', line: 15, column: 8 }]);
+});
+
+test('lists declared relations in both directions once, without names from the text', async () => {
+  const fog = await load('fog-harbor');
+  const describe = (id: string) => findRelatedEntries(fog, fog.entriesById.get(id)![0]!)
+    .map(({ entry, kind, field }) => [kind, field, entry.id]);
+  const actor = describe('chr_7km2x9qp4n8h');
+  deepStrictEqual(actor.slice(0, 2), [
+    ['reference', 'countries', 'cty_f3w8ma2k7d9p'],
+    ['link', undefined, 'evt_n7d4k2q9w3xp'],
+  ]);
+  strictEqual(actor.some(([kind, field, id]) =>
+    kind === 'backlink' && field === 'participants' && id === 'evt_n7d4k2q9w3xp'), true);
+  strictEqual(new Set(actor.map(String)).size, actor.length);
+  strictEqual(actor.some(([, , id]) => id === 'chr_7km2x9qp4n8h'), false);
 });

@@ -3,6 +3,7 @@ import type { SourcePosition } from '../core/entry-parser';
 import { findIdAt, resolveId, suggestReferences } from '../core/reference-lookup';
 import type { IdToken } from '../core/reference-lookup';
 import type { ProjectIndex } from '../core/project-index';
+import { getEntryLabel } from './entry-label';
 import type { LiveProjects } from './live-projects';
 
 const MARKDOWN: vscode.DocumentSelector = { scheme: 'file', language: 'markdown' };
@@ -59,7 +60,7 @@ export function registerReferenceProviders(
         const typed = document.getText(new vscode.Range(start, position));
         const items = result.items.map(({ entry, insertText }, order) => {
           const item = new vscode.CompletionItem(
-            { label: entry.name, description: entry.id }, vscode.CompletionItemKind.Reference);
+            { label: getEntryLabel(entry), description: entry.id }, vscode.CompletionItemKind.Reference);
           item.detail = entry.path;
           item.insertText = insertText;
           item.range = range;

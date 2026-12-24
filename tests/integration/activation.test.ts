@@ -6,6 +6,7 @@ import { dirname, join, relative } from 'node:path';
 import * as vscode from 'vscode';
 import type { EntryType } from '../../src/core/project-config';
 import type { CreatedEntry } from '../../src/editor/entry-files';
+import type { WorldbookViews } from '../../src/extension';
 
 // Waits for exactly the expected codes, so leftovers from an earlier step also fail.
 async function expectProblems(root: string, expected: Record<string, string[]>): Promise<void> {
@@ -165,6 +166,62 @@ async function checkCharacterSource(root: string): Promise<void> {
   strictEqual(readFileSync(event.path, 'utf8'), eventText);
 }
 
+async function checkNamesFollowRename({ related }: WorldbookViews): Promise<void> {
+  const create = (type: string, name: string) => vscode.commands.executeCommand<CreatedEntry>(
+    'worldbook.createEntry', { type, name });
+  const actor = await create('character', '舊名字');
+  const event = await create('event', '退潮');
+  const document = await vscode.workspace.openTextDocument(event.path);
+  const edit = new vscode.WorkspaceEdit();
+  edit.insert(document.uri, new vscode.Position(1, 0), 'participants: [' + actor.id + ']\n');
+  edit.insert(document.uri, new vscode.Position(document.lineCount, 0),
+    '\n[[' + actor.id + '|舊名字]] 與 [[' + actor.id + ']]\n');
+  await vscode.workspace.applyEdit(edit);
+  await document.save();
+  const text = document.getText();
+  const read = async () => {
+    const hints = await vscode.commands.executeCommand<vscode.InlayHint[]>(
+      'vscode.executeInlayHintProvider', document.uri,
+      new vscode.Range(0, 0, document.lineCount, 0));
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+      'vscode.executeHoverProvider', document.uri, new vscode.Position(1, 18));
+    const groups = await related.getChildren();
+    const items = (await Promise.all(groups.map((group) => related.getChildren(group)))).flat();
+    return {
+      hints: hints.map(({ label }) => label),
+      hover: hovers.flatMap(({ contents }) => contents)
+        .map((item) => (item as vscode.MarkdownString).value).join(),
+      items: items.map((item) => related.getTreeItem(item)),
+    };
+  };
+  await vscode.window.showTextDocument(document);
+  const before = await read();
+  deepStrictEqual(before.hints, ['舊名字', '舊名字']);
+  match(before.hover, /舊名字/);
+  deepStrictEqual(before.items.map(({ label }) => label), ['舊名字']);
+
+  // Rename without saving. Only the display changes, and the link text gets a hint as well.
+  const source = await vscode.workspace.openTextDocument(actor.path);
+  const rename = new vscode.WorkspaceEdit();
+  const start = source.positionAt(source.getText().indexOf('舊名字'));
+  rename.replace(source.uri, new vscode.Range(start, start.translate(0, 3)), '新名字');
+  await vscode.workspace.applyEdit(rename);
+  const after = await read();
+  deepStrictEqual(after.hints, ['新名字', '新名字', '新名字']);
+  match(after.hover, /新名字/);
+  match(after.hover, new RegExp(actor.id + '\\.md'));
+  deepStrictEqual(after.items.map(({ label }) => label), ['新名字']);
+  strictEqual(document.getText(), text);
+  strictEqual(document.isDirty, false);
+  strictEqual(readFileSync(event.path, 'utf8'), text);
+
+  const { command } = after.items[0]!;
+  await vscode.commands.executeCommand(command!.command, ...command!.arguments!);
+  strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, actor.path);
+  await source.save();
+  await vscode.commands.executeCommand('worldbook.related.focus');
+}
+
 async function checkSearch(): Promise<void> {
   // The editor closes pickers when its window loses focus, which other programs can cause.
   await vscode.workspace.getConfiguration('workbench.quickOpen')
@@ -246,5 +303,6 @@ export async function run(): Promise<void> {
   await checkSearch();
   await checkCharacterIdea();
   await checkCharacterSource(root);
+  await checkNamesFollowRename(extension.exports as WorldbookViews);
   writeFileSync(report, vscode.env.language, { flag: 'wx' });
 }

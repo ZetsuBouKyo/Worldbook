@@ -59,6 +59,29 @@
         "category": "Worldbook"
       }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "worldbook",
+          "title": "Worldbook",
+          "icon": "resources/worldbook.svg"
+        }
+      ]
+    },
+    "views": {
+      "worldbook": [
+        {
+          "id": "worldbook.related",
+          "name": "%relatedView%"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "worldbook.related",
+        "contents": "%relatedViewEmpty%"
+      }
+    ],
     "menus": {
       "editor/context": [
         {

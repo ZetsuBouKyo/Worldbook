@@ -6,6 +6,8 @@
   "searchEntries": "Search Entries",
   "createCharacter": "Create Character from an Idea",
   "createCharacterFromSource": "Create Character from Selection or Page",
+  "relatedView": "Related Entries",
+  "relatedViewEmpty": "Open an entry to see its references, links and the entries that refer to it.",
   "rebuildIndex": "Rebuild Index",
   "createEntry": "Create Entry"
 }

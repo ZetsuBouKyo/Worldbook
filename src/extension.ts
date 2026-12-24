@@ -1,14 +1,23 @@
 import * as vscode from 'vscode';
 import { registerCharacterCommands } from './editor/character-commands';
+import { registerEntryHints } from './editor/entry-hints';
 import { LiveProjects } from './editor/live-projects';
 import { registerProjectCommands } from './editor/project-commands';
 import { registerReferenceProviders } from './editor/reference-providers';
+import { RelatedView } from './editor/related-view';
 
-export function activate(context: vscode.ExtensionContext): void {
+/** Views exposed so that host tests can read what they show. */
+export interface WorldbookViews {
+  related: RelatedView;
+}
+
+export function activate(context: vscode.ExtensionContext): WorldbookViews {
   const projects = new LiveProjects();
   registerProjectCommands(context, projects);
   registerCharacterCommands(context, projects);
   registerReferenceProviders(context, projects);
+  registerEntryHints(context, projects);
+  const related = new RelatedView(context, projects);
   context.subscriptions.push(
     projects,
     vscode.commands.registerCommand('worldbook.showStatus', () => {
@@ -17,4 +26,5 @@ export function activate(context: vscode.ExtensionContext): void {
       return message;
     }),
   );
+  return { related };
 }
