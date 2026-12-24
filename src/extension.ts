@@ -7,6 +7,7 @@ import { HandoffService, registerHandoffCommands } from './editor/handoff-comman
 import { LiveProjects } from './editor/live-projects';
 import { registerMemoCommands } from './editor/memo-commands';
 import { registerProjectCommands } from './editor/project-commands';
+import { registerProposalCommands } from './editor/proposal-commands';
 import { registerReferenceProviders } from './editor/reference-providers';
 import { RelatedView } from './editor/related-view';
 
@@ -29,6 +30,7 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
   registerContextCommands(context, background, projects);
   const handoff = new HandoffService(background);
   registerHandoffCommands(context, handoff);
+  registerProposalCommands(context, background);
   context.subscriptions.push(
     projects,
     vscode.commands.registerCommand('worldbook.showStatus', () => {

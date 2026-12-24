@@ -58,13 +58,19 @@ export async function readProject(root: string): Promise<ProjectConfig | undefin
   return parseProjectConfig(await readFile(file, 'utf8'));
 }
 
+/** Ignores case, because some file systems treat both spellings as one folder. */
+function isExcluded(config: ProjectConfig, directory: string): boolean {
+  const name = directory.toLowerCase();
+  return config.exclude.some((item) => item.toLowerCase() === name);
+}
+
 /** Lists Markdown files in the configured directories as root-relative paths, skipping links. */
 export async function listEntryFiles(root: string, config: ProjectConfig): Promise<string[]> {
   const files: string[] = [];
   const visited = new Set<string>();
 
   async function scan(relative: string): Promise<void> {
-    if (visited.has(relative) || config.exclude.includes(relative)) {
+    if (visited.has(relative) || isExcluded(config, relative)) {
       return;
     }
     visited.add(relative);
@@ -84,7 +90,7 @@ export async function listEntryFiles(root: string, config: ProjectConfig): Promi
     for (const part of directory.split('/')) {
       relative = relative ? relative + '/' + part : part;
       path = join(path, part);
-      if (config.exclude.includes(relative) || !await inspect(path, true)) {
+      if (isExcluded(config, relative) || !await inspect(path, true)) {
         break;
       }
       if (relative === directory) {
@@ -108,7 +114,7 @@ export async function isEntryFile(
   const parts = relative.split('/');
   for (let depth = 1; depth < parts.length; depth++) {
     const directory = parts.slice(0, depth).join('/');
-    if (['.git', '.worldbook'].includes(parts[depth - 1]!) || config.exclude.includes(directory)) {
+    if (['.git', '.worldbook'].includes(parts[depth - 1]!) || isExcluded(config, directory)) {
       return false;
     }
   }

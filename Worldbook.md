@@ -147,7 +147,7 @@ MyGame/
     │   ├── relationships/
     │   ├── storylines/
     │   └── facts/
-    ├── proposals/           待審提案，預設排除
+    ├── proposals/           待審提案，一律排除
     └── views/               可選檢索頁，預設排除
 ```
 

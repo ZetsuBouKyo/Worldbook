@@ -7,6 +7,7 @@ import { describeBlocker, describeNotice } from './context-labels';
 import type { ContextSnapshot, ContextView } from './context-view';
 import { getEntryLabel } from './entry-label';
 import { inspect } from './project-files';
+import { getTimestamp } from './timestamp';
 
 /** Questions that only the author can answer. Host tests replace them. */
 export interface HandoffPrompts {
@@ -66,14 +67,6 @@ function describeSources({ result }: ContextSnapshot): string {
 async function isInside(root: string, folder: string): Promise<boolean> {
   const path = relative(await realpath(root), await realpath(folder));
   return !path || !isAbsolute(path) && !/^\.\.(?:[\\/]|$)/.test(path);
-}
-
-function getTimestamp(date: Date): string {
-  const parts = [
-    date.getFullYear(), date.getMonth() + 1, date.getDate(),
-    date.getHours(), date.getMinutes(), date.getSeconds(),
-  ].map((part) => String(part).padStart(2, '0'));
-  return parts.slice(0, 3).join('') + '-' + parts.slice(3).join('');
 }
 
 /** Copies or exports the background after the author has seen and confirmed it. */

@@ -30,6 +30,7 @@
   "contextViewEmpty": "Open a Markdown file of a project to choose background for your next scene.",
   "copyContext": "Copy Background",
   "exportContext": "Export Background",
+  "saveProposal": "Save Clipboard as Proposal",
   "rebuildIndex": "Rebuild Index",
   "createEntry": "Create Entry"
 }

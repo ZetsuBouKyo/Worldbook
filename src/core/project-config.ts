@@ -1,4 +1,5 @@
 import { parseDocument } from 'yaml';
+import { PROPOSAL_DIRECTORY } from './proposal';
 
 export interface EntryReference {
   /** Front matter key that stores plain IDs, kept as written in YAML. */
@@ -138,7 +139,9 @@ export function parseProjectConfig(source: string): ProjectConfig {
     projectId: text(data.project_id, 'project_id'),
     language: text(data.language, 'language'),
     nameField,
-    exclude: exclude.map((path) => relativePath(path, 'exclude')),
+    exclude: [...new Set([
+      PROPOSAL_DIRECTORY, ...exclude.map((path) => relativePath(path, 'exclude')),
+    ])],
     types,
   };
 }

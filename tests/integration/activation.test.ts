@@ -376,6 +376,31 @@ async function checkHandoff(root: string, views: WorldbookViews): Promise<void> 
   await background.setTask(folder, { ...task, attachments: [] });
 }
 
+async function checkProposal(root: string, { background }: WorldbookViews): Promise<void> {
+  const before = (await background.getSnapshot())!;
+  const reply = '---\nid: fct_tide\ntype: fact\n---\n\n潮汐規則其實是鐘匠的謊言。';
+  const paths: string[] = [];
+  for (const text of [undefined, reply]) {
+    await vscode.env.clipboard.writeText(reply);
+    paths.push((await vscode.commands.executeCommand<string>('worldbook.saveProposal', text))!);
+  }
+  strictEqual(new Set(paths).size, 2);
+  for (const path of paths) {
+    match(relative(root, path).replaceAll('\\', '/'), /^notes\/proposals\/\d{8}-\d{6}(?:-2)?\.md$/);
+    strictEqual(readFileSync(path, 'utf8').endsWith('\n\n' + reply + '\n'), true);
+  }
+  // Unsaved edits of an open proposal stay out as well.
+  const editor = vscode.window.activeTextEditor!;
+  await editor.edit((edit) => edit.insert(new vscode.Position(0, 0), reply + '\n'));
+  await vscode.commands.executeCommand('worldbook.rebuildIndex');
+  const after = (await background.getSnapshot())!;
+  deepStrictEqual(after.index.entries.map(({ path }) => path),
+    before.index.entries.map(({ path }) => path));
+  strictEqual(after.index.entries.some(({ body }) => body.includes('謊言')), false);
+  deepStrictEqual(vscode.languages.getDiagnostics(vscode.Uri.file(paths[1]!)), []);
+  await editor.document.save();
+}
+
 async function checkSearch(): Promise<void> {
   // The editor closes pickers when its window loses focus, which other programs can cause.
   await vscode.workspace.getConfiguration('workbench.quickOpen')
@@ -460,5 +485,6 @@ export async function run(): Promise<void> {
   await checkNamesFollowRename(extension.exports as WorldbookViews);
   await checkBackground(root, extension.exports as WorldbookViews);
   await checkHandoff(root, extension.exports as WorldbookViews);
+  await checkProposal(root, extension.exports as WorldbookViews);
   writeFileSync(report, vscode.env.language, { flag: 'wx' });
 }

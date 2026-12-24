@@ -162,6 +162,11 @@
         "icon": "$(export)"
       },
       {
+        "command": "worldbook.saveProposal",
+        "title": "%saveProposal%",
+        "category": "Worldbook"
+      },
+      {
         "command": "worldbook.rebuildIndex",
         "title": "%rebuildIndex%",
         "category": "Worldbook"

@@ -30,6 +30,7 @@
   "contextViewEmpty": "開啟專案中的 Markdown 檔案，即可為下一段劇情挑選背景資料。",
   "copyContext": "複製背景資料",
   "exportContext": "匯出背景資料",
+  "saveProposal": "將剪貼簿存為待審提案",
   "rebuildIndex": "重建索引",
   "createEntry": "新增條目"
 }
