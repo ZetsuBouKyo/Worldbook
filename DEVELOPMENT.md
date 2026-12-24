@@ -60,6 +60,8 @@ npm run test:integration
 
 `npm run package:vsix` 會清除舊的編譯結果、重新建置，產生 `worldbook.vsix`，再直接讀取成品核對內容。`.vscodeignore` 採允許清單，新檔案預設不打包。需要增加內容時，同步修改 `.vscodeignore` 與 `tests/package/check.ts`。成品出現未列入的檔案、本機路徑、測試標記或來源映射註記時，指令會失敗。
 
+Windows 可執行 `scripts\install-local.cmd`（也可雙擊），一次完成打包、檢查，並安裝或覆蓋 VS Code 中的 Worldbook。`PATH` 沒有 Node.js 時改用 VS Code 內附的版本，沒有 npm 時改用 `.tools/npm/`。編輯器位置不同時設定 `VSCODE_EXECUTABLE_PATH`。附加的參數會傳給 VS Code，例如用 `--extensions-dir` 安裝到獨立目錄。此腳本不執行測試，安裝後需重新載入視窗。
+
 打包工具會呼叫 `npm`，須能從 `PATH` 執行。要測試安裝後的內容，先用獨立目錄安裝，再將 `WORLDBOOK_TEST_EXTENSION_DIR` 設為安裝後的擴充資料夾，重新建置並執行整合測試。
 
 ```powershell
