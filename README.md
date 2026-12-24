@@ -29,6 +29,7 @@ Worldbook 是為遊戲編劇與世界觀設定作者規劃的 VS Code 桌面擴�
 
 - [版本管理與開發路線圖](ROADMAP.md)
 - [開發任務與進度](tasks/README.md)
+- [程式碼與架構規範](ARCHITECTURE.md)
 - [完整企劃與創作情境](Worldbook.md)
 - [文件與介面語言策略](Worldbook.md#文件與介面語言策略)
 - [協作與公開資料規則](AGENTS.md)
