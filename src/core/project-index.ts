@@ -1,5 +1,5 @@
 import { parseEntry } from './entry-parser';
-import type { EntryDiagnostic, ParsedEntry } from './entry-parser';
+import type { EntryDiagnostic, EntryParseResult, ParsedEntry, SourcePosition } from './entry-parser';
 import type { ProjectConfig } from './project-config';
 
 export interface EntrySource {
@@ -9,13 +9,34 @@ export interface EntrySource {
   text?: string;
 }
 
+/** The parsed form of one file. It depends on no other file, so it can be reused on updates. */
+export interface EntryFile extends EntryParseResult {
+  path: string;
+}
+
 export interface IndexedEntry extends ParsedEntry {
   path: string;
 }
 
+export type ProjectDiagnosticCode =
+  | EntryDiagnostic['code']
+  | 'duplicate-id'
+  | 'reference-missing'
+  | 'reference-type-mismatch';
+
+export interface ProjectDiagnostic extends Omit<EntryDiagnostic, 'code'> {
+  code: ProjectDiagnosticCode;
+  /** ID that is duplicated or cannot be resolved. */
+  id?: string;
+  /** Entry type required by the reference field. */
+  target?: string;
+  /** Other entries using the same ID. */
+  related?: (SourcePosition & { path: string })[];
+}
+
 export interface FileProblem {
   path: string;
-  diagnostics: EntryDiagnostic[];
+  diagnostics: ProjectDiagnostic[];
 }
 
 export interface ProjectIndex {
@@ -25,37 +46,79 @@ export interface ProjectIndex {
   entries: readonly IndexedEntry[];
   /** Every entry using an ID. More than one means a duplicate, which is never resolved here. */
   entriesById: ReadonlyMap<string, readonly IndexedEntry[]>;
+  /** Files with problems of their own or in relation to the rest of the project. */
   problems: readonly FileProblem[];
+}
+
+export function parseEntryFile({ path, text }: EntrySource, config: ProjectConfig): EntryFile {
+  return text === undefined
+    ? { path, diagnostics: [{ code: 'file-unreadable', line: 1, column: 1 }] }
+    : { path, ...parseEntry(text, config) };
+}
+
+function checkRelations(
+  entry: IndexedEntry,
+  entriesById: ProjectIndex['entriesById'],
+  unidentified: ReadonlySet<string>,
+): ProjectDiagnostic[] {
+  const diagnostics: ProjectDiagnostic[] = [];
+  const others = entriesById.get(entry.id)!.filter((other) => other !== entry);
+  if (others.length) {
+    diagnostics.push({
+      code: 'duplicate-id',
+      field: 'id',
+      id: entry.id,
+      ...entry.idPosition,
+      related: others.map(({ path, idPosition }) => ({ path, ...idPosition })),
+    });
+  }
+  for (const { field, target, values } of entry.references) {
+    for (const { id, line, column } of values) {
+      const matches = entriesById.get(id);
+      if (!matches) {
+        // A damaged file named after the ID reports its own problem; do not repeat it here.
+        if (!unidentified.has(id)) {
+          diagnostics.push({ code: 'reference-missing', field, id, target, line, column });
+        }
+      } else if (matches.every(({ type }) => type !== undefined && type !== target)) {
+        diagnostics.push({ code: 'reference-type-mismatch', field, id, target, line, column });
+      }
+    }
+  }
+  return diagnostics;
 }
 
 export function buildProjectIndex(
   root: string,
   config: ProjectConfig,
-  sources: readonly EntrySource[],
+  files: Iterable<EntryFile>,
 ): ProjectIndex {
   const entries: IndexedEntry[] = [];
   const entriesById = new Map<string, IndexedEntry[]>();
-  const problems: FileProblem[] = [];
+  const unidentified = new Set<string>();
   // Directory listing order varies by file system, so sort without depending on the locale.
-  const sorted = [...sources].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-  for (const { path, text } of sorted) {
-    if (text === undefined) {
-      problems.push({ path, diagnostics: [{ code: 'file-unreadable', line: 1, column: 1 }] });
-      continue;
+  const sorted = [...files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  const indexed = sorted.map((file) => {
+    if (!file.entry) {
+      unidentified.add(file.path.slice(file.path.lastIndexOf('/') + 1).replace(/\.md$/i, ''));
+      return { file };
     }
-    const { entry, diagnostics } = parseEntry(text, config);
+    const entry = { ...file.entry, path: file.path };
+    entries.push(entry);
+    const matches = entriesById.get(entry.id);
+    if (matches) {
+      matches.push(entry);
+    } else {
+      entriesById.set(entry.id, [entry]);
+    }
+    return { file, entry };
+  });
+  const problems: FileProblem[] = [];
+  for (const { file, entry } of indexed) {
+    const related = entry ? checkRelations(entry, entriesById, unidentified) : [];
+    const diagnostics = [...file.diagnostics, ...related];
     if (diagnostics.length) {
-      problems.push({ path, diagnostics });
-    }
-    if (entry) {
-      const indexed = { ...entry, path };
-      entries.push(indexed);
-      const matches = entriesById.get(entry.id);
-      if (matches) {
-        matches.push(indexed);
-      } else {
-        entriesById.set(entry.id, [indexed]);
-      }
+      problems.push({ path: file.path, diagnostics });
     }
   }
   return { root, projectId: config.projectId, entries, entriesById, problems };

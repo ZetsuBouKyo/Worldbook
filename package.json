@@ -11,6 +11,9 @@
     "npm": "11.x",
     "vscode": "^1.151.1"
   },
+  "activationEvents": [
+    "workspaceContains:.worldbook/config.yaml"
+  ],
   "main": "./out/src/extension.js",
   "l10n": "./l10n",
   "contributes": {

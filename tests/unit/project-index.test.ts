@@ -1,15 +1,21 @@
 import { deepStrictEqual, notStrictEqual, rejects, strictEqual } from 'node:assert';
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { ConfigError, parseProjectConfig } from '../../src/core/project-config';
-import { buildProjectIndex } from '../../src/core/project-index';
+import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
+import type { ProjectIndex } from '../../src/core/project-index';
 import { ProjectIndexes } from '../../src/editor/project-indexes';
 
 const sharedId = 'chr_7km2x9qp4n8h';
 const actorPath = 'notes/content/characters/' + sharedId + '.md';
+
+function problems(index: ProjectIndex | undefined) {
+  return index?.problems.map(({ path, diagnostics }) =>
+    [path, ...diagnostics.map(({ code, line, column }) => [code, line, column].join(':'))]);
+}
 
 async function copies(t: TestContext, ...names: string[]): Promise<string[]> {
   const base = await mkdtemp(join(tmpdir(), 'worldbook-index-'));
@@ -92,15 +98,19 @@ types:
     { path: 'stars/a.md', text: '---\nid: str_a\ntype: star\nstatus: final\n---\n' },
     { path: 'stars/bad.md', text: 'no front matter' },
   ];
-  const index = buildProjectIndex('root', config, sources);
+  const files = sources.map((source) => parseEntryFile(source, config));
+  const index = buildProjectIndex('root', config, files);
   deepStrictEqual(index.entriesById.get('str_a')?.map((entry) => entry.path),
     ['stars/a.md', 'stars/b.md']);
-  deepStrictEqual(index.problems.map(({ path, diagnostics }) => [path, diagnostics[0]?.code]), [
-    ['stars/a.md', 'field-invalid'],
-    ['stars/bad.md', 'front-matter-missing'],
-    ['stars/locked.md', 'file-unreadable'],
+  deepStrictEqual(problems(index), [
+    ['stars/a.md', 'field-invalid:4:9', 'duplicate-id:2:5'],
+    ['stars/b.md', 'duplicate-id:2:5'],
+    ['stars/bad.md', 'front-matter-missing:1:1'],
+    ['stars/locked.md', 'file-unreadable:1:1'],
   ]);
-  deepStrictEqual(buildProjectIndex('root', config, [...sources].reverse()), index);
+  deepStrictEqual(index.problems[1]!.diagnostics[0]!.related,
+    [{ path: 'stars/a.md', line: 2, column: 5 }]);
+  deepStrictEqual(buildProjectIndex('root', config, files.reverse()), index);
 });
 
 test('scans only configured content and does not follow links', async (t) => {
@@ -131,4 +141,99 @@ test('does not cache missing or invalid projects', async (t) => {
   await rejects(indexes.get(root), ConfigError);
   await writeFile(config, source);
   strictEqual((await indexes.get(root))?.entries.length, 6);
+});
+
+test('updates duplicates and references as files change, matching a full rebuild', async (t) => {
+  const [root, other] = await copies(t, 'fog-harbor', 'star-harbor') as [string, string];
+  const indexes = new ProjectIndexes();
+  const separate = await indexes.get(other);
+  await indexes.get(root);
+  async function expectAfter(paths: string[], expected: unknown): Promise<void> {
+    const updated = await indexes.update(root, paths);
+    deepStrictEqual(problems(updated), expected);
+    deepStrictEqual(updated, await new ProjectIndexes().get(root));
+  }
+  const event = 'notes/lore/events/evt_n7d4k2q9w3xp.md';
+  const relation = 'notes/lore/relationships/rel_m4h8c7p2y9kd.md';
+  const text = await readFile(join(root, actorPath), 'utf8');
+
+  const copy = 'notes/content/characters/copy.md';
+  await writeFile(join(root, copy), text);
+  await expectAfter([copy], [[actorPath, 'duplicate-id:2:5'], [copy, 'duplicate-id:2:5']]);
+  const moved = 'notes/lore/facts/copy.md';
+  await rename(join(root, copy), join(root, moved));
+  await expectAfter([copy, moved], [[actorPath, 'duplicate-id:2:5'], [moved, 'duplicate-id:2:5']]);
+  // Removing the original leaves the moved copy as the only holder, so references still work.
+  await rm(join(root, actorPath));
+  await expectAfter([actorPath], []);
+  await rm(join(root, moved));
+  const missing = await indexes.update(root, [moved]);
+  deepStrictEqual(missing?.problems.map(({ path }) => path), [event, relation]);
+  deepStrictEqual(missing.problems[1]!.diagnostics, [{
+    code: 'reference-missing', field: 'from', id: sharedId, target: 'character', line: 6, column: 7,
+  }]);
+
+  // A damaged target reports itself once, without breaking everything that refers to it.
+  await writeFile(join(root, actorPath), text.replace('[紅信使]', '[紅信使'));
+  const damaged = await indexes.update(root, [actorPath]);
+  deepStrictEqual(damaged?.problems.map(({ path }) => path), [actorPath]);
+  strictEqual(damaged.problems[0]!.diagnostics[0]!.code, 'yaml-syntax');
+  await writeFile(join(root, actorPath), text.replace('type: character', 'type: country'));
+  const mismatch = await indexes.update(root, [actorPath]);
+  deepStrictEqual(problems(mismatch)?.at(-1), [relation, 'reference-type-mismatch:6:7']);
+  await writeFile(join(root, actorPath), text);
+  await expectAfter([actorPath], []);
+  strictEqual(await indexes.get(other), separate);
+});
+
+test('handles moved folders, links, exclusions and configuration changes', async (t) => {
+  const [root, outside] = await copies(t, 'fog-harbor', 'star-harbor') as [string, string];
+  const indexes = new ProjectIndexes();
+  await indexes.get(root);
+  await mkdir(join(root, 'notes/archive'));
+  await rename(join(root, 'notes/content/countries'), join(root, 'notes/archive/countries'));
+  const away = await indexes.update(root, ['notes/content/countries', 'notes/archive/countries']);
+  strictEqual(away?.entries.length, 5);
+  strictEqual(away.problems[0]?.diagnostics[0]?.code, 'reference-missing');
+  await rename(join(root, 'notes/archive/countries'), join(root, 'notes/content/countries'));
+  const back = await indexes.update(root, ['notes/content/countries']);
+  strictEqual(back?.entries.length, 6);
+  deepStrictEqual(back.problems, []);
+
+  await symlink(join(outside, 'notes/content/characters'),
+    join(root, 'notes/lore/facts/linked'), 'junction');
+  await writeFile(join(root, 'notes/loose.md'), 'outside every type directory');
+  const ignored = await indexes.update(root,
+    ['notes/lore/facts/linked/' + sharedId + '.md', 'notes/loose.md', '.worldbook/used-ids/x']);
+  deepStrictEqual(ignored, back);
+
+  const config = join(root, '.worldbook/config.yaml');
+  const source = await readFile(config, 'utf8');
+  await writeFile(config, source.replace('notes/ideas]', 'notes/lore/facts]'));
+  strictEqual((await indexes.update(root, ['.worldbook/config.yaml']))?.entries.length, 5);
+  await writeFile(config, 'types: [');
+  await rejects(indexes.update(root, ['.worldbook/config.yaml']), ConfigError);
+  await writeFile(config, source);
+  strictEqual((await indexes.update(root, ['.worldbook/config.yaml']))?.entries.length, 6);
+});
+
+test('prefers unsaved text until it is undone, and keeps overlapping updates in order', async (t) => {
+  const [root] = await copies(t, 'fog-harbor') as [string];
+  const unsaved = new Map<string, string>();
+  const indexes = new ProjectIndexes((path) => unsaved.get(path));
+  const before = await indexes.get(root);
+  const file = join(root, actorPath);
+  const text = await readFile(file, 'utf8');
+  unsaved.set(file, text.replace('cty_f3w8ma2k7d9p', 'cty_unknown'));
+  const edited = await indexes.update(root, [actorPath]);
+  deepStrictEqual(problems(edited), [[actorPath, 'reference-missing:8:13']]);
+  deepStrictEqual(await indexes.rebuild(root), edited);
+  strictEqual(await readFile(file, 'utf8'), text);
+  unsaved.delete(file);
+  const copy = 'notes/content/characters/copy.md';
+  await writeFile(join(root, copy), text);
+  const updates = [indexes.update(root, [actorPath]), indexes.update(root, [copy])];
+  deepStrictEqual((await Promise.all(updates)).map((index) => index?.entries.length), [6, 7]);
+  await rm(join(root, copy));
+  deepStrictEqual(await indexes.update(root, [copy]), before);
 });

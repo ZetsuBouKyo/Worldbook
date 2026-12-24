@@ -1,0 +1,218 @@
+import { join, relative } from 'node:path';
+import * as vscode from 'vscode';
+import { ConfigError } from '../core/project-config';
+import type { ProjectDiagnostic, ProjectIndex } from '../core/project-index';
+import { ProjectIndexes } from './project-indexes';
+
+const UPDATE_DELAY_MS = 200;
+
+const WARNINGS: readonly ProjectDiagnostic['code'][] = [
+  'front-matter-missing', 'field-invalid', 'type-unknown',
+  'reference-missing', 'reference-type-mismatch',
+];
+
+function describe(diagnostic: ProjectDiagnostic): string {
+  const { l10n } = vscode;
+  const { code, field = '', id = '', target = '', yamlCode = '' } = diagnostic;
+  switch (code) {
+    case 'front-matter-missing':
+      return l10n.t('This file has no YAML front matter, so it is not indexed.');
+    case 'front-matter-unclosed':
+      return l10n.t('The YAML front matter has no closing "---" line.');
+    case 'yaml-syntax':
+      return l10n.t('Invalid YAML ({0}). This file is not indexed until it is fixed.', yamlCode);
+    case 'yaml-alias':
+      return l10n.t('This YAML alias cannot be resolved.');
+    case 'front-matter-not-mapping':
+      return l10n.t('The YAML front matter must contain field names and values.');
+    case 'field-missing':
+      return l10n.t('The field "{0}" is required.', field);
+    case 'field-invalid':
+      return l10n.t('The value of "{0}" is not valid.', field);
+    case 'type-unknown':
+      return l10n.t('This entry type is not declared in .worldbook/config.yaml.');
+    case 'parse-failed':
+      return l10n.t('Worldbook could not parse this entry.');
+    case 'file-unreadable':
+      return l10n.t('Worldbook could not open this file. Check its permissions.');
+    case 'duplicate-id':
+      return l10n.t('The ID "{0}" is used by more than one entry.', id);
+    case 'reference-missing':
+      return l10n.t('No entry in this project has the ID "{0}".', id);
+    case 'reference-type-mismatch':
+      return l10n.t('"{0}" is not an entry of type "{1}", which "{2}" requires.',
+        id, target, field);
+  }
+}
+
+function toDiagnostic(root: string, problem: ProjectDiagnostic): vscode.Diagnostic {
+  const start = new vscode.Position(problem.line - 1, problem.column - 1);
+  const result = new vscode.Diagnostic(
+    new vscode.Range(start, start.translate(0, problem.id?.length ?? 0)),
+    describe(problem),
+    WARNINGS.includes(problem.code)
+      ? vscode.DiagnosticSeverity.Warning
+      : vscode.DiagnosticSeverity.Error,
+  );
+  result.source = 'Worldbook';
+  result.code = problem.code;
+  result.relatedInformation = problem.related?.map(({ path, line, column }) =>
+    new vscode.DiagnosticRelatedInformation(
+      new vscode.Location(
+        vscode.Uri.file(join(root, path)),
+        new vscode.Position(line - 1, column - 1),
+      ),
+      path,
+    ));
+  return result;
+}
+
+/** Follows one workspace root. Its diagnostics never mix with those of another root. */
+class LiveProject {
+  private readonly diagnostics = vscode.languages.createDiagnosticCollection('worldbook');
+  private readonly watcher: vscode.FileSystemWatcher;
+  private readonly changed = new Set<string>();
+  private readonly root: string;
+  private timer?: NodeJS.Timeout;
+  private generation = 0;
+
+  constructor(folder: vscode.WorkspaceFolder, private readonly indexes: ProjectIndexes) {
+    this.root = folder.uri.fsPath;
+    // Watch folders too, because moving one may not report the files inside it.
+    this.watcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(folder, '**'),
+    );
+    this.watcher.onDidCreate((uri) => this.schedule(uri));
+    this.watcher.onDidDelete((uri) => this.schedule(uri));
+    this.watcher.onDidChange((uri) => {
+      // Folders also report a change whenever a file inside them does.
+      if (/\.(?:md|yaml)$/i.test(uri.path)) {
+        this.schedule(uri);
+      }
+    });
+  }
+
+  schedule(uri: vscode.Uri): void {
+    const path = relative(this.root, uri.fsPath).replaceAll('\\', '/');
+    if (uri.scheme !== 'file' || !path || path.startsWith('../') || /^[a-z]:/i.test(path)) {
+      return;
+    }
+    this.changed.add(path);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      const paths = [...this.changed];
+      this.changed.clear();
+      this.runInBackground(() => this.indexes.update(this.root, paths));
+    }, UPDATE_DELAY_MS);
+  }
+
+  start(): void {
+    this.runInBackground(() => this.indexes.get(this.root));
+  }
+
+  rebuild(): Promise<ProjectIndex | undefined> {
+    return this.publish(() => this.indexes.rebuild(this.root));
+  }
+
+  dispose(): void {
+    this.generation++;
+    clearTimeout(this.timer);
+    this.watcher.dispose();
+    this.diagnostics.dispose();
+    this.indexes.delete(this.root);
+  }
+
+  private runInBackground(work: () => Promise<ProjectIndex | undefined>): void {
+    // The failure is already shown on the configuration file.
+    this.publish(work).catch(() => undefined);
+  }
+
+  private async publish(
+    work: () => Promise<ProjectIndex | undefined>,
+  ): Promise<ProjectIndex | undefined> {
+    const generation = ++this.generation;
+    try {
+      const index = await work();
+      if (generation === this.generation) {
+        this.diagnostics.clear();
+        this.diagnostics.set((index?.problems ?? []).map(({ path, diagnostics }) => [
+          vscode.Uri.file(join(this.root, path)),
+          diagnostics.map((item) => toDiagnostic(this.root, item)),
+        ]));
+      }
+      return index;
+    } catch (error) {
+      if (generation === this.generation) {
+        this.showFailure(error);
+      }
+      throw error;
+    }
+  }
+
+  // Without a usable project, earlier results must not look current.
+  private showFailure(error: unknown): void {
+    const { l10n } = vscode;
+    const message = error instanceof ConfigError
+      ? l10n.t('Invalid .worldbook/config.yaml ({0}). Check the saved file.', error.field)
+      : l10n.t('Worldbook could not index this project. Check the paths and permissions.');
+    const diagnostic = new vscode.Diagnostic(new vscode.Range(0, 0, 0, 0), message);
+    diagnostic.source = 'Worldbook';
+    diagnostic.code = 'project-unavailable';
+    this.diagnostics.clear();
+    this.diagnostics.set(
+      vscode.Uri.file(join(this.root, '.worldbook', 'config.yaml')), [diagnostic]);
+  }
+}
+
+/** Keeps the index and diagnostics of every local workspace root up to date. */
+export class LiveProjects implements vscode.Disposable {
+  private readonly projects = new Map<string, LiveProject>();
+  private readonly subscriptions: vscode.Disposable[] = [];
+  private readonly indexes = new ProjectIndexes((path) =>
+    vscode.workspace.textDocuments.find((doc) =>
+      doc.isDirty && doc.uri.scheme === 'file' && doc.uri.fsPath === path)?.getText());
+
+  constructor() {
+    const { workspace } = vscode;
+    const schedule = ({ uri }: vscode.TextDocument) => {
+      if (/\.md$/i.test(uri.path)) {
+        this.projects.forEach((project) => project.schedule(uri));
+      }
+    };
+    this.subscriptions.push(
+      workspace.onDidChangeTextDocument(({ document }) => schedule(document)),
+      // Closing a file without saving discards its unsaved text.
+      workspace.onDidCloseTextDocument(schedule),
+      workspace.onDidChangeWorkspaceFolders(({ added, removed }) => {
+        removed.forEach((folder) => this.remove(folder));
+        added.forEach((folder) => this.add(folder));
+      }),
+    );
+    workspace.workspaceFolders?.forEach((folder) => this.add(folder));
+  }
+
+  async rebuild(folder: vscode.WorkspaceFolder): Promise<ProjectIndex | undefined> {
+    return this.projects.get(folder.uri.toString())?.rebuild();
+  }
+
+  dispose(): void {
+    this.subscriptions.forEach((item) => item.dispose());
+    this.projects.forEach((project) => project.dispose());
+    this.projects.clear();
+  }
+
+  private add(folder: vscode.WorkspaceFolder): void {
+    const key = folder.uri.toString();
+    if (folder.uri.scheme === 'file' && !this.projects.has(key)) {
+      const project = new LiveProject(folder, this.indexes);
+      this.projects.set(key, project);
+      project.start();
+    }
+  }
+
+  private remove(folder: vscode.WorkspaceFolder): void {
+    const key = folder.uri.toString();
+    this.projects.get(key)?.dispose();
+    this.projects.delete(key);
+  }
+}

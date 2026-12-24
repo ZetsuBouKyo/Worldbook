@@ -48,6 +48,7 @@ export interface ParsedReference {
 
 export interface ParsedEntry {
   id: string;
+  idPosition: SourcePosition;
   /** Undefined when the type is missing, invalid or not declared in the project. */
   type?: string;
   status?: EntryStatus;
@@ -88,10 +89,14 @@ class EntryReader {
     readonly fields: Record<string, unknown>,
   ) {}
 
-  report(code: EntryDiagnosticCode, field: string, path: unknown[] = [field]): void {
+  locate(path: unknown[]): SourcePosition {
     const node = this.doc.getIn(path, true);
     const start = isNode(node) && node.range ? this.offset + node.range[0] : 0;
-    this.diagnostics.push({ code, field, ...positionAt(this.markdown, start) });
+    return positionAt(this.markdown, start);
+  }
+
+  report(code: EntryDiagnosticCode, field: string, path: unknown[] = [field]): void {
+    this.diagnostics.push({ code, field, ...this.locate(path) });
   }
 
   text(field: string, isRequired = false): string | undefined {
@@ -131,11 +136,10 @@ class EntryReader {
     }
     const items: ReferenceValue[] = [];
     value.forEach((item: unknown, index) => {
-      const node = this.doc.getIn([field, index], true);
       if (typeof item !== 'string' || !item.trim()) {
         this.report('field-invalid', field, [field, index]);
-      } else if (isNode(node) && node.range) {
-        items.push({ id: item.trim(), ...positionAt(this.markdown, this.offset + node.range[0]) });
+      } else {
+        items.push({ id: item.trim(), ...this.locate([field, index]) });
       }
     });
     return items;
@@ -143,11 +147,7 @@ class EntryReader {
 
   single(field: string): ReferenceValue[] {
     const id = this.text(field);
-    const node = this.doc.get(field, true);
-    if (id === undefined || !isNode(node) || !node.range) {
-      return [];
-    }
-    return [{ id, ...positionAt(this.markdown, this.offset + node.range[0]) }];
+    return id === undefined ? [] : [{ id, ...this.locate([field]) }];
   }
 }
 
@@ -220,6 +220,7 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
   return {
     entry: {
       id,
+      idPosition: reader.locate(['id']),
       type,
       status,
       name: getEntryName(id, fields, config.nameField),

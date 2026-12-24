@@ -1,10 +1,12 @@
 import * as vscode from 'vscode';
+import { LiveProjects } from './editor/live-projects';
 import { registerProjectCommands } from './editor/project-commands';
-import { ProjectIndexes } from './editor/project-indexes';
 
 export function activate(context: vscode.ExtensionContext): void {
-  registerProjectCommands(context, new ProjectIndexes());
+  const projects = new LiveProjects();
+  registerProjectCommands(context, projects);
   context.subscriptions.push(
+    projects,
     vscode.commands.registerCommand('worldbook.showStatus', () => {
       const message = vscode.l10n.t('Worldbook is active.');
       void vscode.window.showInformationMessage(message);

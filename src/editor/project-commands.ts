@@ -2,8 +2,8 @@ import * as vscode from 'vscode';
 import { IdAllocationError } from '../core/entry';
 import { ConfigError } from '../core/project-config';
 import { createEntry } from './entry-files';
+import type { LiveProjects } from './live-projects';
 import { initializeProject, ProjectPathError, readProject } from './project-files';
-import type { ProjectIndexes } from './project-indexes';
 
 async function withFolder<T>(
   action: (folder: vscode.WorkspaceFolder, file: vscode.Uri) => Promise<T>,
@@ -52,7 +52,7 @@ async function withFolder<T>(
 
 export function registerProjectCommands(
   context: vscode.ExtensionContext,
-  indexes: ProjectIndexes,
+  projects: LiveProjects,
 ): void {
   const { commands, window, l10n } = vscode;
   context.subscriptions.push(
@@ -110,7 +110,7 @@ export function registerProjectCommands(
     ),
     commands.registerCommand('worldbook.rebuildIndex', () =>
       withFolder(async (folder) => {
-        const index = await indexes.rebuild(folder.uri.fsPath);
+        const index = await projects.rebuild(folder);
         if (!index) {
           void window.showWarningMessage(
             l10n.t('Initialize this folder as a Worldbook project first.'),

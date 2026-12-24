@@ -1,9 +1,86 @@
 import { deepStrictEqual, match, ok, strictEqual } from 'node:assert';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import {
+  mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync,
+} from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import * as vscode from 'vscode';
 import type { EntryType } from '../../src/core/project-config';
 import type { CreatedEntry } from '../../src/editor/entry-files';
+
+// Waits for exactly the expected codes, so leftovers from an earlier step also fail.
+async function expectProblems(root: string, expected: Record<string, string[]>): Promise<void> {
+  const read = () => vscode.languages.getDiagnostics()
+    .map(([uri, items]) => [
+      relative(root, uri.fsPath).replaceAll('\\', '/'),
+      ...items.filter((item) => item.source === 'Worldbook').map((item) => String(item.code)),
+    ])
+    .filter((item) => item.length > 1)
+    .sort();
+  const wanted = Object.entries(expected).map(([path, codes]) => [path, ...codes]).sort();
+  const deadline = Date.now() + 8000;
+  while (JSON.stringify(read()) !== JSON.stringify(wanted) && Date.now() < deadline) {
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  deepStrictEqual(read(), wanted);
+}
+
+async function checkLiveDiagnostics(root: string, actor: CreatedEntry): Promise<void> {
+  const country = await vscode.commands.executeCommand<CreatedEntry>(
+    'worldbook.createEntry', { type: 'country', name: '霧港' });
+  const path = (file: string) => relative(root, file).replaceAll('\\', '/');
+  const actorPath = path(actor.path);
+  const document = await vscode.workspace.openTextDocument(actor.path);
+  const insert = async (text: string) => {
+    await vscode.window.showTextDocument(document);
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(document.uri, new vscode.Position(1, 0), text);
+    strictEqual(await vscode.workspace.applyEdit(edit), true);
+  };
+
+  // Unsaved edits are checked, and undoing them removes the result.
+  await insert('countries: [cty_unknown]\n');
+  strictEqual(document.isDirty, true);
+  await expectProblems(root, { [actorPath]: ['reference-missing'] });
+  const [problem] = vscode.languages.getDiagnostics(document.uri);
+  deepStrictEqual(problem?.range, new vscode.Range(1, 12, 1, 23));
+  strictEqual(problem.message, vscode.env.language === 'zh-tw'
+    ? '此專案沒有 ID 為「cty_unknown」的條目。'
+    : 'No entry in this project has the ID "cty_unknown".');
+  await vscode.commands.executeCommand('undo');
+  await expectProblems(root, {});
+
+  // Another program deletes and restores the target of a saved reference.
+  await insert('countries: [' + country.id + ']\n');
+  strictEqual(await document.save(), true);
+  const target = readFileSync(country.path, 'utf8');
+  rmSync(country.path);
+  await expectProblems(root, { [actorPath]: ['reference-missing'] });
+  writeFileSync(country.path, target);
+  await expectProblems(root, {});
+
+  // Another program copies an entry, moves the folder holding the copy, then deletes it.
+  const first = join(root, 'notes/lore/facts/first');
+  const second = join(root, 'notes/lore/facts/second');
+  const countryPath = path(country.path);
+  mkdirSync(first);
+  writeFileSync(join(first, 'copy.md'), target);
+  await expectProblems(root, {
+    [countryPath]: ['duplicate-id'], 'notes/lore/facts/first/copy.md': ['duplicate-id'],
+  });
+  renameSync(first, second);
+  await expectProblems(root, {
+    [countryPath]: ['duplicate-id'], 'notes/lore/facts/second/copy.md': ['duplicate-id'],
+  });
+  rmSync(second, { recursive: true });
+  await expectProblems(root, {});
+
+  const config = join(root, '.worldbook/config.yaml');
+  const source = readFileSync(config, 'utf8');
+  writeFileSync(config, 'types: [');
+  await expectProblems(root, { '.worldbook/config.yaml': ['project-unavailable'] });
+  writeFileSync(config, source);
+  await expectProblems(root, {});
+}
 
 export async function run(): Promise<void> {
   const extension = vscode.extensions.getExtension('worldbook-local.worldbook');
@@ -49,10 +126,11 @@ export async function run(): Promise<void> {
   match(body, /## 人物印象/);
   strictEqual(body.includes('id: ' + actor.id), true);
   strictEqual(readdirSync(join(root, '.worldbook/used-ids')).length, 2);
+  await checkLiveDiagnostics(root, actor);
   const rebuild = () => vscode.commands.executeCommand('worldbook.rebuildIndex');
-  deepStrictEqual(await rebuild(), { entries: 2, problemFiles: 0 });
+  deepStrictEqual(await rebuild(), { entries: 3, problemFiles: 0 });
   const damaged = join(root, 'notes/lore/facts/damaged.md');
   writeFileSync(damaged, '---\nid: [\n---\n');
-  deepStrictEqual(await rebuild(), { entries: 2, problemFiles: 1 });
+  deepStrictEqual(await rebuild(), { entries: 3, problemFiles: 1 });
   writeFileSync(report, vscode.env.language, { flag: 'wx' });
 }

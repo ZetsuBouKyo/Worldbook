@@ -95,6 +95,38 @@ export async function listEntryFiles(root: string, config: ProjectConfig): Promi
   return files;
 }
 
+/** Applies the rules of listEntryFiles to one path. */
+export async function isEntryFile(
+  root: string,
+  config: ProjectConfig,
+  relative: string,
+): Promise<boolean> {
+  if (!/\.md$/i.test(relative) ||
+      !config.types.some(({ directory }) => relative.startsWith(directory + '/'))) {
+    return false;
+  }
+  const parts = relative.split('/');
+  for (let depth = 1; depth < parts.length; depth++) {
+    const directory = parts.slice(0, depth).join('/');
+    if (['.git', '.worldbook'].includes(parts[depth - 1]!) || config.exclude.includes(directory)) {
+      return false;
+    }
+  }
+  try {
+    for (let depth = 1; depth <= parts.length; depth++) {
+      if (!await inspect(join(root, ...parts.slice(0, depth)), depth < parts.length)) {
+        return false;
+      }
+    }
+    return true;
+  } catch (error) {
+    if (error instanceof ProjectPathError) {
+      return false;
+    }
+    throw error;
+  }
+}
+
 export async function initializeProject(
   root: string,
   bundled: string,
