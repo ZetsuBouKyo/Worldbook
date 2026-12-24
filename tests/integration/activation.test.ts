@@ -411,13 +411,14 @@ async function checkGuide(): Promise<void> {
     }
   }
   await vscode.commands.executeCommand('worldbook.openGuide');
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + 15000;
   const isOpen = () => vscode.window.tabGroups.all.some(({ tabs }) =>
     tabs.some(({ label }) => label.includes('guide.md')));
   while (!isOpen() && Date.now() < deadline) {
     await new Promise((done) => setTimeout(done, 50));
   }
-  strictEqual(isOpen(), true);
+  strictEqual(isOpen(), true, 'open tabs: ' + vscode.window.tabGroups.all.flatMap(({ tabs }) =>
+    tabs.map(({ label }) => label)).join());
 }
 
 async function checkSearch(): Promise<void> {

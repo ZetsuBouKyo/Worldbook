@@ -1,8 +1,13 @@
-import { deepStrictEqual, ok, strictEqual } from 'node:assert';
+import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildContext } from '../../src/context/build-context';
 import { chooseEntry, createTask } from '../../src/context/task';
 import { hashBody } from '../../src/core/summary-hash';
+import { createEntry, TemplateMissingError } from '../../src/editor/entry-files';
+import { readProject } from '../../src/editor/project-files';
 import { ProjectIndexes } from '../../src/editor/project-indexes';
 import { buildHandoff, findLeaks } from '../../src/export/handoff';
 
@@ -27,4 +32,20 @@ test('the example project is valid and shows what its guide describes', async ()
   const handoff = buildHandoff(index, task, result, []);
   deepStrictEqual(findLeaks(index, handoff), []);
   strictEqual(handoff.task.includes(secret.name), false);
+});
+
+test('every type of a copied example accepts an unnamed entry', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'worldbook-example-'));
+  try {
+    cpSync('examples/clock-tower', root, { recursive: true });
+    const config = (await readProject(root))!;
+    for (const { key } of config.types) {
+      const { path } = await createEntry(root, config, key, '');
+      ok(readFileSync(path, 'utf8').includes('name_status: unnamed'));
+    }
+    rmSync(join(root, '.worldbook/templates/character.md'));
+    await rejects(createEntry(root, config, 'character', ''), TemplateMissingError);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

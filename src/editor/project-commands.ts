@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { IdAllocationError } from '../core/entry';
 import { ConfigError } from '../core/project-config';
 import type { ProjectConfig } from '../core/project-config';
-import { createEntry } from './entry-files';
+import { createEntry, TemplateMissingError } from './entry-files';
 import { pickEntry } from './entry-picker';
 import type { LiveProjects } from './live-projects';
 import { initializeProject, ProjectPathError, readProject } from './project-files';
@@ -37,6 +37,10 @@ export async function withFolder<T>(
       void window.showErrorMessage(
         l10n.t('Could not reserve a unique ID. Try creating the entry again.'),
       );
+    } else if (error instanceof TemplateMissingError) {
+      void window.showErrorMessage(l10n.t(
+        'Nothing was created: .worldbook/templates/{0} is missing. Run "Worldbook: Initialize Project" to restore the built-in templates.',
+        error.template));
     } else if (error instanceof ConfigError) {
       void window.showErrorMessage(
         l10n.t('Invalid .worldbook/config.yaml ({0}). Check the saved file.', error.field),

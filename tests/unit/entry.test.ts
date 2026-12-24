@@ -9,7 +9,7 @@ import { allocateEntryId, IdAllocationError, readExistingId, renderEntry } from 
 import { getEntryExcerpt } from '../../src/core/entry-name';
 import { searchEntries } from '../../src/core/entry-search';
 import { ConfigError, parseProjectConfig } from '../../src/core/project-config';
-import { createEntry } from '../../src/editor/entry-files';
+import { createEntry, TemplateMissingError } from '../../src/editor/entry-files';
 import { ProjectIndexes } from '../../src/editor/project-indexes';
 import { initializeProject, ProjectPathError, readProject } from '../../src/editor/project-files';
 
@@ -121,7 +121,7 @@ test('does not follow a linked ID registry or consume a missing template', async
   await rejects(createEntry(root, config, 'country', '甲'), ProjectPathError);
   deepStrictEqual(await readdir(outside), before);
   await rm(join(root, '.worldbook/templates/country.md'));
-  await rejects(createEntry(root, config, 'country', '乙'), ConfigError);
+  await rejects(createEntry(root, config, 'country', '乙'), TemplateMissingError);
 });
 
 test('an idea without a name is saved, found after reopening and keeps its ID', async (t) => {

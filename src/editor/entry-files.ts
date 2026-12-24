@@ -5,6 +5,13 @@ import { ConfigError } from '../core/project-config';
 import type { ProjectConfig } from '../core/project-config';
 import { createMissing, ensureDirectory, inspect, listEntryFiles } from './project-files';
 
+/** A type names a template file that the project does not have. */
+export class TemplateMissingError extends Error {
+  constructor(readonly template: string) {
+    super(template);
+  }
+}
+
 export interface CreatedEntry {
   id: string;
   path: string;
@@ -19,7 +26,7 @@ async function readTemplate(root: string, template?: string): Promise<string> {
   for (const [index, part] of parts.entries()) {
     path = join(path, part);
     if (!await inspect(path, index < parts.length - 1)) {
-      throw new ConfigError('template: ' + template);
+      throw new TemplateMissingError(template);
     }
   }
   return readFile(path, 'utf8');
