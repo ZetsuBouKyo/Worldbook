@@ -479,11 +479,15 @@ flowchart LR
 | 選項 | 建議 | 何時重新評估 |
 |---|---|---|
 | ID | 類型前綴＋隨機短碼，舊英文 ID 可讀 | 有中央編號需求時比較流水號 |
-| 引用 | 欄位用純 ID，正文接受標準連結與 Wikilink | 0.0 實測 Foam、WikiLink LSP 和 Obsidian 後定案 |
+| 引用 | 欄位用純 ID，正文接受標準連結與 Wikilink | B4 驗證多根跳轉與補全共存後，依衝突情形調整 |
 | 打包 | 一個離線 VSIX，模組分離 | 直接接模型帶來額外依賴時再拆 |
 | AI 交接 | 先匯出 Markdown、核准的附件與可選來源表 | 手動流程確實影響日常效率後再選 MCP 或 API |
 | 圖表 | 使用清單驗證資料，再做互動圖 | 累積真實使用情境再調整 |
 | 舊遊戲導入 | 先唯讀映射，正式遷移另案 | 工具可搜尋、檢查與產出遷移預覽後 |
+
+### 0.0 可行性驗證結論
+
+首版沿用 VS Code 的一般搜尋與 Markdown 相對連結。Worldbook 負責專案隔離、條目索引、純 ID 欄位引用與正文 Wikilink。第三方擴充皆為選用。Dataview 相容性、補全共存與完全斷網驗收仍待確認。詳見 [P3 能力對照表](tests/P3.md)。
 
 ### 新專案第一個工作項目
 
@@ -494,4 +498,4 @@ flowchart LR
 - [SillyTavern World Info](https://docs.sillytavern.app/usage/core-concepts/worldinfo/) 提供觸發、遞迴與預算的設計參照。
 - [VS Code Markdown](https://code.visualstudio.com/docs/languages/markdown) 與 [Language Features API](https://code.visualstudio.com/api/language-extensions/programmatic-language-features) 用於評估內建搜尋、導覽與自訂編輯功能。
 - [VSIX 打包指南](https://code.visualstudio.com/api/working-with-extensions/publishing-extension) 用於規劃本機安裝。
-- [Foam](https://marketplace.visualstudio.com/items?itemName=foam.foam-vscode) 與 [WikiLink LSP](https://marketplace.visualstudio.com/items?itemName=lincyaw.wikilink-lsp) 是可行性驗證對象。目前未實機驗證相容性。
+- [Foam](https://marketplace.visualstudio.com/items?itemName=foam.foam-vscode) 與 [WikiLink LSP](https://marketplace.visualstudio.com/items?itemName=lincyaw.wikilink-lsp) 的單獨及共同啟用結果見 [P2 實測報告](tests/P2.md)。與 Worldbook 同時啟用的行為尚待驗證。
