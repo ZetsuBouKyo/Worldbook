@@ -1,6 +1,6 @@
 import type { IndexedEntry, ProjectIndex } from './project-index';
 
-export type SearchField = 'name' | 'alias' | 'former-name' | 'id' | 'text';
+export type SearchField = 'name' | 'alias' | 'former-name' | 'search-field' | 'id' | 'text';
 
 // A single character appears in almost every text, so it only searches names and IDs.
 const MIN_TEXT_QUERY_LENGTH = 2;
@@ -9,6 +9,8 @@ export interface SearchMatch {
   entry: IndexedEntry;
   /** Field that best matched the query. */
   field: SearchField;
+  /** Front matter key that matched, only for `search-field`. */
+  key?: string;
   /** Matched value, or the line of text containing it, as the author wrote it. */
   value: string;
 }
@@ -45,16 +47,18 @@ export function searchEntries(index: ProjectIndex, text: string): SearchMatch[] 
   const query = normalize(text);
   const results: (SearchMatch & { rank: number; order: number })[] = [];
   for (const entry of index.entries) {
-    const candidates: [SearchField, string][] = [
+    const candidates: [SearchField, string, string?][] = [
       // An unnamed entry shows its ID as its name, which must not count as a name.
       ...(entry.name === entry.id ? [] : [['name', entry.name] as [SearchField, string]]),
       ...entry.aliases.map((value): [SearchField, string] => ['alias', value]),
       ...entry.formerNames.map((value): [SearchField, string] => ['former-name', value]),
+      ...entry.searchNames.map(({ key, value }): [SearchField, string, string] =>
+        ['search-field', value, key]),
       ['id', entry.id],
     ];
-    const matches = candidates.flatMap(([field, value], order) => {
+    const matches = candidates.flatMap(([field, value, key], order) => {
       const found = rank(value, query);
-      return found === undefined ? [] : [{ entry, field, value, rank: found, order }];
+      return found === undefined ? [] : [{ entry, field, key, value, rank: found, order }];
     });
     const best = matches.sort((a, b) => a.rank - b.rank || a.order - b.order)[0];
     if (best) {
@@ -66,11 +70,11 @@ export function searchEntries(index: ProjectIndex, text: string): SearchMatch[] 
       results.push({ entry, field: 'text', value: line, rank: 3, order: 0 });
     }
   }
-  const fields: SearchField[] = ['name', 'alias', 'former-name', 'id', 'text'];
+  const fields: SearchField[] = ['name', 'alias', 'former-name', 'search-field', 'id', 'text'];
   return results
     .sort((a, b) => a.rank - b.rank ||
       fields.indexOf(a.field) - fields.indexOf(b.field) ||
       compareText(a.entry.name, b.entry.name) ||
       compareText(a.entry.path, b.entry.path))
-    .map(({ entry, field, value }) => ({ entry, field, value }));
+    .map(({ entry, field, key, value }) => ({ entry, field, key, value }));
 }

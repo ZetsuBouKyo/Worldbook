@@ -107,7 +107,8 @@ export function findLeaks(index: ProjectIndex, handoff: Handoff): Leak[] {
     })) {
       leaks.push({ kind: 'image', entry });
     }
-    if ([entry.name, ...entry.aliases, ...entry.formerNames]
+    if ([entry.name, ...entry.aliases, ...entry.formerNames,
+      ...entry.searchNames.map(({ value }) => value)]
       .some((name) => name !== entry.id && has(name))) {
       leaks.push({ kind: 'name', entry });
     }

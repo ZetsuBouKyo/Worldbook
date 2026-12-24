@@ -1,4 +1,4 @@
-import { strictEqual, throws } from 'node:assert';
+import { deepStrictEqual, strictEqual, throws } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { ConfigError, parseProjectConfig } from '../../src/core/project-config';
@@ -34,4 +34,14 @@ test('rejects absolute paths, traversal and reserved locations before writing', 
     throws(() => parseProjectConfig(bad), ConfigError);
   }
   throws(() => parseProjectConfig(source.replace('country.md', '../country.md')), ConfigError);
+});
+
+test('reads optional search fields and rejects keys that already have a meaning', () => {
+  const withFields = (value: string) =>
+    parseProjectConfig(source + '\nsearch_fields: ' + value + '\n');
+  deepStrictEqual(parseProjectConfig(source).searchFields, []);
+  deepStrictEqual(withFields('[name_en, name_ja, name_en]').searchFields, ['name_en', 'name_ja']);
+  for (const bad of ['name_en', '[1]', '[""]', '[aliases]', '[name_zh_tw]', '[countries]']) {
+    throws(() => withFields(bad), ConfigError, bad);
+  }
 });

@@ -78,3 +78,14 @@ test('images get neutral names, and images of forbidden entries are recognized',
   deepStrictEqual(kinds, []);
   deepStrictEqual(handOver(index, {}, ['notes/assets/真容.png']).kinds, ['image']);
 });
+
+test('stops names of forbidden entries kept in search fields', async () => {
+  const base = await load('fog-harbor');
+  const index = extend({ ...base, config: { ...base.config, searchFields: ['name_en'] } },
+    'fct_en', 'name_zh_tw: 真容\nname_en: True Face\nexternal_use: forbidden', '沒有人見過。');
+  const task = { ...createTask(), instruction: 'Mention the true face.' };
+  const result = buildContext(index, task, { text: '紅色信封' });
+  deepStrictEqual(result.blockers.map(({ code }) => code), ['instruction-mentions-forbidden']);
+  deepStrictEqual(findLeaks(index, buildHandoff(index, task, result, [])).map(({ kind }) => kind),
+    ['name']);
+});

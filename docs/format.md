@@ -22,6 +22,7 @@ schema_version: 1
 project_id: my-story
 language: zh_tw
 name_field: name_zh_tw
+search_fields: [name_en]
 exclude: [notes/views, notes/archive]
 types:
   character:
@@ -42,11 +43,12 @@ types:
 | `project_id` | 專案識別，初始化時自動產生 |
 | `language` | 創作語言，影響草稿與交付文字的固定標題。以 `zh` 開頭時使用中文，其餘使用英文 |
 | `name_field` | 存放顯示名稱的欄位 |
+| `search_fields` | 可省略。其他可供搜尋的文字欄位，例如英文名。只供搜尋，不會在文字中自動命中，也不影響顯示名稱。禁止外送的條目仍會檢查這些名稱是否外洩 |
 | `exclude` | 不讀取的資料夾，不分大小寫 |
 | `types` | 條目類型。`prefix` 是新 ID 的前綴，`directory` 是存放位置，`template` 可省略 |
 | `references` | 存放其他條目 ID 的欄位。`target` 須為已宣告的類型，`many: true` 表示清單，省略時只存一個 ID |
 
-路徑使用正斜線，不可指向專案外部或使用目錄連結。引用欄位不可與名稱欄或下節的固定欄位同名，否則設定檔無法載入。
+路徑使用正斜線，不可指向專案外部或使用目錄連結。引用欄位、名稱欄與 `search_fields` 不可互相重複，也不可與下節的固定欄位同名，否則設定檔無法載入。
 
 例如，在 `types:` 下方加入以下內容，就能建立、搜尋與引用「星球」。`planet` 須和 `character` 對齊。
 
@@ -67,6 +69,7 @@ id: chr_7km2x9qp4n8h
 type: character
 status: draft
 name_zh_tw: 送信人
+name_en: Courier
 aliases: [紅信使]
 countries: [cty_f3w8ma2k7d9p]
 ---
@@ -91,7 +94,7 @@ countries: [cty_f3w8ma2k7d9p]
 | `external_use` | `allowed`、`confirm`、`forbidden`。未填視為 `confirm`，無法辨識的值按 `forbidden` 處理 |
 | `known_by` | 知道這項內容的角色 ID 清單。未填表示沒有記錄，不推定任何角色知情 |
 
-其他欄位可自由增加，工具會保留但不解讀。YAML 有誤時該檔暫不索引，並在「問題」面板指出位置，原稿不會被改寫。
+其他欄位可自由增加，工具會保留但不解讀。列入 `search_fields` 的欄位可供搜尋，每欄填一段文字。YAML 有誤時該檔暫不索引，並在「問題」面板指出位置，原稿不會被改寫。
 
 內文以 `[[ID]]` 或 `[[ID|顯示文字]]` 連到其他條目。標題以「猜想」或 `Guesses` 開頭的小節，以及 HTML 註解，不會進入交付內容。
 

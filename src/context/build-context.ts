@@ -143,7 +143,8 @@ function listVersions(entry: IndexedEntry, index: ProjectIndex, wantsSummary: bo
 
 function mentions(text: string, entry: IndexedEntry): boolean {
   const source = text.normalize('NFKC').toLowerCase();
-  return [entry.id, entry.name, ...entry.aliases, ...entry.formerNames]
+  return [entry.id, entry.name, ...entry.aliases, ...entry.formerNames,
+    ...entry.searchNames.map(({ value }) => value)]
     .map((term) => term.normalize('NFKC').toLowerCase().trim())
     .some((term) => [...term].length > 1 && source.includes(term));
 }

@@ -8,13 +8,15 @@ interface EntryItem extends vscode.QuickPickItem {
   entry: IndexedEntry;
 }
 
-function toItem({ entry, field, value }: SearchMatch, index: ProjectIndex): EntryItem {
+function toItem({ entry, field, key, value }: SearchMatch, index: ProjectIndex): EntryItem {
   const { l10n } = vscode;
   const reason = field === 'alias'
     ? l10n.t('Alias: {0}', value)
     : field === 'former-name'
       ? l10n.t('Former name: {0}', value)
-      : field === 'text' ? l10n.t('Text: {0}', value) : undefined;
+      : field === 'search-field'
+        ? key + ': ' + value
+        : field === 'text' ? l10n.t('Text: {0}', value) : undefined;
   const label = getEntryLabel(entry);
   return {
     entry,

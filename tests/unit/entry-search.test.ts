@@ -82,3 +82,19 @@ test('searching one P1 project never returns entries of the other', async () => 
     strictEqual(matches[0]!.entry, project.entriesById.get('chr_7km2x9qp4n8h')![0]);
   }
 });
+
+test('finds configured search fields, and ignores the same fields when not configured', () => {
+  const parse = (searchFields: string[], fields: string) => {
+    const project = { ...config, searchFields };
+    return buildProjectIndex('root', project, [parseEntryFile({
+      path: 'characters/chr_a.md',
+      text: '---\nid: chr_a\ntype: character\ntitle: 送信人\n' + fields + '\n---\n',
+    }, project)]);
+  };
+  const named = parse(['name_en', 'name_ja'], 'name_en: Night Courier\nname_ja: ""');
+  const matches = searchEntries(named, 'courier');
+  deepStrictEqual(matches.map(({ field, key, value }) => [field, key, value]),
+    [['search-field', 'name_en', 'Night Courier']]);
+  strictEqual(named.entries[0]!.name, '送信人');
+  deepStrictEqual(searchEntries(parse([], 'name_en: Night Courier'), 'courier'), []);
+});

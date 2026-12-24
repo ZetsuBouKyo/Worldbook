@@ -17,7 +17,7 @@ export interface EntryType {
   references: EntryReference[];
 }
 
-// Keys with a fixed meaning cannot be redeclared as the name field or as references.
+// Keys with a fixed meaning cannot be redeclared as name, search or reference fields.
 export const RESERVED_FIELDS: readonly string[] = [
   'id', 'type', 'status', 'name_status', 'aliases', 'former_names', 'keywords',
   'visibility', 'external_use', 'known_by', 'summary', 'summary_short', 'summary_hash', '__proto__',
@@ -27,6 +27,8 @@ export interface ProjectConfig {
   projectId: string;
   language: string;
   nameField: string;
+  /** Further front matter keys whose text can be searched, such as names in other languages. */
+  searchFields: string[];
   exclude: string[];
   types: EntryType[];
 }
@@ -120,10 +122,18 @@ export function parseProjectConfig(source: string): ProjectConfig {
   if (RESERVED_FIELDS.includes(nameField)) {
     throw new ConfigError('name_field');
   }
+  const searchFields = data.search_fields ?? [];
+  if (!Array.isArray(searchFields)) {
+    throw new ConfigError('search_fields');
+  }
+  const searchKeys = [...new Set(searchFields.map((key) => text(key, 'search_fields')))];
+  if (searchKeys.some((key) => key === nameField || RESERVED_FIELDS.includes(key))) {
+    throw new ConfigError('search_fields');
+  }
   for (const type of types) {
     for (const reference of type.references) {
       const field = type.key + '.references.' + reference.field;
-      if (reference.field === nameField) {
+      if (reference.field === nameField || searchKeys.includes(reference.field)) {
         throw new ConfigError(field);
       }
       if (!types.some((candidate) => candidate.key === reference.target)) {
@@ -139,6 +149,7 @@ export function parseProjectConfig(source: string): ProjectConfig {
     projectId: text(data.project_id, 'project_id'),
     language: text(data.language, 'language'),
     nameField,
+    searchFields: searchKeys,
     exclude: [...new Set([
       PROPOSAL_DIRECTORY, ...exclude.map((path) => relativePath(path, 'exclude')),
     ])],

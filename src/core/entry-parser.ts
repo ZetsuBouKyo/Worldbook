@@ -52,6 +52,12 @@ export interface ParsedReference {
   values: ReferenceValue[];
 }
 
+export interface SearchName {
+  /** Front matter key, as listed in `search_fields`. */
+  key: string;
+  value: string;
+}
+
 export interface ParsedEntry {
   id: string;
   idPosition: SourcePosition;
@@ -63,6 +69,8 @@ export interface ParsedEntry {
   nameStatus?: NameStatus;
   aliases: string[];
   formerNames: string[];
+  /** Filled values of the project's `search_fields`. They never match in text on their own. */
+  searchNames: SearchName[];
   keywords: string[];
   visibility: Visibility;
   /** Unset means `confirm`. An unreadable value means `forbidden`, so a typo cannot leak text. */
@@ -232,6 +240,10 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
   const names = (field: string) => reader.list(field).map((item) => item.id);
   const aliases = names('aliases');
   const formerNames = names('former_names');
+  const searchNames = config.searchFields.flatMap((key) => {
+    const value = reader.text(key);
+    return value === undefined ? [] : [{ key, value }];
+  });
   const keywords = names('keywords');
   const visibility = reader.choice('visibility', VISIBILITIES) ?? 'author';
   const isUseSet = ![undefined, null, ''].includes(fields.external_use as string | undefined);
@@ -254,6 +266,7 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
       nameStatus,
       aliases,
       formerNames,
+      searchNames,
       keywords,
       visibility,
       externalUse,
