@@ -3,5 +3,6 @@
   "showStatus": "Show Status",
   "initializeProject": "Initialize Project",
   "showTypes": "Show Entry Types",
+  "rebuildIndex": "Rebuild Index",
   "createEntry": "Create Entry"
 }

@@ -3,6 +3,7 @@ import { IdAllocationError } from '../core/entry';
 import { ConfigError } from '../core/project-config';
 import { createEntry } from './entry-files';
 import { initializeProject, ProjectPathError, readProject } from './project-files';
+import type { ProjectIndexes } from './project-indexes';
 
 async function withFolder<T>(
   action: (folder: vscode.WorkspaceFolder, file: vscode.Uri) => Promise<T>,
@@ -49,7 +50,10 @@ async function withFolder<T>(
   }
 }
 
-export function registerProjectCommands(context: vscode.ExtensionContext): void {
+export function registerProjectCommands(
+  context: vscode.ExtensionContext,
+  indexes: ProjectIndexes,
+): void {
   const { commands, window, l10n } = vscode;
   context.subscriptions.push(
     commands.registerCommand('worldbook.createEntry', (request?: unknown) =>
@@ -101,6 +105,25 @@ export function registerProjectCommands(context: vscode.ExtensionContext): void 
             void window.showTextDocument(file);
           }
         });
+        return result;
+      }),
+    ),
+    commands.registerCommand('worldbook.rebuildIndex', () =>
+      withFolder(async (folder) => {
+        const index = await indexes.rebuild(folder.uri.fsPath);
+        if (!index) {
+          void window.showWarningMessage(
+            l10n.t('Initialize this folder as a Worldbook project first.'),
+          );
+          return;
+        }
+        const result = { entries: index.entries.length, problemFiles: index.problems.length };
+        void window.showInformationMessage(l10n.t(
+          'Worldbook: Indexed {0} entries in {1}. Files with problems: {2}.',
+          result.entries,
+          folder.name,
+          result.problemFiles,
+        ));
         return result;
       }),
     ),

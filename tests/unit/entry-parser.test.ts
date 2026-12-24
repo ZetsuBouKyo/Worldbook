@@ -2,6 +2,7 @@ import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { renderEntry } from '../../src/core/entry';
 import { parseEntry } from '../../src/core/entry-parser';
 import type { EntryDiagnostic } from '../../src/core/entry-parser';
 import { ConfigError, parseProjectConfig } from '../../src/core/project-config';
@@ -104,6 +105,9 @@ test('reads a custom name field, legacy IDs and unknown fields with CRLF and BOM
   ]);
   const unnamed = parseEntry('---\nid: pln_x\ntype: planet\ntitle: ""\n---\n', planetConfig);
   strictEqual(unnamed.entry?.name, 'pln_x');
+  deepStrictEqual(unnamed.diagnostics, []);
+  const draft = renderEntry('pln_y', planetConfig.types[1]!, 'title', '', '');
+  deepStrictEqual(parseEntry(draft, planetConfig).diagnostics, []);
 });
 
 test('locates damage in the whole file and skips the entry when it cannot be identified', () => {
@@ -117,6 +121,8 @@ test('locates damage in the whole file and skips the entry when it cannot be ide
     ['---\n- pln_a\n---\n', [{ code: 'front-matter-not-mapping', line: 2, column: 1,
       field: undefined }]],
     ['---\ntype: planet\n---\n', [{ code: 'field-missing', line: 1, column: 1, field: 'id' }]],
+    ['---\ntype: planet\nid: ""\n---\n', [{ code: 'field-missing', line: 3, column: 5,
+      field: 'id' }]],
     ['---\ntype: planet\nid: 42\n---\n', [{ code: 'field-invalid', line: 3, column: 5,
       field: 'id' }]],
   ];

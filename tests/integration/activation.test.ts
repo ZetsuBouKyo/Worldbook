@@ -49,5 +49,10 @@ export async function run(): Promise<void> {
   match(body, /## 人物印象/);
   strictEqual(body.includes('id: ' + actor.id), true);
   strictEqual(readdirSync(join(root, '.worldbook/used-ids')).length, 2);
+  const rebuild = () => vscode.commands.executeCommand('worldbook.rebuildIndex');
+  deepStrictEqual(await rebuild(), { entries: 2, problemFiles: 0 });
+  const damaged = join(root, 'notes/lore/facts/damaged.md');
+  writeFileSync(damaged, '---\nid: [\n---\n');
+  deepStrictEqual(await rebuild(), { entries: 2, problemFiles: 1 });
   writeFileSync(report, vscode.env.language, { flag: 'wx' });
 }

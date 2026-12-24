@@ -19,7 +19,8 @@ export type EntryDiagnosticCode =
   | 'field-missing'
   | 'field-invalid'
   | 'type-unknown'
-  | 'parse-failed';
+  | 'parse-failed'
+  | 'file-unreadable';
 
 /** Lines and columns count from 1 over the whole file; columns are UTF-16 code units. */
 export interface SourcePosition {
@@ -95,13 +96,14 @@ class EntryReader {
 
   text(field: string, isRequired = false): string | undefined {
     const value = this.fields[field];
-    if (value === undefined || value === null) {
+    // Drafts keep unfilled fields as blank text, for example an unnamed character.
+    if (value === undefined || value === null || (typeof value === 'string' && !value.trim())) {
       if (isRequired) {
         this.report('field-missing', field);
       }
       return undefined;
     }
-    if (typeof value !== 'string' || !value.trim()) {
+    if (typeof value !== 'string') {
       this.report('field-invalid', field);
       return undefined;
     }

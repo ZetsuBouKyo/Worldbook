@@ -3,5 +3,6 @@
   "showStatus": "顯示狀態",
   "initializeProject": "初始化專案",
   "showTypes": "顯示條目類型",
+  "rebuildIndex": "重建索引",
   "createEntry": "新增條目"
 }

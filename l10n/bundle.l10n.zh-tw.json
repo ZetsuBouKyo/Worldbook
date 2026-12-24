@@ -7,6 +7,7 @@
   "Choose a Worldbook project folder": "選擇世界書專案資料夾",
   "Save the project configuration before continuing.": "請先儲存專案設定再繼續。",
   "Worldbook: {0} is ready. Added {1} files. Existing files were preserved.": "世界書：{0} 已就緒。新增 {1} 個檔案，既有檔案均已保留。",
+  "Worldbook: Indexed {0} entries in {1}. Files with problems: {2}.": "世界書：已為 {1} 的 {0} 份條目建立索引。有問題的檔案：{2}。",
   "Open configuration": "開啟設定檔",
   "Initialize this folder as a Worldbook project first.": "請先將此資料夾初始化為世界書專案。",
   "Entry types in {0}": "{0} 的條目類型",

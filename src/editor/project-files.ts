@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseProjectConfig } from '../core/project-config';
 import type { ProjectConfig } from '../core/project-config';
@@ -56,6 +56,43 @@ export async function readProject(root: string): Promise<ProjectConfig | undefin
     return undefined;
   }
   return parseProjectConfig(await readFile(file, 'utf8'));
+}
+
+/** Lists Markdown files in the configured directories as root-relative paths, skipping links. */
+export async function listEntryFiles(root: string, config: ProjectConfig): Promise<string[]> {
+  const files: string[] = [];
+  const visited = new Set<string>();
+
+  async function scan(relative: string): Promise<void> {
+    if (visited.has(relative) || config.exclude.includes(relative)) {
+      return;
+    }
+    visited.add(relative);
+    for (const item of await readdir(join(root, relative), { withFileTypes: true })) {
+      const path = relative + '/' + item.name;
+      if (item.isDirectory() && item.name !== '.git' && item.name !== '.worldbook') {
+        await scan(path);
+      } else if (item.isFile() && /\.md$/i.test(item.name)) {
+        files.push(path);
+      }
+    }
+  }
+
+  for (const { directory } of config.types) {
+    let path = root;
+    let relative = '';
+    for (const part of directory.split('/')) {
+      relative = relative ? relative + '/' + part : part;
+      path = join(path, part);
+      if (config.exclude.includes(relative) || !await inspect(path, true)) {
+        break;
+      }
+      if (relative === directory) {
+        await scan(relative);
+      }
+    }
+  }
+  return files;
 }
 
 export async function initializeProject(
