@@ -28,6 +28,8 @@
   "contextClearChoice": "Clear Choice",
   "contextView": "Writing Background",
   "contextViewEmpty": "Open a Markdown file of a project to choose background for your next scene.",
+  "copyContext": "Copy Background",
+  "exportContext": "Export Background",
   "rebuildIndex": "Rebuild Index",
   "createEntry": "Create Entry"
 }

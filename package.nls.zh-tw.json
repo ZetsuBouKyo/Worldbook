@@ -28,6 +28,8 @@
   "contextClearChoice": "清除選擇",
   "contextView": "創作背景",
   "contextViewEmpty": "開啟專案中的 Markdown 檔案，即可為下一段劇情挑選背景資料。",
+  "copyContext": "複製背景資料",
+  "exportContext": "匯出背景資料",
   "rebuildIndex": "重建索引",
   "createEntry": "新增條目"
 }

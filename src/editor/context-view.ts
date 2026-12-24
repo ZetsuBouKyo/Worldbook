@@ -123,6 +123,12 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
     });
   }
 
+  async showPreview(folder: vscode.WorkspaceFolder): Promise<void> {
+    const document = await vscode.workspace.openTextDocument(this.getPreviewUri(folder));
+    await vscode.window.showTextDocument(
+      document, { preview: true, viewColumn: vscode.ViewColumn.Beside });
+  }
+
   async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
     const folder = vscode.workspace.workspaceFolders
       ?.find((item) => item.uri.toString() === uri.query);

@@ -3,6 +3,7 @@ import { registerCharacterCommands } from './editor/character-commands';
 import { registerContextCommands } from './editor/context-commands';
 import { ContextView } from './editor/context-view';
 import { registerEntryHints } from './editor/entry-hints';
+import { HandoffService, registerHandoffCommands } from './editor/handoff-commands';
 import { LiveProjects } from './editor/live-projects';
 import { registerMemoCommands } from './editor/memo-commands';
 import { registerProjectCommands } from './editor/project-commands';
@@ -13,6 +14,7 @@ import { RelatedView } from './editor/related-view';
 export interface WorldbookViews {
   related: RelatedView;
   background: ContextView;
+  handoff: HandoffService;
 }
 
 export function activate(context: vscode.ExtensionContext): WorldbookViews {
@@ -25,6 +27,8 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
   const related = new RelatedView(context, projects);
   const background = new ContextView(context, projects);
   registerContextCommands(context, background, projects);
+  const handoff = new HandoffService(background);
+  registerHandoffCommands(context, handoff);
   context.subscriptions.push(
     projects,
     vscode.commands.registerCommand('worldbook.showStatus', () => {
@@ -33,5 +37,5 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
       return message;
     }),
   );
-  return { related, background };
+  return { related, background, handoff };
 }

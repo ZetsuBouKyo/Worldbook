@@ -6,6 +6,7 @@ import { dirname, join, relative } from 'node:path';
 import * as vscode from 'vscode';
 import type { EntryType } from '../../src/core/project-config';
 import type { CreatedEntry } from '../../src/editor/entry-files';
+import type { HandoffPrompts } from '../../src/editor/handoff-commands';
 import type { WorldbookViews } from '../../src/extension';
 
 // Waits for exactly the expected codes, so leftovers from an earlier step also fail.
@@ -310,6 +311,71 @@ async function checkBackground(root: string, { background }: WorldbookViews): Pr
   await tide.document.save();
 }
 
+async function checkHandoff(root: string, views: WorldbookViews): Promise<void> {
+  const { background, handoff } = views;
+  const folder = vscode.workspace.workspaceFolders![0]!;
+  const outside = join(root, '..', 'exports');
+  mkdirSync(outside);
+  const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  writeFileSync(join(root, 'notes', '立繪.png'), image);
+  writeFileSync(join(root, 'notes', '草圖.png'), image);
+  await vscode.window.showTextDocument(vscode.Uri.file(join(root, 'notes', '場景.md')),
+    { selection: new vscode.Range(2, 0, 2, 0) });
+  const task = { ...background.getTask(folder), attachments: ['notes/立繪.png', 'notes/草圖.png'] };
+  await background.setTask(folder, task);
+  const deadline = Date.now() + 5000;
+  while (!(await background.getSnapshot())!.result.items.length && Date.now() < deadline) {
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  const asked: string[] = [];
+  const answers = (change: Partial<HandoffPrompts> = {}): HandoffPrompts => ({
+    confirm: async (_, detail) => { asked.push(detail); return true; },
+    chooseFolder: async () => outside,
+    includeImage: async (path) => path.includes('立繪'),
+    ...change,
+  });
+  const preview = await background.provideTextDocumentContent(background.getPreviewUri(folder));
+
+  strictEqual(await handoff.copy(answers()), true);
+  strictEqual(await vscode.env.clipboard.readText(), preview);
+  match(asked[0]!, /潮汐規則/);
+  strictEqual(/鐘匠|NO_EXPORT/.test(asked[0]!), false);
+
+  // Every refusal leaves the folder empty.
+  const refusals: Partial<HandoffPrompts>[] = [
+    { confirm: async () => false },
+    { chooseFolder: async () => undefined },
+    { chooseFolder: async () => join(root, 'notes') },
+    { includeImage: async () => undefined },
+    { confirm: async () => {
+      await background.setTask(folder, { ...task, instruction: '確認後才改' });
+      return true;
+    } },
+  ];
+  for (const change of refusals) {
+    strictEqual(await handoff.export(answers(change)), undefined);
+    await background.setTask(folder, task);
+  }
+  await background.setTask(folder, { ...task, required: ['fct_secret'] });
+  strictEqual(await handoff.export(answers()), undefined);
+  await background.setTask(folder, { ...task, attachments: ['notes/不存在.png'] });
+  strictEqual(await handoff.export(answers({ includeImage: async () => true })), undefined);
+  deepStrictEqual(readdirSync(outside), []);
+  await background.setTask(folder, task);
+
+  const target = await handoff.export(answers());
+  ok(target);
+  const files = readdirSync(target, { recursive: true }).map(String).sort();
+  deepStrictEqual(files.map((file) => file.replaceAll('\\', '/')),
+    ['attachments', 'attachments/image-1.png', 'sources.json', 'task.md']);
+  const text = readFileSync(join(target, 'task.md'), 'utf8');
+  strictEqual(text.startsWith(preview), true);
+  deepStrictEqual(readFileSync(join(target, 'attachments/image-1.png')), image);
+  const everything = target + files.join() + text + readFileSync(join(target, 'sources.json'), 'utf8');
+  strictEqual(/鐘匠|NO_EXPORT|fct_secret|立繪|草圖/.test(everything), false, everything);
+  await background.setTask(folder, { ...task, attachments: [] });
+}
+
 async function checkSearch(): Promise<void> {
   // The editor closes pickers when its window loses focus, which other programs can cause.
   await vscode.workspace.getConfiguration('workbench.quickOpen')
@@ -393,5 +459,6 @@ export async function run(): Promise<void> {
   await checkCharacterSource(root);
   await checkNamesFollowRename(extension.exports as WorldbookViews);
   await checkBackground(root, extension.exports as WorldbookViews);
+  await checkHandoff(root, extension.exports as WorldbookViews);
   writeFileSync(report, vscode.env.language, { flag: 'wx' });
 }

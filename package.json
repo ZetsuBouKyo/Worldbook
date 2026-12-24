@@ -150,6 +150,18 @@
         "icon": "$(discard)"
       },
       {
+        "command": "worldbook.copyContext",
+        "title": "%copyContext%",
+        "category": "Worldbook",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "worldbook.exportContext",
+        "title": "%exportContext%",
+        "category": "Worldbook",
+        "icon": "$(export)"
+      },
+      {
         "command": "worldbook.rebuildIndex",
         "title": "%rebuildIndex%",
         "category": "Worldbook"
@@ -219,6 +231,16 @@
       "view/title": [
         {
           "command": "worldbook.previewContext",
+          "when": "view == worldbook.context",
+          "group": "navigation"
+        },
+        {
+          "command": "worldbook.copyContext",
+          "when": "view == worldbook.context",
+          "group": "navigation"
+        },
+        {
+          "command": "worldbook.exportContext",
           "when": "view == worldbook.context",
           "group": "navigation"
         }

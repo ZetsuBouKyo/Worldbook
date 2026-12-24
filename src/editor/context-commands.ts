@@ -255,9 +255,7 @@ export function registerContextCommands(
       if (!snapshot) {
         return;
       }
-      const document = await workspace.openTextDocument(view.getPreviewUri(snapshot.folder));
-      await window.showTextDocument(
-        document, { preview: true, viewColumn: vscode.ViewColumn.Beside });
+      await view.showPreview(snapshot.folder);
       const [blocker] = snapshot.result.blockers;
       if (blocker) {
         void window.showWarningMessage(describeBlocker(blocker));
