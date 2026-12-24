@@ -1,0 +1,244 @@
+import { isNode, parseDocument, visit } from 'yaml';
+import type { Document } from 'yaml';
+import { readFrontMatter } from './entry';
+import { getEntryName } from './entry-name';
+import type { ProjectConfig } from './project-config';
+
+const STATUSES = ['idea', 'draft', 'spec', 'deprecated'] as const;
+const NAME_STATUSES = ['unnamed', 'temporary', 'confirmed'] as const;
+
+export type EntryStatus = (typeof STATUSES)[number];
+export type NameStatus = (typeof NAME_STATUSES)[number];
+
+export type EntryDiagnosticCode =
+  | 'front-matter-missing'
+  | 'front-matter-unclosed'
+  | 'yaml-syntax'
+  | 'yaml-alias'
+  | 'front-matter-not-mapping'
+  | 'field-missing'
+  | 'field-invalid'
+  | 'type-unknown'
+  | 'parse-failed';
+
+/** Lines and columns count from 1 over the whole file; columns are UTF-16 code units. */
+export interface SourcePosition {
+  line: number;
+  column: number;
+}
+
+export interface EntryDiagnostic extends SourcePosition {
+  code: EntryDiagnosticCode;
+  /** Front matter key the problem belongs to, as written in YAML. */
+  field?: string;
+  /** Code reported by the YAML parser, such as `DUPLICATE_KEY`. */
+  yamlCode?: string;
+}
+
+export interface ReferenceValue extends SourcePosition {
+  id: string;
+}
+
+export interface ParsedReference {
+  field: string;
+  target: string;
+  values: ReferenceValue[];
+}
+
+export interface ParsedEntry {
+  id: string;
+  /** Undefined when the type is missing, invalid or not declared in the project. */
+  type?: string;
+  status?: EntryStatus;
+  /** Value of the configured name field, or the ID when it is empty. */
+  name: string;
+  nameStatus?: NameStatus;
+  aliases: string[];
+  formerNames: string[];
+  references: ParsedReference[];
+  /** Every front matter key, including ones Worldbook does not know. */
+  fields: Readonly<Record<string, unknown>>;
+}
+
+export interface EntryParseResult {
+  /** Missing only when the file cannot be identified as an entry. */
+  entry?: ParsedEntry;
+  diagnostics: EntryDiagnostic[];
+}
+
+function positionAt(text: string, offset: number): SourcePosition {
+  let line = 1;
+  let start = 0;
+  for (let index = text.indexOf('\n'); index !== -1 && index < offset;
+    index = text.indexOf('\n', index + 1)) {
+    line++;
+    start = index + 1;
+  }
+  return { line, column: offset - start + 1 };
+}
+
+class EntryReader {
+  readonly diagnostics: EntryDiagnostic[] = [];
+
+  constructor(
+    private readonly markdown: string,
+    private readonly doc: Document,
+    private readonly offset: number,
+    readonly fields: Record<string, unknown>,
+  ) {}
+
+  report(code: EntryDiagnosticCode, field: string, path: unknown[] = [field]): void {
+    const node = this.doc.getIn(path, true);
+    const start = isNode(node) && node.range ? this.offset + node.range[0] : 0;
+    this.diagnostics.push({ code, field, ...positionAt(this.markdown, start) });
+  }
+
+  text(field: string, isRequired = false): string | undefined {
+    const value = this.fields[field];
+    if (value === undefined || value === null) {
+      if (isRequired) {
+        this.report('field-missing', field);
+      }
+      return undefined;
+    }
+    if (typeof value !== 'string' || !value.trim()) {
+      this.report('field-invalid', field);
+      return undefined;
+    }
+    return value.trim();
+  }
+
+  choice<T extends string>(field: string, options: readonly T[]): T | undefined {
+    const value = this.text(field);
+    if (value !== undefined && !options.includes(value as T)) {
+      this.report('field-invalid', field);
+      return undefined;
+    }
+    return value as T | undefined;
+  }
+
+  // Keeps the valid items of a list and reports each invalid one where it was written.
+  list(field: string): ReferenceValue[] {
+    const value = this.fields[field];
+    if (value === undefined || value === null) {
+      return [];
+    }
+    if (!Array.isArray(value)) {
+      this.report('field-invalid', field);
+      return [];
+    }
+    const items: ReferenceValue[] = [];
+    value.forEach((item: unknown, index) => {
+      const node = this.doc.getIn([field, index], true);
+      if (typeof item !== 'string' || !item.trim()) {
+        this.report('field-invalid', field, [field, index]);
+      } else if (isNode(node) && node.range) {
+        items.push({ id: item.trim(), ...positionAt(this.markdown, this.offset + node.range[0]) });
+      }
+    });
+    return items;
+  }
+
+  single(field: string): ReferenceValue[] {
+    const id = this.text(field);
+    const node = this.doc.get(field, true);
+    if (id === undefined || !isNode(node) || !node.range) {
+      return [];
+    }
+    return [{ id, ...positionAt(this.markdown, this.offset + node.range[0]) }];
+  }
+}
+
+function read(markdown: string, config: ProjectConfig): EntryParseResult {
+  const header = readFrontMatter(markdown);
+  if (!header) {
+    const isOpened = /^\uFEFF?---[ \t]*\r?(?:\n|$)/.test(markdown);
+    const code = isOpened ? 'front-matter-unclosed' : 'front-matter-missing';
+    return { diagnostics: [{ code, line: 1, column: 1 }] };
+  }
+  const doc = parseDocument(header.source);
+  const problems = [...doc.errors, ...doc.warnings];
+  if (problems.length) {
+    return {
+      diagnostics: problems.map((problem) => ({
+        code: 'yaml-syntax',
+        yamlCode: problem.code,
+        ...positionAt(markdown, header.offset + problem.pos[0]),
+      })),
+    };
+  }
+  let data: unknown;
+  try {
+    data = doc.toJS();
+  } catch {
+    // Unresolved anchors and alias expansion past the YAML limit fail only when converting.
+    let first: number | undefined;
+    let missing: number | undefined;
+    visit(doc, {
+      Alias(_, node) {
+        first ??= node.range?.[0];
+        if (node.resolve(doc) === undefined) {
+          missing = node.range?.[0];
+          return visit.BREAK;
+        }
+        return undefined;
+      },
+    });
+    const start = header.offset + (missing ?? first ?? 0);
+    return { diagnostics: [{ code: 'yaml-alias', ...positionAt(markdown, start) }] };
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return {
+      diagnostics: [{ code: 'front-matter-not-mapping', ...positionAt(markdown, header.offset) }],
+    };
+  }
+  const fields = data as Record<string, unknown>;
+  const reader = new EntryReader(markdown, doc, header.offset, fields);
+  const id = reader.text('id', true);
+  if (id === undefined) {
+    return { diagnostics: reader.diagnostics };
+  }
+  let type = reader.text('type', true);
+  const typeConfig = config.types.find((candidate) => candidate.key === type);
+  if (type !== undefined && !typeConfig) {
+    reader.report('type-unknown', 'type');
+    type = undefined;
+  }
+  const status = reader.choice('status', STATUSES);
+  const nameStatus = reader.choice('name_status', NAME_STATUSES);
+  reader.text(config.nameField);
+  const names = (field: string) => reader.list(field).map((item) => item.id);
+  const aliases = names('aliases');
+  const formerNames = names('former_names');
+  const references = (typeConfig?.references ?? []).map(({ field, target, isMany }) => ({
+    field,
+    target,
+    values: isMany ? reader.list(field) : reader.single(field),
+  }));
+  return {
+    entry: {
+      id,
+      type,
+      status,
+      name: getEntryName(id, fields, config.nameField),
+      nameStatus,
+      aliases,
+      formerNames,
+      references,
+      fields,
+    },
+    diagnostics: reader.diagnostics,
+  };
+}
+
+/**
+ * Reads an entry's front matter with the project's field mapping. It never throws, so one damaged
+ * file cannot stop the caller from reading the others.
+ */
+export function parseEntry(markdown: string, config: ProjectConfig): EntryParseResult {
+  try {
+    return read(markdown, config);
+  } catch {
+    return { diagnostics: [{ code: 'parse-failed', line: 1, column: 1 }] };
+  }
+}

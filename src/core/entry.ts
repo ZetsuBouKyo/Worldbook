@@ -48,12 +48,27 @@ export function renderEntry(
   return '---\n' + stringify(fields) + '---\n\n# ' + heading + '\n\n' + template;
 }
 
-// Imported entries can have a descriptive filename or a prefix from an earlier type.
-export function readExistingId(markdown: string): string | undefined {
+export interface FrontMatter {
+  source: string;
+  /** Offset of `source` within the whole Markdown text, for mapping YAML positions back. */
+  offset: number;
+}
+
+/** Returns the YAML between the opening and closing `---` lines when the file starts with one. */
+export function readFrontMatter(markdown: string): FrontMatter | undefined {
   const header = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$/m.exec(markdown);
-  if (!header?.[1] || header.index !== 0) {
+  if (header?.[1] === undefined || header.index !== 0) {
     return undefined;
   }
-  const value = parseDocument(header[1]).get('id');
+  return { source: header[1], offset: header[0].indexOf('\n') + 1 };
+}
+
+// Imported entries can have a descriptive filename or a prefix from an earlier type.
+export function readExistingId(markdown: string): string | undefined {
+  const header = readFrontMatter(markdown);
+  if (!header?.source) {
+    return undefined;
+  }
+  const value = parseDocument(header.source).get('id');
   return typeof value === 'string' ? value : undefined;
 }

@@ -1,12 +1,25 @@
 import { parseDocument } from 'yaml';
 
+export interface EntryReference {
+  /** Front matter key that stores plain IDs, kept as written in YAML. */
+  field: string;
+  target: string;
+  isMany: boolean;
+}
+
 export interface EntryType {
   key: string;
   label: string;
   prefix: string;
   directory: string;
   template?: string;
+  references: EntryReference[];
 }
+
+// Keys with a fixed meaning cannot be redeclared as the name field or as references.
+export const RESERVED_FIELDS: readonly string[] = [
+  'id', 'type', 'status', 'name_status', 'aliases', 'former_names', '__proto__',
+];
 
 export interface ProjectConfig {
   projectId: string;
@@ -34,6 +47,23 @@ function text(value: unknown, field: string): string {
     throw new ConfigError(field);
   }
   return value.trim();
+}
+
+function references(value: unknown, owner: string): EntryReference[] {
+  if (value === undefined) {
+    return [];
+  }
+  return Object.entries(mapping(value, owner + '.references')).map(([field, item]) => {
+    const name = owner + '.references.' + field;
+    const data = mapping(item, name);
+    if (RESERVED_FIELDS.includes(field)) {
+      throw new ConfigError(name);
+    }
+    if (data.many !== undefined && typeof data.many !== 'boolean') {
+      throw new ConfigError(name + '.many');
+    }
+    return { field, target: text(data.target, name + '.target'), isMany: data.many === true };
+  });
 }
 
 // Use portable project-relative paths, including when reading Windows projects elsewhere.
@@ -81,11 +111,23 @@ export function parseProjectConfig(source: string): ProjectConfig {
       template: item.template === undefined
         ? undefined
         : relativePath(item.template, key + '.template'),
+      references: references(item.references, key),
     };
   });
   const nameField = text(data.name_field, 'name_field');
-  if (['id', 'type', 'status', 'name_status', '__proto__'].includes(nameField)) {
+  if (RESERVED_FIELDS.includes(nameField)) {
     throw new ConfigError('name_field');
+  }
+  for (const type of types) {
+    for (const reference of type.references) {
+      const field = type.key + '.references.' + reference.field;
+      if (reference.field === nameField) {
+        throw new ConfigError(field);
+      }
+      if (!types.some((candidate) => candidate.key === reference.target)) {
+        throw new ConfigError(field + '.target');
+      }
+    }
   }
   const exclude = data.exclude ?? [];
   if (!Array.isArray(exclude)) {

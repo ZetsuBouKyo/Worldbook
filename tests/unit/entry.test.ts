@@ -21,7 +21,9 @@ async function project(t: TestContext) {
 }
 
 test('uses a configured name field and writes a plain Markdown template without execution', () => {
-  const type = { key: 'planet', prefix: 'pln', label: '星球', directory: 'planets' };
+  const type = {
+    key: 'planet', prefix: 'pln', label: '星球', directory: 'planets', references: [],
+  };
   const id = 'pln_' + first;
   const body = '## 氣候\n\n{{literal}}\n';
   const name = '港口: #1';

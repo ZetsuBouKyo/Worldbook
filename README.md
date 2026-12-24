@@ -23,7 +23,7 @@ Worldbook 是為遊戲編劇與世界觀設定作者規劃的 VS Code 桌面擴�
     directory: notes/content/planets
 ```
 
-儲存後重新執行「顯示條目類型」即可查看。再次初始化會建立缺少的目錄並補回缺少的內建範本，保留現有設定檔與範本。自訂範本由作者自行放入 `.worldbook/templates/`，使用 `template` 欄位指定相對檔名。路徑使用正斜線，請勿指向專案外部或使用目錄連結。
+儲存後重新執行「顯示條目類型」即可查看。若某個欄位要存放其他條目的 ID，在該類型下加入 `references`，例如 `countries: {target: country, many: true}`。`target` 須為已宣告的類型識別字，`many: true` 表示清單，省略時只存一個 ID。引用欄位不可使用名稱欄或 `id`、`type`、`status`、`name_status`、`aliases`、`former_names`，不符時設定檔無法載入。再次初始化會建立缺少的目錄並補回缺少的內建範本，保留現有設定檔與範本。自訂範本由作者自行放入 `.worldbook/templates/`，使用 `template` 欄位指定相對檔名。路徑使用正斜線，請勿指向專案外部或使用目錄連結。
 
 ## 新增條目
 
