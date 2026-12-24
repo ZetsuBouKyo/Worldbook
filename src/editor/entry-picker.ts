@@ -2,16 +2,15 @@ import * as vscode from 'vscode';
 import { getEntryExcerpt } from '../core/entry-name';
 import { searchEntries } from '../core/entry-search';
 import type { SearchMatch } from '../core/entry-search';
-import type { ProjectConfig } from '../core/project-config';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 
 interface EntryItem extends vscode.QuickPickItem {
   entry: IndexedEntry;
 }
 
-function toItem({ entry, field, value }: SearchMatch, config: ProjectConfig): EntryItem {
+function toItem({ entry, field, value }: SearchMatch, index: ProjectIndex): EntryItem {
   const { l10n } = vscode;
-  const type = config.types.find(({ key }) => key === entry.type)?.label;
+  const type = index.config.types.find(({ key }) => key === entry.type)?.label;
   const reason = field === 'alias'
     ? l10n.t('Alias: {0}', value)
     : field === 'former-name'
@@ -32,14 +31,13 @@ function toItem({ entry, field, value }: SearchMatch, config: ProjectConfig): En
 /** Lets the author choose one entry of a single project. Nothing is chosen automatically. */
 export function pickEntry(
   projectName: string,
-  config: ProjectConfig,
   index: ProjectIndex,
   query: string,
 ): Promise<IndexedEntry | undefined> {
   const { window, l10n } = vscode;
   const picker = window.createQuickPick<EntryItem>();
   const refresh = () => {
-    picker.items = searchEntries(index, picker.value).map((match) => toItem(match, config));
+    picker.items = searchEntries(index, picker.value).map((match) => toItem(match, index));
   };
   picker.title = l10n.t('Search entries in {0}', projectName);
   picker.placeholder = l10n.t('Type a name, alias, former name, ID or words from the text');

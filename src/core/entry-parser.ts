@@ -3,6 +3,7 @@ import type { Document } from 'yaml';
 import { readFrontMatter } from './entry';
 import { getEntryName } from './entry-name';
 import type { ProjectConfig } from './project-config';
+import { findWikilinks } from './wikilinks';
 
 const STATUSES = ['idea', 'draft', 'spec', 'deprecated'] as const;
 const NAME_STATUSES = ['unnamed', 'temporary', 'confirmed'] as const;
@@ -58,6 +59,8 @@ export interface ParsedEntry {
   aliases: string[];
   formerNames: string[];
   references: ParsedReference[];
+  /** IDs linked from the text as `[[ID]]` or `[[ID|text]]`. */
+  links: ReferenceValue[];
   /** Every front matter key, including ones Worldbook does not know. */
   fields: Readonly<Record<string, unknown>>;
   /** Markdown after the front matter. */
@@ -230,6 +233,10 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
       aliases,
       formerNames,
       references,
+      links: findWikilinks(header.body).map(({ id: linked, start }) => ({
+        id: linked,
+        ...positionAt(markdown, markdown.length - header.body.length + start),
+      })),
       fields,
       body: header.body,
     },

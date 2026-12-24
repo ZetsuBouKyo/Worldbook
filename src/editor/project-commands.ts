@@ -126,8 +126,7 @@ export function registerProjectCommands(
       // The file being edited decides the project; otherwise the author chooses one.
       const uri = window.activeTextEditor?.document.uri;
       return withFolder(async (folder) => {
-        const config = await readProject(folder.uri.fsPath);
-        const index = config && await projects.current(folder);
+        const index = await projects.current(folder);
         if (!index) {
           void window.showWarningMessage(
             l10n.t('Initialize this folder as a Worldbook project first.'),
@@ -135,7 +134,7 @@ export function registerProjectCommands(
           return;
         }
         const entry = await pickEntry(
-          folder.name, config, index, typeof query === 'string' ? query : '');
+          folder.name, index, typeof query === 'string' ? query : '');
         if (!entry) {
           return;
         }

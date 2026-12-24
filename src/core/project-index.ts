@@ -43,6 +43,7 @@ export interface ProjectIndex {
   /** Identifies the workspace root. Copied projects can share a project ID but not a root. */
   root: string;
   projectId: string;
+  config: ProjectConfig;
   entries: readonly IndexedEntry[];
   /** Every entry using an ID. More than one means a duplicate, which is never resolved here. */
   entriesById: ReadonlyMap<string, readonly IndexedEntry[]>;
@@ -121,5 +122,5 @@ export function buildProjectIndex(
       problems.push({ path: file.path, diagnostics });
     }
   }
-  return { root, projectId: config.projectId, entries, entriesById, problems };
+  return { root, projectId: config.projectId, config, entries, entriesById, problems };
 }

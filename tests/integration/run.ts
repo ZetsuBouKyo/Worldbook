@@ -1,6 +1,8 @@
 import { strictEqual } from 'node:assert';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -25,35 +27,62 @@ function findEditor(): string {
 }
 
 const languageProfile = process.env.WORLDBOOK_TEST_ZH_TW_DIR;
+
+/** Runs one compiled test file in an isolated host, on the workspace that `prepare` returns. */
+async function runInHost(
+  file: string,
+  locale: string,
+  prepare: (profile: string) => string,
+  extra: NodeJS.ProcessEnv = {},
+): Promise<void> {
+  const executable = findEditor();
+  const profile = mkdtempSync(join(tmpdir(), 'worldbook-test-'));
+  const result = join(profile, 'activation.txt');
+  try {
+    const project = prepare(profile);
+    const data = locale === 'zh-tw' && languageProfile ? resolve(languageProfile) : profile;
+    const args = [
+      `--locale=${locale}`,
+      `--user-data-dir=${join(data, 'user')}`,
+      `--extensions-dir=${join(data, 'extensions')}`,
+      `--extensionDevelopmentPath=${resolve(__dirname, '../../..')}`,
+      `--extensionTestsPath=${join(__dirname, file)}`,
+      '--disable-extensions',
+      '--disable-updates',
+      '--disable-telemetry',
+      '--skip-welcome',
+      '--skip-release-notes',
+      project,
+    ];
+    const env: NodeJS.ProcessEnv = {
+      ...process.env, ...extra, WORLDBOOK_TEST_RESULT: result,
+    };
+    delete env.ELECTRON_RUN_AS_NODE;
+    await promisify(execFile)(executable, args, { env, windowsHide: true, timeout: 60000 });
+    // A successful process exit alone does not prove the host executed the test.
+    strictEqual(readFileSync(result, 'utf8'), locale);
+  } finally {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
 for (const locale of languageProfile ? ['en', 'zh-tw'] : ['en']) {
-  test(`activate, initialize and create entries in VS Code (${locale})`, async () => {
-    const executable = findEditor();
-    const profile = mkdtempSync(join(tmpdir(), 'worldbook-test-'));
-    const result = join(profile, 'activation.txt');
-    try {
+  test(`activate, initialize and create entries in VS Code (${locale})`, () =>
+    runInHost('activation.test.js', locale, (profile) => {
       const project = join(profile, 'project');
       mkdirSync(project);
-      const data = locale === 'zh-tw' && languageProfile ? resolve(languageProfile) : profile;
-      const args = [
-        `--locale=${locale}`,
-        `--user-data-dir=${join(data, 'user')}`,
-        `--extensions-dir=${join(data, 'extensions')}`,
-        `--extensionDevelopmentPath=${resolve(__dirname, '../../..')}`,
-        `--extensionTestsPath=${join(__dirname, 'activation.test.js')}`,
-        '--disable-extensions',
-        '--disable-updates',
-        '--disable-telemetry',
-        '--skip-welcome',
-        '--skip-release-notes',
-        project,
-      ];
-      const env: NodeJS.ProcessEnv = { ...process.env, WORLDBOOK_TEST_RESULT: result };
-      delete env.ELECTRON_RUN_AS_NODE;
-      await promisify(execFile)(executable, args, { env, windowsHide: true, timeout: 60000 });
-      // A successful process exit alone does not prove the host executed the test.
-      strictEqual(readFileSync(result, 'utf8'), locale);
-    } finally {
-      rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
-    }
-  });
+      return project;
+    }));
+}
+
+for (const roots of [['fog-harbor', 'star-harbor'], ['star-harbor', 'fog-harbor']]) {
+  test(`keep both P1 projects separate with ${roots[0]} first`, () =>
+    runInHost('multi-root.test.js', 'en', (profile) => {
+      for (const root of roots) {
+        cpSync(join('tests/fixtures', root), join(profile, root), { recursive: true });
+      }
+      const workspace = join(profile, 'p1.code-workspace');
+      writeFileSync(workspace, JSON.stringify({ folders: roots.map((path) => ({ path })) }));
+      return workspace;
+    }, { WORLDBOOK_TEST_ROOTS: roots.join() }));
 }

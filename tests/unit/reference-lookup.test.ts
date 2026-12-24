@@ -1,0 +1,91 @@
+import { deepStrictEqual, strictEqual } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import type { ProjectIndex } from '../../src/core/project-index';
+import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
+import { findIdAt, resolveId, suggestReferences } from '../../src/core/reference-lookup';
+import { ProjectIndexes } from '../../src/editor/project-indexes';
+
+const indexes = new ProjectIndexes();
+const load = async (name: string) => (await indexes.get(join('tests/fixtures', name)))!;
+const event = '---\nid: evt_new\ntype: event\n';
+
+// The mark | shows the cursor. Returns the text after accepting each suggestion.
+function accept(index: ProjectIndex, marked: string): string[] | undefined {
+  const offset = marked.indexOf('¦');
+  const text = marked.replace('¦', '');
+  const result = suggestReferences(text, offset, index);
+  return result?.items.map(({ insertText }) =>
+    text.slice(0, result.start) + insertText + text.slice(result.end));
+}
+
+test('suggests only the target type of the same project and writes the plain ID', async () => {
+  const names = async (project: string) => {
+    const text = event + 'participants: [chr_]\n---\n';
+    return suggestReferences(text, text.indexOf('chr_') + 4, await load(project))!
+      .items.map(({ entry }) => entry.name).sort();
+  };
+  deepStrictEqual(await names('fog-harbor'), ['港務長', '送信人'].sort());
+  deepStrictEqual(await names('star-harbor'), ['領航員', '送信人'].sort());
+  const fog = await load('fog-harbor');
+  const id = 'chr_7km2x9qp4n8h';
+  const expected = [event + `participants: [${id}]\n---\n`];
+  deepStrictEqual(accept(fog, event + 'participants: [送信¦]\n---\n'), expected);
+  deepStrictEqual(accept(fog, event + 'participants: [紅信¦使]\n---\n'), expected);
+  deepStrictEqual(accept(fog, event + 'participants: 送信人¦\n---\n'), expected);
+  deepStrictEqual(accept(fog, event + 'participants: [a, 送信¦, b] # 註\n---\n'),
+    [event + `participants: [a, ${id}, b] # 註\n---\n`]);
+  // The YAML is still incomplete here.
+  deepStrictEqual(accept(fog, event + 'participants: [送信人¦\n'),
+    [event + `participants: [${id}\n`]);
+  deepStrictEqual(accept(fog, event.replaceAll('\n', '\r\n') + 'participants:\r\n  - 送信¦\r\n---'),
+    [event.replaceAll('\n', '\r\n') + `participants:\r\n  - ${id}\r\n---`]);
+  deepStrictEqual(accept(fog, '---\ntype: relationship\nfrom: 送信¦\n---\n'),
+    [`---\ntype: relationship\nfrom: ${id}\n---\n`]);
+});
+
+test('suggests nothing outside reference fields and links', async () => {
+  const fog = await load('fog-harbor');
+  for (const text of [
+    event + 'status: 送¦\n---\n',
+    event + 'participants:¦\n---\n',
+    event + 'parti¦\n---\n',
+    '---\ntype: country\nparticipants: [送¦]\n---\n',
+    event + '---\n\nparticipants: [送¦]\n',
+    'participants: [送¦]\n',
+  ]) {
+    strictEqual(accept(fog, text), undefined, text);
+  }
+});
+
+test('completes links in the text and keeps existing link text', async () => {
+  const fog = await load('fog-harbor');
+  // The relationship named after both characters is a candidate too, below the exact match.
+  const linked = ['見[[chr_7km2x9qp4n8h|送信人]]。', '見[[rel_m4h8c7p2y9kd|送信人對港務長的信任]]。'];
+  deepStrictEqual(accept(fog, '見[[送信人¦。'), linked);
+  deepStrictEqual(accept(fog, '見[[送信人¦]]。'), linked);
+  deepStrictEqual(accept(fog, '見[[紅信使¦|她]]。'), ['見[[chr_7km2x9qp4n8h|她]]。']);
+  strictEqual(accept(fog, '見[[chr_7km2x9qp4n8h|她¦]]'), undefined);
+});
+
+test('finds the ID under the cursor and never picks one of several entries', async () => {
+  const fog = await load('fog-harbor');
+  const path = 'notes/content/characters/chr_7km2x9qp4n8h.md';
+  const text = readFileSync(join('tests/fixtures/fog-harbor', path), 'utf8');
+  const at = (part: string) => findIdAt(text, text.indexOf(part) + 2, fog);
+  deepStrictEqual([at('cty_')?.id, at('cty_')?.target], ['cty_f3w8ma2k7d9p', 'country']);
+  strictEqual(at('evt_')?.id, 'evt_n7d4k2q9w3xp');
+  strictEqual(at('chr_')?.id, 'chr_7km2x9qp4n8h');
+  strictEqual(at('燈塔熄滅'), undefined);
+  strictEqual(at('紅信使'), undefined);
+  deepStrictEqual(resolveId(fog, at('evt_')!).map((entry) => entry.name), ['燈塔熄滅']);
+  deepStrictEqual(resolveId(await load('star-harbor'), at('evt_')!), []);
+
+  const copies = ['a.md', 'b.md'].map((name) => parseEntryFile({ path: name, text }, fog.config));
+  const twins = buildProjectIndex('root', fog.config, copies);
+  deepStrictEqual(resolveId(twins, { id: 'chr_7km2x9qp4n8h', start: 0, end: 0 })
+    .map((entry) => entry.path), ['a.md', 'b.md']);
+  strictEqual(suggestReferences('[[送信人', 5, twins)?.items.length, 2);
+  deepStrictEqual(twins.entries[0]!.links, [{ id: 'evt_n7d4k2q9w3xp', line: 15, column: 8 }]);
+});
