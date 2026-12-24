@@ -33,6 +33,9 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
   registerProposalCommands(context, background);
   context.subscriptions.push(
     projects,
+    vscode.commands.registerCommand('worldbook.openGuide', () =>
+      vscode.commands.executeCommand('markdown.showPreview',
+        vscode.Uri.joinPath(context.extensionUri, 'docs', 'guide.md'))),
     vscode.commands.registerCommand('worldbook.showStatus', () => {
       const message = vscode.l10n.t('Worldbook is active.');
       void vscode.window.showInformationMessage(message);

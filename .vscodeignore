@@ -1,0 +1,15 @@
+# Nothing is packaged unless it is listed here. tests/package/check.ts checks the result.
+**
+!package.json
+!package.nls.json
+!package.nls.zh-tw.json
+!l10n/bundle.l10n.zh-tw.json
+!docs/guide.md
+!docs/format.md
+!resources/worldbook.svg
+!templates/*
+!out/src/**/*.js
+!node_modules/yaml/LICENSE
+!node_modules/yaml/package.json
+!node_modules/yaml/util.js
+!node_modules/yaml/dist/**/*.js

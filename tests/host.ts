@@ -25,6 +25,9 @@ function findEditor(): string {
 
 export const languageProfile = process.env.WORLDBOOK_TEST_ZH_TW_DIR;
 
+/** Set to an unpacked VSIX to test exactly what authors install. */
+const extension = resolve(process.env.WORLDBOOK_TEST_EXTENSION_DIR ?? '.');
+
 /** Runs one compiled file, relative to `tests`, in an isolated host, on the workspace that `prepare` returns. */
 export async function runInHost(
   file: string,
@@ -43,7 +46,7 @@ export async function runInHost(
       `--locale=${locale}`,
       `--user-data-dir=${join(data, 'user')}`,
       `--extensions-dir=${join(data, 'extensions')}`,
-      `--extensionDevelopmentPath=${resolve(__dirname, '../..')}`,
+      `--extensionDevelopmentPath=${extension}`,
       `--extensionTestsPath=${join(__dirname, file)}`,
       '--disable-extensions',
       '--disable-updates',

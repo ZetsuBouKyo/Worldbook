@@ -31,6 +31,7 @@
   "copyContext": "複製背景資料",
   "exportContext": "匯出背景資料",
   "saveProposal": "將剪貼簿存為待審提案",
+  "openGuide": "開啟操作指南",
   "rebuildIndex": "重建索引",
   "createEntry": "新增條目"
 }

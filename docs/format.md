@@ -1,0 +1,106 @@
+# 資料格式
+
+所有內容都是本機的 UTF-8 文字檔，不裝擴充也能讀寫。本頁對應 `schema_version: 1`。
+
+## 專案檔案
+
+| 路徑 | 內容 | 備份 |
+|---|---|---|
+| `.worldbook/config.yaml` | 專案設定 | 必要 |
+| `.worldbook/templates/` | 新條目使用的 Markdown 範本，檔名對應各類型的 `template` | 必要 |
+| `.worldbook/used-ids/` | 每個空檔案代表一個已保留的 ID，刪除條目後也請保留 | 必要 |
+| `.worldbook/memo.md` | 創作備忘 | 必要 |
+| `notes/` | 條目原稿，實際位置由設定檔決定 | 必要 |
+| `notes/proposals/` | 待審提案，一律不進索引 | 依需要 |
+
+索引只存放在記憶體，隨時可以重建。模式、釘選、指示等本次設定存放在 VS Code 本機儲存區，不寫入專案。
+
+## 專案設定
+
+```yaml
+schema_version: 1
+project_id: my-story
+language: zh_tw
+name_field: name_zh_tw
+exclude: [notes/views, notes/archive]
+types:
+  character:
+    label: 角色
+    prefix: chr
+    directory: notes/content/characters
+    template: character.md
+    references:
+      countries: {target: country, many: true}
+  country:
+    label: 國度
+    prefix: cty
+    directory: notes/content/countries
+```
+
+| 欄位 | 說明 |
+|---|---|
+| `project_id` | 專案識別，初始化時自動產生 |
+| `language` | 創作語言，影響草稿與交付文字的固定標題。以 `zh` 開頭時使用中文，其餘使用英文 |
+| `name_field` | 存放顯示名稱的欄位 |
+| `exclude` | 不讀取的資料夾，不分大小寫 |
+| `types` | 條目類型。`prefix` 是新 ID 的前綴，`directory` 是存放位置，`template` 可省略 |
+| `references` | 存放其他條目 ID 的欄位。`target` 須為已宣告的類型，`many: true` 表示清單，省略時只存一個 ID |
+
+路徑使用正斜線，不可指向專案外部或使用目錄連結。引用欄位不可與名稱欄或下節的固定欄位同名，否則設定檔無法載入。
+
+例如，在 `types:` 下方加入以下內容，就能建立、搜尋與引用「星球」。`planet` 須和 `character` 對齊。
+
+```yaml
+  planet:
+    label: 星球
+    prefix: pln
+    directory: notes/content/planets
+```
+
+## 條目
+
+每份條目是一個 Markdown 檔，以 `---` 包住的 YAML 欄位開頭。
+
+```markdown
+---
+id: chr_7km2x9qp4n8h
+type: character
+status: draft
+name_zh_tw: 送信人
+aliases: [紅信使]
+countries: [cty_f3w8ma2k7d9p]
+---
+
+# 送信人
+
+她再也不接紅色信封。詳見 [[cty_f3w8ma2k7d9p|霧港]]。
+```
+
+| 欄位 | 說明 |
+|---|---|
+| `id` | 必填，專案內不可重複。改名或搬移時不變。由工具產生的 ID 為前綴加 12 個字元，也接受自訂的既有 ID |
+| `type` | 必填，設定檔宣告的類型 |
+| `status` | `idea`、`draft`、`spec`、`deprecated`，依序為靈感、草稿、定案、廢棄。廢棄條目不進創作背景 |
+| `name_status` | `unnamed`、`temporary`、`confirmed`，依序為未命名、暫名、定名 |
+| `aliases` | 別名清單，可搜尋，也會在文字中命中 |
+| `former_names` | 舊名清單，只供搜尋，不會自動命中 |
+| `keywords` | 文字出現這些詞時列為創作背景的候選。單一個字不會自動觸發 |
+| `summary`、`summary_short` | 摘要與短摘要，空間不足時可替代全文 |
+| `summary_hash` | 由「確認此條目的摘要」寫入，請勿手改。原文變動後會標示摘要過期 |
+| `visibility` | `author` 或 `player`，未填視為 `author`。目前只檢查填寫是否有效 |
+| `external_use` | `allowed`、`confirm`、`forbidden`。未填視為 `confirm`，無法辨識的值按 `forbidden` 處理 |
+| `known_by` | 知道這項內容的角色 ID 清單。未填表示沒有記錄，不推定任何角色知情 |
+
+其他欄位可自由增加，工具會保留但不解讀。YAML 有誤時該檔暫不索引，並在「問題」面板指出位置，原稿不會被改寫。
+
+內文以 `[[ID]]` 或 `[[ID|顯示文字]]` 連到其他條目。標題以「猜想」或 `Guesses` 開頭的小節，以及 HTML 註解，不會進入交付內容。
+
+## 匯出檔
+
+`sources.json` 的 `schema_version` 目前為 `1`。
+
+| 欄位 | 說明 |
+|---|---|
+| `mode` | `new-character`、`new-chapter` 或 `free-ideas` |
+| `sources` | 本次採用的條目。`detail` 為 `full` 或 `summary`，`version` 是內文指紋，`reasons` 是入選原因，`notices` 是需要留意的事項 |
+| `attachments` | 圖片在匯出資料夾內的相對路徑 |

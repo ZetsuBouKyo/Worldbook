@@ -1,6 +1,6 @@
 # 開發環境與測試規範
 
-本頁定義 0.1 的開發基準與驗收方式。[A1](tasks/A.md) 已提供建置與測試指令。[D5](tasks/D.md) 才會加入 VSIX 打包。開發用的 `worldbook-local` 與 `0.1.0-dev.0` 是暫用識別與版號，尚未發布。
+本頁定義 0.1 的開發基準與驗收方式。[A1](tasks/A.md) 已提供建置與測試指令。[D5](tasks/D.md) 已加入 VSIX 打包。開發用的 `worldbook-local` 與 `0.1.0-dev.0` 是暫用識別與版號，尚未發布。
 
 ## 開發環境
 
@@ -55,6 +55,16 @@ npm run test:integration
 | `npm run package:vsix` | D5 | 用專案鎖定的[打包工具](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)建立本機 VSIX，核對版本與內容，不自動發布。 |
 
 測試指令必須回報執行、失敗與略過數量。必要案例失敗時回傳非零結束碼。零案例或必要案例未執行時不得判為通過。
+
+### 打包與檢查
+
+`npm run package:vsix` 會清除舊的編譯結果、重新建置，產生 `worldbook.vsix`，再直接讀取成品核對內容。`.vscodeignore` 採允許清單，新檔案預設不打包。需要增加內容時，同步修改 `.vscodeignore` 與 `tests/package/check.ts`。成品出現未列入的檔案、本機路徑、測試標記或來源映射註記時，指令會失敗。
+
+打包工具會呼叫 `npm`，須能從 `PATH` 執行。要測試安裝後的內容，先用獨立目錄安裝，再將 `WORLDBOOK_TEST_EXTENSION_DIR` 設為安裝後的擴充資料夾，重新建置並執行整合測試。
+
+```powershell
+code --user-data-dir "$PWD/.tools/vsix-test/user" --extensions-dir "$PWD/.tools/vsix-test/extensions" --install-extension worldbook.vsix
+```
 
 ## 測試分層與通過條件
 

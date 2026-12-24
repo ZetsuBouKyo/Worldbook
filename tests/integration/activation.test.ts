@@ -401,6 +401,25 @@ async function checkProposal(root: string, { background }: WorldbookViews): Prom
   await editor.document.save();
 }
 
+async function checkGuide(): Promise<void> {
+  const { extensionUri } = vscode.extensions.getExtension('worldbook-local.worldbook')!;
+  for (const file of ['guide.md', 'format.md']) {
+    const text = readFileSync(vscode.Uri.joinPath(extensionUri, 'docs', file).fsPath, 'utf8');
+    // The package has no other pages, so every link has to stay inside these two.
+    for (const [, target] of text.matchAll(/\]\(([^)]+)\)/g)) {
+      match(target!, /^(?:guide|format)\.md(?:#.+)?$/);
+    }
+  }
+  await vscode.commands.executeCommand('worldbook.openGuide');
+  const deadline = Date.now() + 5000;
+  const isOpen = () => vscode.window.tabGroups.all.some(({ tabs }) =>
+    tabs.some(({ label }) => label.includes('guide.md')));
+  while (!isOpen() && Date.now() < deadline) {
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  strictEqual(isOpen(), true);
+}
+
 async function checkSearch(): Promise<void> {
   // The editor closes pickers when its window loses focus, which other programs can cause.
   await vscode.workspace.getConfiguration('workbench.quickOpen')
@@ -486,5 +505,6 @@ export async function run(): Promise<void> {
   await checkBackground(root, extension.exports as WorldbookViews);
   await checkHandoff(root, extension.exports as WorldbookViews);
   await checkProposal(root, extension.exports as WorldbookViews);
+  await checkGuide();
   writeFileSync(report, vscode.env.language, { flag: 'wx' });
 }
