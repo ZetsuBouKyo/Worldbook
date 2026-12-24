@@ -126,6 +126,45 @@ async function checkCharacterIdea(): Promise<void> {
   strictEqual((await searchAndOpen('郵戳收藏家'))?.id, entry.id);
 }
 
+async function checkCharacterSource(root: string): Promise<void> {
+  const quote = '窗口那個人總會先把牆上的鐘撥慢五分鐘';
+  const diary = join(root, 'notes', '日記 (一).md');
+  const text = '# 日記\n\n天氣很好。\n每次我去寄信，' + quote + '。\n';
+  writeFileSync(diary, text);
+  const event = await vscode.commands.executeCommand<CreatedEntry>(
+    'worldbook.createEntry', { type: 'event', name: '燈塔熄滅' });
+  const eventText = readFileSync(event.path, 'utf8');
+  const linkOf = async (file: string) => {
+    const links = await vscode.commands.executeCommand<vscode.DocumentLink[]>(
+      'vscode.executeLinkProvider', vscode.Uri.file(file), 10);
+    strictEqual(links.length, 1);
+    return links[0]!.target!;
+  };
+
+  const editor = await vscode.window.showTextDocument(vscode.Uri.file(diary));
+  const start = editor.document.positionAt(text.indexOf(quote));
+  editor.selection = new vscode.Selection(start, start.translate(0, quote.length));
+  const quoted = await vscode.commands.executeCommand<CreatedEntry>(
+    'worldbook.createCharacterFromSource');
+  const draft = readFileSync(quoted.path, 'utf8');
+  match(draft, /status: draft/);
+  strictEqual(draft.includes('\n> ' + quote + '\n'), true);
+  match(draft, /## 猜想（未定案）/);
+  await vscode.commands.executeCommand('vscode.open', await linkOf(quoted.path));
+  strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, vscode.Uri.file(diary).fsPath);
+  strictEqual(vscode.window.activeTextEditor.selection.start.line, start.line);
+
+  await vscode.window.showTextDocument(vscode.Uri.file(event.path),
+    { selection: new vscode.Range(0, 0, 0, 0) });
+  const asked = await vscode.commands.executeCommand<CreatedEntry>(
+    'worldbook.createCharacterFromSource', '那晚誰還在海上？');
+  match(readFileSync(asked.path, 'utf8'), /那晚誰還在海上？\n\n來源：\[燈塔熄滅\]/);
+  await vscode.commands.executeCommand('vscode.open', await linkOf(asked.path));
+  strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, event.path);
+  strictEqual(readFileSync(diary, 'utf8'), text);
+  strictEqual(readFileSync(event.path, 'utf8'), eventText);
+}
+
 async function checkSearch(): Promise<void> {
   // The editor closes pickers when its window loses focus, which other programs can cause.
   await vscode.workspace.getConfiguration('workbench.quickOpen')
@@ -206,5 +245,6 @@ export async function run(): Promise<void> {
   deepStrictEqual(await rebuild(), { entries: 3, problemFiles: 1 });
   await checkSearch();
   await checkCharacterIdea();
+  await checkCharacterSource(root);
   writeFileSync(report, vscode.env.language, { flag: 'wx' });
 }

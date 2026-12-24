@@ -5,6 +5,7 @@
   "showTypes": "Show Entry Types",
   "searchEntries": "Search Entries",
   "createCharacter": "Create Character from an Idea",
+  "createCharacterFromSource": "Create Character from Selection or Page",
   "rebuildIndex": "Rebuild Index",
   "createEntry": "Create Entry"
 }

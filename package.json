@@ -49,11 +49,25 @@
         "category": "Worldbook"
       },
       {
+        "command": "worldbook.createCharacterFromSource",
+        "title": "%createCharacterFromSource%",
+        "category": "Worldbook"
+      },
+      {
         "command": "worldbook.rebuildIndex",
         "title": "%rebuildIndex%",
         "category": "Worldbook"
       }
-    ]
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "worldbook.createCharacterFromSource",
+          "when": "editorLangId == markdown && resourceScheme == file",
+          "group": "worldbook"
+        }
+      ]
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
