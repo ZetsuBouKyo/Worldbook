@@ -46,7 +46,7 @@
 
 | 編號 | 問題 | 狀態 |
 |---|---|---|
-| [U10](U10-id-format.md) | ID 格式是否定案 | 待討論 |
+| [U10](U10-id-format.md) | ID 格式是否定案 | 已接受 |
 | [U11](U11-guide-context-example.md) | 創作背景與手動交付的說明 | 待討論 |
 | [U12](U12-reveal-timing.md) | 內容的揭露時機 | 待討論 |
 
