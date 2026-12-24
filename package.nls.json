@@ -2,5 +2,6 @@
   "description": "Offline writing tools for game authors.",
   "showStatus": "Show Status",
   "initializeProject": "Initialize Project",
-  "showTypes": "Show Entry Types"
+  "showTypes": "Show Entry Types",
+  "createEntry": "Create Entry"
 }

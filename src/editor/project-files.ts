@@ -6,7 +6,7 @@ import type { ProjectConfig } from '../core/project-config';
 
 export class ProjectPathError extends Error {}
 
-async function inspect(path: string, directory: boolean): Promise<boolean> {
+export async function inspect(path: string, directory: boolean): Promise<boolean> {
   try {
     const stat = await lstat(path);
     if (directory ? !stat.isDirectory() : !stat.isFile()) {
@@ -22,7 +22,7 @@ async function inspect(path: string, directory: boolean): Promise<boolean> {
 }
 
 // Check each component before descending so a pre-existing link cannot redirect writes.
-async function ensureDirectory(root: string, relative: string): Promise<string> {
+export async function ensureDirectory(root: string, relative: string): Promise<string> {
   let path = root;
   for (const part of relative.split('/')) {
     path = join(path, part);
@@ -37,7 +37,7 @@ async function ensureDirectory(root: string, relative: string): Promise<string> 
   return path;
 }
 
-async function createMissing(path: string, content: string): Promise<boolean> {
+export async function createMissing(path: string, content: string): Promise<boolean> {
   try {
     await writeFile(path, content, { flag: 'wx' });
     return true;

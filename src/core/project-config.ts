@@ -12,6 +12,7 @@ export interface ProjectConfig {
   projectId: string;
   language: string;
   nameField: string;
+  exclude: string[];
   types: EntryType[];
 }
 
@@ -68,20 +69,33 @@ export function parseProjectConfig(source: string): ProjectConfig {
   }
   const types = entries.map(([key, value]) => {
     const item = mapping(value, key);
+    const prefix = text(item.prefix, key + '.prefix');
+    if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(prefix)) {
+      throw new ConfigError(key + '.prefix');
+    }
     return {
       key: text(key, 'types'),
       label: text(item.label, key + '.label'),
-      prefix: text(item.prefix, key + '.prefix'),
+      prefix,
       directory: relativePath(item.directory, key + '.directory'),
       template: item.template === undefined
         ? undefined
         : relativePath(item.template, key + '.template'),
     };
   });
+  const nameField = text(data.name_field, 'name_field');
+  if (['id', 'type', 'status', 'name_status', '__proto__'].includes(nameField)) {
+    throw new ConfigError('name_field');
+  }
+  const exclude = data.exclude ?? [];
+  if (!Array.isArray(exclude)) {
+    throw new ConfigError('exclude');
+  }
   return {
     projectId: text(data.project_id, 'project_id'),
     language: text(data.language, 'language'),
-    nameField: text(data.name_field, 'name_field'),
+    nameField,
+    exclude: exclude.map((path) => relativePath(path, 'exclude')),
     types,
   };
 }

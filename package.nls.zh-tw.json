@@ -2,5 +2,6 @@
   "description": "為遊戲編劇設計的離線寫作工具。",
   "showStatus": "顯示狀態",
   "initializeProject": "初始化專案",
-  "showTypes": "顯示條目類型"
+  "showTypes": "顯示條目類型",
+  "createEntry": "新增條目"
 }

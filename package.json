@@ -29,6 +29,11 @@
         "command": "worldbook.showTypes",
         "title": "%showTypes%",
         "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.createEntry",
+        "title": "%createEntry%",
+        "category": "Worldbook"
       }
     ]
   },

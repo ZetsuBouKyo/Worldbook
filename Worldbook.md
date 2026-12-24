@@ -135,6 +135,7 @@ MyGame/
 ├── .worldbook/
 │   ├── config.yaml          專案識別、類型、欄位、索引範圍
 │   ├── templates/           條目範本
+│   ├── used-ids/            已保留的永久 ID，隨專案備份
 │   └── presets/             創作模式、規則與預算
 └── notes/
     ├── content/

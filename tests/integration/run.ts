@@ -26,7 +26,7 @@ function findEditor(): string {
 
 const languageProfile = process.env.WORLDBOOK_TEST_ZH_TW_DIR;
 for (const locale of languageProfile ? ['en', 'zh-tw'] : ['en']) {
-  test(`activate, initialize and reload custom types in VS Code (${locale})`, async () => {
+  test(`activate, initialize and create entries in VS Code (${locale})`, async () => {
     const executable = findEditor();
     const profile = mkdtempSync(join(tmpdir(), 'worldbook-test-'));
     const result = join(profile, 'activation.txt');

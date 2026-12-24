@@ -1,8 +1,9 @@
-import { deepStrictEqual, ok, strictEqual } from 'node:assert';
+import { deepStrictEqual, match, ok, strictEqual } from 'node:assert';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
 import type { EntryType } from '../../src/core/project-config';
+import type { CreatedEntry } from '../../src/editor/entry-files';
 
 export async function run(): Promise<void> {
   const extension = vscode.extensions.getExtension('worldbook-local.worldbook');
@@ -33,5 +34,20 @@ export async function run(): Promise<void> {
   strictEqual((await initialize()).created, 0);
   strictEqual(readFileSync(path, 'utf8'), edited);
   deepStrictEqual(readdirSync(join(root, 'notes/content/planets')), []);
+  const create = (type: string, name: string) =>
+    vscode.commands.executeCommand<CreatedEntry>('worldbook.createEntry', { type, name });
+  const planet = await create('planet', '星港');
+  match(planet.id, /^pln_[a-z0-9]{12}$/);
+  const expectedPath = join(root, 'notes/content/planets', planet.id + '.md');
+  strictEqual(planet.path, vscode.Uri.file(expectedPath).fsPath);
+  match(readFileSync(planet.path, 'utf8'), /name_zh_tw: 星港/);
+  const actor = await create('character', '');
+  match(actor.id, /^chr_[a-z0-9]{12}$/);
+  strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, actor.path);
+  const body = readFileSync(actor.path, 'utf8');
+  match(body, /name_status: unnamed/);
+  match(body, /## 人物印象/);
+  strictEqual(body.includes('id: ' + actor.id), true);
+  strictEqual(readdirSync(join(root, '.worldbook/used-ids')).length, 2);
   writeFileSync(report, vscode.env.language, { flag: 'wx' });
 }

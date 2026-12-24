@@ -1,5 +1,8 @@
 {
   "Worldbook is active.": "世界書已啟動。",
+  "Choose an entry type": "選擇條目類型",
+  "Enter a name or leave blank for an unnamed draft.": "輸入名稱，或留白建立未命名草稿。",
+  "Could not reserve a unique ID. Try creating the entry again.": "無法保留唯一的 ID，請再次嘗試新增條目。",
   "Open a local folder to use Worldbook.": "請先開啟本機資料夾以使用世界書。",
   "Choose a Worldbook project folder": "選擇世界書專案資料夾",
   "Save the project configuration before continuing.": "請先儲存專案設定再繼續。",

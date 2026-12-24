@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
+import { IdAllocationError } from '../core/entry';
 import { ConfigError } from '../core/project-config';
+import { createEntry } from './entry-files';
 import { initializeProject, ProjectPathError, readProject } from './project-files';
 
 async function withFolder<T>(
@@ -27,7 +29,11 @@ async function withFolder<T>(
   try {
     return await action(folder, file);
   } catch (error) {
-    if (error instanceof ConfigError) {
+    if (error instanceof IdAllocationError) {
+      void window.showErrorMessage(
+        l10n.t('Could not reserve a unique ID. Try creating the entry again.'),
+      );
+    } else if (error instanceof ConfigError) {
       void window.showErrorMessage(
         l10n.t('Invalid .worldbook/config.yaml ({0}). Check the saved file.', error.field),
       );
@@ -46,6 +52,38 @@ async function withFolder<T>(
 export function registerProjectCommands(context: vscode.ExtensionContext): void {
   const { commands, window, l10n } = vscode;
   context.subscriptions.push(
+    commands.registerCommand('worldbook.createEntry', (request?: unknown) =>
+      withFolder(async (folder) => {
+        const config = await readProject(folder.uri.fsPath);
+        if (!config) {
+          void window.showWarningMessage(
+            l10n.t('Initialize this folder as a Worldbook project first.'),
+          );
+          return;
+        }
+        const supplied = request && typeof request === 'object' &&
+          'type' in request && typeof request.type === 'string' &&
+          'name' in request && typeof request.name === 'string'
+          ? { key: request.type, name: request.name }
+          : undefined;
+        const key = supplied?.key ?? (await window.showQuickPick(
+          config.types.map(({ key, label, directory }) => ({ key, label, detail: directory })),
+          { title: l10n.t('Choose an entry type') },
+        ))?.key;
+        if (!key) {
+          return;
+        }
+        const name = supplied?.name ?? await window.showInputBox({
+          prompt: l10n.t('Enter a name or leave blank for an unnamed draft.'),
+        });
+        if (name === undefined) {
+          return;
+        }
+        const entry = await createEntry(folder.uri.fsPath, config, key, name);
+        await window.showTextDocument(vscode.Uri.file(entry.path), { preview: false });
+        return entry;
+      }),
+    ),
     commands.registerCommand('worldbook.initializeProject', () =>
       withFolder(async (folder, file) => {
         const result = await initializeProject(
