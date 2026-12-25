@@ -34,8 +34,8 @@ test('keep a memo for each project after reopening with an empty profile', async
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64');
 
-test('show the images of the entry in the active editor', () =>
-  runInHost('integration/gallery.test.js', 'en', (profile) => {
+test('preview the entry in the active editor', () =>
+  runInHost('integration/preview.test.js', 'en', (profile) => {
     const rule = (label: string, path: string) => ({ label, path });
     const files: Record<string, string | Buffer> = {
       '.gitignore': '/pictures/\n',
@@ -57,7 +57,13 @@ test('show the images of the entry in the active editor', () =>
         },
       }),
       'notes/characters/chr_seller.md': '---\nid: chr_seller\ntype: character\nname: 賣燈人\n' +
-        'picture_key: lamp_seller\nlooks: [young, old]\n---\n',
+        'picture_key: lamp_seller\nlooks: [young, old]\n---\n\n# 賣燈人\n\n\n## 攤位\n',
+      'notes/characters/chr_writer.md': '---\nid: chr_writer\ntype: character\nname: 抄寫員\n---\n\n' +
+        '## 外貌\n\n| 甲 | 乙 |\n|---|--:|\n| [[chr_seller]] | [[chr_seller#攤位|他的攤位]] |\n\n' +
+        '[[守夜人]] 與 `[[chr_seller]]`，另見[夜市](../places/plc_market.md#L3)。\n\n' +
+        '<script>document.title = "ran"</script><p onclick="alert(1)">段落</p>\n\n' +
+        '![圖](../../pictures/scenes/market/lamp_seller_01.png) ![遠端](https://example.com/a.png)\n',
+      '.vscode/settings.json': '{ "worldbook.preview.loadOnlineImages": true }',
       'notes/characters/chr_keeper.md': '---\nid: chr_keeper\ntype: character\nname: 修鐘人\n' +
         'looks: [old]\n---\n',
       'notes/places/plc_market.md': '---\nid: plc_market\ntype: place\nname: 夜市\n' +

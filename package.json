@@ -44,10 +44,10 @@
         "category": "Worldbook"
       },
       {
-        "command": "worldbook.showImages",
-        "title": "%showImages%",
+        "command": "worldbook.previewEntry",
+        "title": "%previewEntry%",
         "category": "Worldbook",
-        "icon": "$(file-media)"
+        "icon": "$(open-preview)"
       },
       {
         "command": "worldbook.createCharacter",
@@ -183,6 +183,17 @@
         "category": "Worldbook"
       }
     ],
+    "configuration": {
+      "title": "Worldbook",
+      "properties": {
+        "worldbook.preview.loadOnlineImages": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "%loadOnlineImages%"
+        }
+      }
+    },
     "viewsContainers": {
       "activitybar": [
         {
@@ -246,7 +257,7 @@
       ],
       "view/title": [
         {
-          "command": "worldbook.showImages",
+          "command": "worldbook.previewEntry",
           "when": "view == worldbook.related",
           "group": "navigation"
         },

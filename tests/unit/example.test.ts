@@ -1,7 +1,7 @@
 import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert';
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { buildContext } from '../../src/context/build-context';
 import { renderContext } from '../../src/context/render-context';
@@ -10,6 +10,7 @@ import { chooseEntry, createTask } from '../../src/context/task';
 import { searchEntries } from '../../src/core/entry-search';
 import { findImageOwners, planImageSearch } from '../../src/core/image-rules';
 import { findSection } from '../../src/core/headings';
+import { markLinks } from '../../src/core/preview-links';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
 import { suggestReferences } from '../../src/core/reference-lookup';
 import { hashBody } from '../../src/core/summary-hash';
@@ -75,6 +76,21 @@ test('the steps of the example about images give the described results', async (
     [[young], scenes]);
   deepStrictEqual(await load('修鐘人', (text) => text.replace(/picture_key.*/, '')),
     [['picture_key'], ['picture_key']]);
+});
+
+test('the steps of the example about the preview give the described results', async () => {
+  const root = 'examples/clock-tower';
+  const index = (await new ProjectIndexes().get(root))!;
+  const chapter = index.entries.find(({ name }) => name === '第十二聲')!;
+  const labels = (text: string) => markLinks(text).links.map(({ id, text: label }) =>
+    label ?? index.entriesById.get(id)?.[0]!.name);
+  deepStrictEqual(labels(chapter.body),
+    ['停擺之夜', '那天晚上的鐘聲', '停擺之夜', '最後一盞燈', '守夜表', '修鐘人']);
+  const guide = readFileSync('examples/README.md', 'utf8');
+  const [, image] = /!\[鐘樓\]\((.+?)\)/.exec(guide)!;
+  ok(existsSync(join(root, dirname(chapter.path), image!)));
+  const [pasted] = /!\[網路圖片\].*/.exec(guide)!;
+  deepStrictEqual(labels(pasted), [undefined]);
 });
 
 test('the steps of the example about links to sections give the described results', async () => {

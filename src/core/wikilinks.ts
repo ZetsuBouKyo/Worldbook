@@ -44,9 +44,14 @@ export function findWikilinks(text: string): LinkToken[] {
     .filter(({ id }) => id);
 }
 
-export function replaceWikilinks(text: string, render: (link: LinkToken) => string): string {
-  return text.replace(WIKILINK, (_, target: string, label: string | undefined, offset: number) =>
-    render(readLink(target, offset + 2, label)));
+/** `render` also receives the link as it was written. */
+export function replaceWikilinks(
+  text: string,
+  render: (link: LinkToken, written: string) => string,
+): string {
+  return text.replace(WIKILINK, (
+    written: string, target: string, label: string | undefined, offset: number,
+  ) => render(readLink(target, offset + 2, label), written));
 }
 
 // Fenced code, HTML comments and inline code, whichever starts first. An unclosed fence or
