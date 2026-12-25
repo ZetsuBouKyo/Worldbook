@@ -1,7 +1,7 @@
 import { relative } from 'node:path';
 import * as vscode from 'vscode';
 import { buildContext } from '../context/build-context';
-import type { ContextItem, ContextResult, OmittedEntry } from '../context/build-context';
+import type { ContextBelief, ContextItem, ContextResult, OmittedEntry } from '../context/build-context';
 import { renderContext } from '../context/render-context';
 import { getParagraphAt } from '../context/scan';
 import type { ScanInput } from '../context/scan';
@@ -43,7 +43,7 @@ interface MessageNode {
 export interface EntryNode {
   kind: 'entry';
   folder: vscode.WorkspaceFolder;
-  item: ContextItem | OmittedEntry;
+  item: ContextItem | ContextBelief | OmittedEntry;
 }
 
 export type ContextNode = SettingNode | GroupNode | MessageNode | EntryNode;
@@ -180,7 +180,9 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
     const { entry, reasons, priority, via } = selected;
     const isOmitted = 'cause' in selected;
     const notices = isOmitted ? [] : selected.notices;
-    const when = isOmitted ? undefined : selected.when;
+    const when = 'when' in selected ? selected.when : undefined;
+    const told = 'belief' in selected ? selected.belief
+      : 'recall' in selected ? selected.recall : undefined;
     const outcome = isOmitted
       ? describeCause(selected.cause)
       : [
@@ -188,18 +190,21 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
           ...(when?.isEnded || when?.time === 'future' || when?.time === 'undecided'
             ? [describeTime(when)]
             : []),
-          ...(selected.detail === 'summary' ? [l10n.t('Summary')] : []),
+          ...('detail' in selected && selected.detail === 'summary' ? [l10n.t('Summary')] : []),
         ].join(' · ');
     const item = new vscode.TreeItem(getEntryLabel(entry));
     item.description = ['P' + priority, outcome,
       via.length ? describeWay(selected) : describeReason(reasons[0]!)].join(' · ');
     item.tooltip = [
-      entry.path, ...(via.length ? [describeWay(selected)] : []),
+      entry.path, ...(told ? [told.replace(/^- /, '')] : []), ...(via.length ? [describeWay(selected)] : []),
       ...new Set(reasons.map(describeReason)),
       ...(when ? [describeTime(when)] : []), ...notices.map(describeNotice),
     ].join('\n');
-    const needsCare = notices.some((notice) => notice !== 'confirm-external');
-    item.iconPath = new ThemeIcon(isOmitted ? 'circle-slash' : needsCare ? 'warning' : 'check');
+    // Most records have no event, so a warning for each of them would hide the others.
+    const needsCare = notices.some((notice) =>
+      notice !== 'confirm-external' && notice !== 'learning-unrecorded');
+    item.iconPath = new ThemeIcon(isOmitted ? 'circle-slash'
+      : needsCare ? 'warning' : 'belief' in selected ? 'comment' : 'check');
     item.contextValue = isOmitted ? 'omitted' : 'included';
     item.command = {
       command: 'vscode.open',
@@ -223,7 +228,7 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       ({ kind: 'setting', label, value, command: 'worldbook.' + command });
     const message = (label: string, isError = false): MessageNode =>
       ({ kind: 'message', label, isError });
-    const group = (label: string, items: (ContextItem | OmittedEntry)[]): ContextNode[] =>
+    const group = (label: string, items: EntryNode['item'][]): ContextNode[] =>
       items.length
         ? [{ kind: 'group', label, children: items.map((item) => ({ kind: 'entry', folder, item })) }]
         : [];
@@ -258,6 +263,7 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       setting(l10n.t('Follow the cursor'), this.isFrozen ? l10n.t('Paused') : l10n.t('On'),
         'contextFreeze'),
       ...group(l10n.t('Included, in output order'), result.items),
+      ...group(l10n.t('Only what the character believes, without the entry'), result.beliefs),
       ...group(l10n.t('Left out, only shown here'), result.omitted),
     ];
   }

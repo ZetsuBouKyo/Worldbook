@@ -16,6 +16,10 @@ types:
     directory: notes/chapters
     references:
       after: {target: chapter, many: true, story_order: true}
+  character:
+    label: 角色
+    prefix: chr
+    directory: notes/characters
   event:
     label: 事件
     prefix: evt

@@ -90,6 +90,9 @@ export function describeCause(cause: OmissionCause): string {
     'not-known': l10n.t('The viewpoint character does not know this'),
     'knowledge-unrecorded': l10n.t('No record that the viewpoint character knows this'),
     'not-yet': l10n.t('Happens after the story position, so the viewpoint character cannot know it'),
+    'learned-later': l10n.t('The viewpoint character learns this only after the story position'),
+    'knowledge-undecided':
+      l10n.t('Not clear whether the viewpoint character knows this at the story position'),
     excluded: l10n.t('Excluded by you'),
     'candidate-limit': l10n.t('Over the entry limit'),
     'over-budget': l10n.t('No room left'),
@@ -109,6 +112,12 @@ export function describeNotice(notice: Notice): string {
     'mentions-forbidden': l10n.t('Mentions an entry that must not leave the project'),
     'revealed-later': l10n.t('Readers learn this only after the present chapter'),
     'mentions-future': l10n.t('Mentions something that happens after the story position'),
+    'knowledge-undecided':
+      l10n.t('Not clear whether the viewpoint character knows this at the story position'),
+    'learning-unrecorded': l10n.t('No record of when the viewpoint character learned this'),
+    'mentions-unknown':
+      l10n.t('Mentions something that the viewpoint character does not know or gets wrong'),
+    'belief-names-entry': l10n.t('What the character believes contains the name of the entry'),
   }[notice];
 }
 

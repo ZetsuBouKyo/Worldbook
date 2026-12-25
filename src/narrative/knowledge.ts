@@ -1,6 +1,9 @@
 import type { KnowledgeRecord } from '../core/knowledge-fields';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
+import { getKnowledgeTarget } from '../core/knowledge-fields';
 import { resolveId } from '../core/reference-lookup';
+import { compareStoryOrder } from './story-order';
+import type { StoryTime, Timeline } from './story-position';
 
 export interface Knowledge extends KnowledgeRecord {
   /** Where it comes from: a field marked with `knows`, or `known_by`. */
@@ -27,18 +30,79 @@ export function listKnowledge(index: ProjectIndex, entry: IndexedEntry): Knowled
 }
 
 /**
- * Whether a character knows the text of an entry. The last record counts. Anything but knowing
- * is `unknown`, because the text would tell them the truth.
+ * What a character makes of an entry at the story position:
+ * - `known`: they know the truth.
+ * - `belief`: they only have their own version, which `knowledge` holds.
+ * - `later`: they learn of it only after the position.
+ * - `undecided`: the story order does not say which record counts.
+ * - `unknown`, `unrecorded`: somebody else is recorded, or nobody.
  */
-export function getAwareness(
-  index: ProjectIndex, entry: IndexedEntry, character: string,
-): 'known' | 'unknown' | 'unrecorded' {
-  const last = listKnowledge(index, entry).filter(({ id }) => id === character).at(-1);
-  if (last) {
-    return last.as === 'knows' && last.strength > 0 && !last.isInvalid ? 'known' : 'unknown';
+export interface Awareness {
+  state: 'known' | 'belief' | 'later' | 'undecided' | 'unknown' | 'unrecorded';
+  knowledge?: Knowledge;
+}
+
+/** The entry where a record begins. Undefined when the ID does not stand for a single one. */
+function getStart(index: ProjectIndex, { since }: Knowledge): IndexedEntry | undefined {
+  const matches = since
+    ? resolveId(index, { id: since.id, target: getKnowledgeTarget(index.config, 'since') })
+    : [];
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+/** Finds the one record that no other follows. Records without an event come before the rest. */
+function findLatest(index: ProjectIndex, records: readonly Knowledge[]): Knowledge | undefined {
+  const dated = records.filter(({ since }) => since);
+  if (!dated.length) {
+    return records.at(-1);
   }
-  // Participants alone do not say that nobody else knows.
-  return entry.knownBy ? 'unknown' : 'unrecorded';
+  const starts = new Set(dated.map((record) => getStart(index, record)!));
+  const last = starts.size === 1 ? [...starts][0] : [...starts].find((start) => {
+    const earlier = new Set(compareStoryOrder(index, start).earlier);
+    return [...starts].every((other) => other === start || earlier.has(other));
+  });
+  return last && dated.filter((record) => getStart(index, record) === last).at(-1);
+}
+
+/** Without a story position, the last record in the list counts. */
+export function getAwareness(
+  index: ProjectIndex, entry: IndexedEntry, character: string, getTime?: Timeline,
+): Awareness {
+  const records = listKnowledge(index, entry).filter(({ id }) => id === character);
+  if (!records.length) {
+    // Participants alone do not say that nobody else knows.
+    return { state: entry.knownBy ? 'unknown' : 'unrecorded' };
+  }
+  // Nobody can say what a damaged record was meant to change.
+  if (records.some(({ isInvalid }) => isInvalid)) {
+    return { state: 'unknown' };
+  }
+  let knowledge = records.at(-1);
+  if (getTime) {
+    const timeOf = (record: Knowledge): StoryTime => {
+      if (record.source === 'participant') {
+        return getTime(entry).time ?? 'past';
+      }
+      const start = getStart(index, record);
+      return !record.since ? 'past' : start && getTime(start).time || 'undecided';
+    };
+    const times = records.map(timeOf);
+    if (times.includes('undecided')) {
+      return { state: 'undecided' };
+    }
+    const reached = records.filter((_, position) => times[position] !== 'future');
+    if (!reached.length) {
+      return { state: 'later' };
+    }
+    knowledge = findLatest(index, reached);
+  }
+  if (!knowledge) {
+    return { state: 'undecided' };
+  }
+  if (knowledge.as === 'knows') {
+    return knowledge.strength > 0 ? { state: 'known', knowledge } : { state: 'unknown' };
+  }
+  return knowledge.belief ? { state: 'belief', knowledge } : { state: 'unknown' };
 }
 
 /** Characters with some knowledge of the entry, once for each record. */

@@ -268,7 +268,7 @@ test('the steps of the example about knowledge give the described results', asyn
   const forgot = await run('停擺之夜', (text) => text.replace('status: spec', 'status: spec\n' + line));
   deepStrictEqual(forgot.list,
     [['修鐘人', 'participant', 'knows', 100], ['賣燈人', 'record', 'knows', 0]]);
-  strictEqual(getAwareness(forgot.index, forgot.get('停擺之夜'), forgot.get('賣燈人').id), 'unknown');
+  strictEqual(getAwareness(forgot.index, forgot.get('停擺之夜'), forgot.get('賣燈人').id).state, 'unknown');
   deepStrictEqual((await run('停鐘的人', (text) => text.replace(/, belief: [^}]*/, ''))).codes,
     ['停鐘的人 field-missing']);
   deepStrictEqual((await run('停鐘的人', (text) => text.replace('strength: 80', 'strength: 800'))).codes,
@@ -348,6 +348,29 @@ test('the steps of the example with one reading order give the described results
     弟弟是自願離開的: (text) => end(text).replace('event: evt_2w7tk4q9md6x', 'event: evt_6x3dm8w2kq7t'),
   });
   deepStrictEqual(reversed.codes, ['弟弟是自願離開的 validity-reversed']);
+});
+
+test('the steps of the example about a viewpoint give the described results', async () => {
+  const { index, get } = await loadStory('tide-letters');
+  const fact = get('弟弟是自願離開的');
+  const run = (position: string) => {
+    const task = {
+      ...createTask('new-chapter'), position: get(position).id, viewpoint: get('送信人').id,
+      pinned: [fact.id],
+    };
+    const result = buildContext(index, task, { text: '' });
+    return {
+      cause: result.omitted.find(({ entry }) => entry === fact)?.cause,
+      output: renderContext(result, task, 'zh_tw'),
+    };
+  };
+  strictEqual(run('弟弟離港').cause, 'learned-later');
+  const mistaken = run('送信人不再送信');
+  strictEqual(mistaken.cause, undefined);
+  ok(mistaken.output.includes('送信人誤信（80／100') && mistaken.output.includes('弟弟是被人帶走的'));
+  strictEqual(/自願|沒有人帶走他/.test(mistaken.output), false);
+  const informed = run('拆開紅色信封').output;
+  ok(informed.includes('沒有人帶走他') && !informed.includes('被人帶走的'));
 });
 
 test('the steps of the example with free chapters give the described results', async () => {

@@ -102,6 +102,26 @@ async function checkImpact(root: string, views: WorldbookViews): Promise<void> {
   const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider',
     event.document.uri, event.document.positionAt(event.document.getText().indexOf(MASTER) + 2));
   ok(hovers.length);
+
+  // The background hands over the belief alone, and says so in a group of its own.
+  const { background } = views;
+  const folder = vscode.workspace.workspaceFolders![0]!;
+  const task = background.getTask(folder);
+  await background.setTask(folder, { ...task, viewpoint: MASTER, pinned: [EVENT] });
+  const group = (await read(background)).find((node) =>
+    Array.isArray(node) && node[0] === 'Only what the character believes, without the entry') as
+    [string, string[]];
+  strictEqual(group[1].length, 1);
+  match(group[1][0]!, /^燈塔熄滅 \| P1 · about \d+ tokens · Pinned by you$/);
+  // The text of the messenger names the event, so wait until the view has left that file.
+  const render = () => background.provideTextDocumentContent(background.getPreviewUri(folder));
+  for (let attempt = 0; attempt < 50 && (await render()).includes('燈塔熄滅'); attempt++) {
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  const preview = await render();
+  match(preview, /港務長誤信（80／100，.+）：以為沒事/);
+  strictEqual(preview.includes('燈塔熄滅'), false, preview);
+  await background.setTask(folder, task);
   await vscode.commands.executeCommand('undo');
   strictEqual(event.document.isDirty, false);
 }

@@ -9,6 +9,8 @@ const TEXTS = {
     free: '可自由發展', propose: '只能提案，不可當成定案', keep: '必須保留，不可改寫',
     draft: '（草稿，尚未定案）', summary: '（摘要）', ambiguous: '（同名條目，未確認所指）',
     undecided: '（先後未定）', ended: '（已結束）',
+    unrecorded: '（沒有記錄視角角色知情）', unclear: '（無法判定視角角色是否知情）',
+    knowledge: '## 角色的認知',
     future: '# 已定的未來',
     futureRule: '以下的事還沒發生。內容不可與它們矛盾，也不可讓角色得知或在文中透露。',
   },
@@ -22,6 +24,9 @@ const TEXTS = {
     free: 'Develop freely', propose: 'Propose only, not settled', keep: 'Keep unchanged',
     draft: ' (draft, not settled)', summary: ' (summary)', ambiguous: ' (shared name, unconfirmed)',
     undecided: ' (order not decided)', ended: ' (ended)',
+    unrecorded: ' (no record that the viewpoint character knows this)',
+    unclear: ' (unclear whether the viewpoint character knows this)',
+    knowledge: '## What the character knows',
     future: '# Settled future',
     futureRule: 'None of this has happened yet. Do not contradict it, let characters know it, ' +
       'or give it away in the text.',
@@ -41,7 +46,24 @@ export function renderContext(
   const parts: string[] = [];
   let section: Section | undefined;
   let isFuture = false;
-  const mark = ({ notices, detail, when }: ContextItem) =>
+  const knowledge = [
+    ...result.items.flatMap(({ recall }) => recall ?? []),
+    ...result.beliefs.map(({ belief }) => belief),
+  ];
+  const addKnowledge = () => {
+    if (knowledge.length) {
+      parts.push(...(section ? [] : [texts.background]), texts.knowledge, knowledge.join('\n'));
+    }
+  };
+  // Only what the author added on purpose. The scene itself needs no such remark.
+  const markAwareness = ({ notices, reasons, when }: ContextItem) =>
+    when?.time === 'future' ||
+      !reasons.some(({ kind }) => kind === 'pinned' || kind === 'required')
+      ? ''
+      : (notices.includes('knowledge-unrecorded') ? texts.unrecorded : '') +
+        (notices.includes('knowledge-undecided') ? texts.unclear : '');
+  const mark = (item: ContextItem) => markEntry(item) + markAwareness(item);
+  const markEntry = ({ notices, detail, when }: ContextItem) =>
     (notices.includes('unsettled') ? texts.draft : '') +
     (detail === 'summary' ? texts.summary : '') +
     (notices.includes('ambiguous-name') ? texts.ambiguous : '') +
@@ -51,6 +73,7 @@ export function renderContext(
     if (item.when?.time === 'future') {
       if (!isFuture) {
         isFuture = true;
+        addKnowledge();
         parts.push(texts.future, texts.futureRule);
       }
     } else {
@@ -64,6 +87,9 @@ export function renderContext(
     }
     const [heading, ...rest] = item.text.split('\n');
     parts.push([heading + mark(item), ...rest].join('\n'));
+  }
+  if (!isFuture) {
+    addKnowledge();
   }
   const limits = (['free', 'propose', 'keep'] as const)
     .filter((key) => task.limits?.[key].trim())

@@ -285,7 +285,7 @@ known_by:
 - **填寫有誤。** 「問題」面板會指出欄位。狀態、強度等值無法辨識時，該筆視為不知情，不會退回參與者的「知道」。
 - **不算關聯。** 角色不會因此列入相關條目。`since` 的事件改動時，會列在改動影響。
 
-同一角色有多筆時，目前採用清單的最後一筆。**依故事位置比較 `since`，以及交付 `belief`，尚未提供**，因此設定視角時請自行留意角色在該時間點是否已經得知。
+同一角色可以有多筆，例如先誤信，之後才知道。創作背景依故事位置選用其中一筆，見[從角色的視角寫作](guide.md#從角色的視角寫作)。
 
 ## 提案檔
 
@@ -304,7 +304,7 @@ known_by:
 | 欄位 | 說明 |
 |---|---|
 | `mode` | `new-character`、`new-chapter` 或 `free-ideas` |
-| `sources` | 本次採用的條目。`detail` 為 `full` 或 `summary`，`version` 是內文指紋，`reasons` 是入選原因，`notices` 是需要留意的事項。設定故事位置時另有 `time`，為 `past`、`present`、`future`、`undecided` 或 `null`（沒有記錄時間），已結束的條目另有 `ended: true` |
+| `sources` | 本次採用的條目。`detail` 為 `full` 或 `summary`，`version` 是內文指紋，`reasons` 是入選原因，`notices` 是需要留意的事項。設定故事位置時另有 `time`，為 `past`、`present`、`future`、`undecided` 或 `null`（沒有記錄時間），已結束的條目另有 `ended: true`。只交付角色以為的版本時，不列出該條目 |
 | `attachments` | 圖片在匯出資料夾內的相對路徑 |
 
 ## 0.4 預定格式
@@ -319,4 +319,3 @@ known_by:
 | 設定檔的角色類型 | `attitudes` | 宣告好感度等數值的名稱與範圍 |
 | 設定檔的關係類型 | `shared_values` | 宣告羈絆等共用的數值，填寫在關係條目 |
 | 角色條目 | `attitudes` | 對其他角色的數值，每個對象一筆 |
-| 條目 | `known_by` | 依故事位置比較 `since`，並把 `belief` 交付給 AI |

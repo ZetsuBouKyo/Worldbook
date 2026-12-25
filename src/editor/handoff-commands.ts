@@ -58,7 +58,11 @@ function describeLeak({ kind, entry }: Leak): string {
 }
 
 function describeSources({ result }: ContextSnapshot): string {
-  return result.items.map((item) => {
+  const beliefs = result.beliefs.map(({ entry, belief, notices }) =>
+    '• ' + vscode.l10n.t('Only what the character believes about {0}: {1}',
+      getEntryLabel(entry), belief.replace(/^- /, '')) +
+    (notices.length ? ' (' + notices.map(describeNotice).join(', ') + ')' : ''));
+  return [...result.items.map((item) => {
     const { when } = item;
     const notices = [
       ...(when?.isEnded || when?.time === 'future' || when?.time === 'undecided'
@@ -67,7 +71,7 @@ function describeSources({ result }: ContextSnapshot): string {
       ...item.notices.map(describeNotice),
     ].join(', ');
     return '• ' + getEntryLabel(item.entry) + (notices ? ' (' + notices + ')' : '');
-  }).join('\n');
+  }), ...beliefs].join('\n');
 }
 
 async function isInside(root: string, folder: string): Promise<boolean> {

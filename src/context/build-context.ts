@@ -2,10 +2,12 @@ import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
 import { hashBody } from '../core/summary-hash';
 import { getAwareness } from '../narrative/knowledge';
+import type { Awareness, Knowledge } from '../narrative/knowledge';
 import { isRevealedLater } from '../narrative/scenes';
 import { createTimeline } from '../narrative/story-position';
-import type { EntryTime } from '../narrative/story-position';
+import type { EntryTime, Timeline } from '../narrative/story-position';
 import { getShareableText, toPlainLinks } from './entry-text';
+import { describeKnowledge } from './knowledge-text';
 import { collectCandidates } from './scan';
 import type { Candidate, ScanInput } from './scan';
 import { getSettings, MODES, SECTIONS } from './task';
@@ -17,12 +19,14 @@ export type Priority = 0 | 1 | 2 | 3 | 4;
 
 export type OmissionCause =
   | 'external-forbidden' | 'deprecated' | 'not-known' | 'knowledge-unrecorded' | 'not-yet'
+  | 'learned-later' | 'knowledge-undecided'
   | 'excluded' | 'candidate-limit' | 'over-budget';
 
 export type Notice =
   | 'unsettled' | 'ambiguous-name' | 'confirm-external' | 'knowledge-unrecorded'
   | 'summary-stale' | 'summary-unconfirmed' | 'summary-missing' | 'mentions-forbidden'
-  | 'revealed-later' | 'mentions-future';
+  | 'revealed-later' | 'mentions-future' | 'knowledge-undecided' | 'learning-unrecorded'
+  | 'belief-names-entry' | 'mentions-unknown';
 
 export interface ContextItem extends Candidate {
   priority: Priority;
@@ -31,8 +35,20 @@ export interface ContextItem extends Candidate {
   text: string;
   tokens: number;
   notices: Notice[];
+  /** How well the viewpoint character knows it, when that is worth telling. */
+  recall?: string;
   /** When it happens, seen from the story position. Missing without a usable position. */
   when?: EntryTime;
+}
+
+/** What the viewpoint character believes. The name and text of the entry are never handed over. */
+export interface ContextBelief extends Candidate {
+  priority: Priority;
+  knowledge: Knowledge;
+  /** The line as it is handed over. */
+  belief: string;
+  tokens: number;
+  notices: Notice[];
 }
 
 export interface OmittedEntry extends Candidate {
@@ -50,6 +66,8 @@ export type Blocker =
 export interface ContextResult {
   /** In output order. */
   items: ContextItem[];
+  /** In output order, after the items. Empty without a viewpoint character. */
+  beliefs: ContextBelief[];
   omitted: OmittedEntry[];
   blockers: Blocker[];
   tokens: { background: number; available: number; instruction: number };
@@ -67,18 +85,35 @@ function isHandPicked({ reasons }: Candidate): boolean {
     ['required', 'pinned', 'position', 'viewpoint', 'current'].includes(kind));
 }
 
-/** Whether the viewpoint character knows the entry. Undefined without one, or for themselves. */
-function getViewpointAwareness(
-  index: ProjectIndex, entry: IndexedEntry, { viewpoint }: ContextTask,
-): ReturnType<typeof getAwareness> | undefined {
-  return viewpoint === undefined || viewpoint === entry.id
-    ? undefined
-    : getAwareness(index, entry, viewpoint);
+/** What the viewpoint character knows. Undefined without one, or for the character's own entry. */
+type GetAwareness = (entry: IndexedEntry) => Awareness | undefined;
+
+function createAwareness(
+  index: ProjectIndex, { viewpoint }: ContextTask, getTime?: Timeline,
+): GetAwareness {
+  const known = new Map<IndexedEntry, Awareness>();
+  return (entry) => {
+    if (viewpoint === undefined || viewpoint === entry.id) {
+      return undefined;
+    }
+    const awareness = known.get(entry) ?? getAwareness(index, entry, viewpoint, getTime);
+    known.set(entry, awareness);
+    return awareness;
+  };
+}
+
+/** The strength decides what gives way first among entries of one priority. */
+function getStrength(awareness: Awareness | undefined): number {
+  return awareness?.knowledge?.strength ?? 100;
+}
+
+function isPinned({ reasons }: Candidate): boolean {
+  return reasons.some(({ kind }) => kind === 'required' || kind === 'pinned');
 }
 
 /** Checks the limits that no pin can lift, then the author's own exclusions. */
 function findCause(
-  index: ProjectIndex, candidate: Candidate, task: ContextTask, when?: EntryTime,
+  candidate: Candidate, task: ContextTask, awareness?: Awareness, when?: EntryTime,
 ): OmissionCause | undefined {
   const { entry } = candidate;
   if (entry.externalUse === 'forbidden') {
@@ -87,18 +122,27 @@ function findCause(
   if (entry.status === 'deprecated') {
     return 'deprecated';
   }
-  const awareness = getViewpointAwareness(index, entry, task);
   if (awareness) {
-    if (awareness === 'unknown') {
+    const { state } = awareness;
+    if (state === 'unknown') {
       return 'not-known';
     }
-    // Nobody can know the future. Only the author's own choice adds it, as a limit.
-    if (when?.time === 'future' && !task.excluded.includes(entry.id) &&
-        !candidate.reasons.some(({ kind }) => kind === 'required' || kind === 'pinned')) {
-      return 'not-yet';
+    if (when?.time === 'future' && !task.excluded.includes(entry.id)) {
+      // Nobody can know the future. Only the author's own choice adds it, as a limit.
+      if (!isPinned(candidate)) {
+        return 'not-yet';
+      }
+      // The character has another version, so even as a limit it would tell the truth.
+      return state === 'belief' ? 'not-known' : undefined;
+    }
+    if (state === 'later') {
+      return 'learned-later';
+    }
+    if (state === 'undecided' && !isHandPicked(candidate) && !task.excluded.includes(entry.id)) {
+      return 'knowledge-undecided';
     }
     // Nothing says that the character knows this, so only the author can add it.
-    if (awareness === 'unrecorded' && !isHandPicked(candidate) &&
+    if (state === 'unrecorded' && !isHandPicked(candidate) &&
         !task.excluded.includes(entry.id)) {
       return 'knowledge-unrecorded';
     }
@@ -132,11 +176,14 @@ function getPriority(candidate: Candidate, task: ContextTask): Priority {
   return distance === 0 || has('reference', 'link') ? 2 : 3;
 }
 
-function comparePriority(
-  a: { priority: Priority } & Candidate,
-  b: { priority: Priority } & Candidate,
-): number {
-  return a.priority - b.priority ||
+interface Ranked extends Candidate {
+  priority: Priority;
+  /** How strongly the viewpoint character holds it. */
+  strength: number;
+}
+
+function comparePriority(a: Ranked, b: Ranked): number {
+  return a.priority - b.priority || b.strength - a.strength ||
     Number(isUndeclaredOnly(a)) - Number(isUndeclaredOnly(b)) || a.distance - b.distance ||
     b.reasons.length - a.reasons.length ||
     (a.entry.id < b.entry.id ? -1 : a.entry.id > b.entry.id ? 1 : 0) ||
@@ -195,6 +242,19 @@ function findChapter(
     .find(({ story }) => story);
 }
 
+/** The character whose view is taken, unless their name must not leave the project. */
+function findViewpoint(
+  index: ProjectIndex, { viewpoint }: ContextTask,
+): IndexedEntry | undefined {
+  const matches = viewpoint === undefined ? [] : resolveId(index, { id: viewpoint });
+  return matches.length === 1 && matches[0]!.externalUse !== 'forbidden' ? matches[0] : undefined;
+}
+
+/** The strength is only needed for sorting. */
+function withoutStrength<T extends Ranked>({ strength: _, ...rest }: T): Omit<T, 'strength'> {
+  return rest;
+}
+
 /** Selects background for one task. The same input always gives the same result. */
 export function buildContext(
   index: ProjectIndex,
@@ -215,18 +275,29 @@ export function buildContext(
   const getTime = position.length === 1
     ? createTimeline(index, position[0]!, task.positionSide)
     : undefined;
+  const getAwarenessOf = createAwareness(index, task, getTime);
   // What the future or a secret leads to would hint at it. The position itself is where to start.
+  const canLead = (entry: IndexedEntry) => {
+    const state = getAwarenessOf(entry)?.state;
+    return entry.id === task.position
+      ? state !== 'unknown' && state !== 'belief'
+      : (state === undefined || state === 'known' || state === 'unrecorded') &&
+        getTime?.(entry).time !== 'future';
+  };
   const candidates = collectCandidates(index, task, scan, (entry) =>
     entry.externalUse !== 'forbidden' && entry.status !== 'deprecated' &&
-    !task.excluded.includes(entry.id) && getViewpointAwareness(index, entry, task) !== 'unknown' &&
-    (entry.id === task.position || getTime?.(entry).time !== 'future'))
-    .map((candidate) => ({ ...candidate, priority: getPriority(candidate, task) }))
+    !task.excluded.includes(entry.id) && canLead(entry))
+    .map((candidate) => ({
+      ...candidate, priority: getPriority(candidate, task),
+      strength: getStrength(getAwarenessOf(candidate.entry)),
+    }))
     .sort(comparePriority);
 
   const allowed: typeof candidates = [];
   let automatic = 0;
   for (const candidate of candidates) {
-    let cause = findCause(index, candidate, task, getTime?.(candidate.entry));
+    let cause = findCause(
+      candidate, task, getAwarenessOf(candidate.entry), getTime?.(candidate.entry));
     if (!cause && !isHandPicked(candidate) && ++automatic > settings.candidateLimit) {
       cause = 'candidate-limit';
     }
@@ -234,7 +305,7 @@ export function buildContext(
       allowed.push(candidate);
       continue;
     }
-    omitted.push({ ...candidate, cause });
+    omitted.push({ ...withoutStrength(candidate), cause });
     if (candidate.priority === 0) {
       blockers.push({ code: 'required-blocked', entry: candidate.entry, cause });
     }
@@ -259,19 +330,58 @@ export function buildContext(
     : []);
 
   const chapter = findChapter(index, task, scan);
-  const items: ContextItem[] = [];
+  const items: (ContextItem & Ranked)[] = [];
+  const beliefs: ContextBelief[] = [];
+  const { language } = index.config;
+  const viewpoint = findViewpoint(index, task);
   let background = 0;
   for (const candidate of allowed) {
     const { entry, priority } = candidate;
-    const versions = listVersions(entry, index, task.summarized.includes(entry.id));
-    // Required text is kept whole even when it does not fit; the shortage is reported below.
-    const version = versions.find(({ tokens }) => background + tokens <= available) ??
-      (priority === 0 ? versions[0] : undefined);
-    if (!version) {
-      omitted.push({ ...candidate, cause: 'over-budget' });
+    const awareness = getAwarenessOf(entry);
+    const { knowledge } = awareness ?? {};
+    if (awareness?.state === 'belief') {
+      // Without a character who may be named, there is no one to attribute it to.
+      if (!viewpoint) {
+        omitted.push({ ...withoutStrength(candidate), cause: 'not-known' });
+        if (priority === 0) {
+          blockers.push({ code: 'required-blocked', entry, cause: 'not-known' });
+        }
+        continue;
+      }
+      const belief = describeKnowledge(
+        viewpoint.name, knowledge!, toPlainLinks(knowledge!.belief!, index), language);
+      const tokens = estimateTokens(belief);
+      if (background + tokens > available && priority !== 0) {
+        omitted.push({ ...withoutStrength(candidate), cause: 'over-budget' });
+        continue;
+      }
+      background += tokens;
+      beliefs.push({
+        ...withoutStrength(candidate), knowledge: knowledge!, belief, tokens, notices: [
+          ...(entry.externalUse === 'confirm' ? ['confirm-external' as const] : []),
+          ...(getTime && !knowledge!.since ? ['learning-unrecorded' as const] : []),
+          ...(createNameFinder([entry])(belief) ? ['belief-names-entry' as const] : []),
+          ...(mentionsForbidden(belief) ? ['mentions-forbidden' as const] : []),
+          ...(mentionsFuture(belief) ? ['mentions-future' as const] : []),
+        ],
+      });
       continue;
     }
-    background += version.tokens;
+    // Full knowledge needs no words. It is what every reader of the background assumes.
+    const recall = viewpoint && knowledge && knowledge.strength < 100 &&
+      getTime?.(entry).time !== 'future'
+      ? describeKnowledge(viewpoint.name, knowledge, entry.name, language)
+      : undefined;
+    const recallTokens = recall ? estimateTokens(recall) : 0;
+    const versions = listVersions(entry, index, task.summarized.includes(entry.id));
+    // Required text is kept whole even when it does not fit; the shortage is reported below.
+    const version = versions.find(({ tokens }) => background + recallTokens + tokens <= available) ??
+      (priority === 0 ? versions[0] : undefined);
+    if (!version) {
+      omitted.push({ ...withoutStrength(candidate), cause: 'over-budget' });
+      continue;
+    }
+    background += version.tokens + recallTokens;
     const notices = [...version.notices];
     if (entry.status !== 'spec') {
       notices.push('unsettled');
@@ -282,8 +392,14 @@ export function buildContext(
     if (entry.externalUse === 'confirm') {
       notices.push('confirm-external');
     }
-    if (getViewpointAwareness(index, entry, task) === 'unrecorded') {
+    if (awareness?.state === 'unrecorded') {
       notices.push('knowledge-unrecorded');
+    }
+    if (awareness?.state === 'undecided') {
+      notices.push('knowledge-undecided');
+    }
+    if (getTime && knowledge?.source === 'record' && !knowledge.since) {
+      notices.push('learning-unrecorded');
     }
     if (mentionsForbidden(version.text)) {
       notices.push('mentions-forbidden');
@@ -297,10 +413,18 @@ export function buildContext(
       notices.push('revealed-later');
     }
     items.push({
-      ...candidate, ...version, notices, section: TYPE_SECTIONS[entry.type ?? ''] ?? 'other',
+      ...candidate, ...version, tokens: version.tokens + recallTokens,
+      ...(recall ? { recall } : {}), notices, section: TYPE_SECTIONS[entry.type ?? ''] ?? 'other',
       ...(when ? { when } : {}),
     });
   }
+  // Another entry can still tell what the character does not know. The author has to look at it.
+  const mentionsUnknown = createNameFinder([
+    ...beliefs,
+    ...omitted.filter(({ cause }) => cause === 'not-known' || cause === 'learned-later'),
+  ].map(({ entry }) => entry));
+  items.filter(({ text, when }) => when?.time !== 'future' && mentionsUnknown(text))
+    .forEach(({ notices }) => notices.push('mentions-unknown'));
   if (background > available || available < 0) {
     blockers.push({ code: 'required-over-budget', missing: background - available });
   }
@@ -312,7 +436,8 @@ export function buildContext(
     order.indexOf(a.section) - order.indexOf(b.section) ||
     comparePriority(a, b));
   return {
-    items,
+    items: items.map(withoutStrength),
+    beliefs,
     omitted,
     blockers,
     tokens: { background, available, instruction },
