@@ -14,6 +14,7 @@ import {
 } from './context-labels';
 import { getEntryLabel, getTypeLabel } from './entry-label';
 import type { LiveProjects } from './live-projects';
+import { readReplyFormat } from './project-files';
 
 const SCAN_DELAY_MS = 300;
 const PREVIEW_SCHEME = 'worldbook-context';
@@ -50,6 +51,8 @@ export interface ContextSnapshot {
   index: ProjectIndex;
   task: ContextTask;
   result: ContextResult;
+  /** What the author asks replies to look like, without their own notes. */
+  replyFormat: string;
 }
 
 /** Shows what would be handed over for the current task, and why. */
@@ -114,7 +117,9 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
     }
     const task = this.getTask(folder);
     const scan = this.scans.get(this.keyOf(folder)) ?? { text: '' };
-    return { folder, index, task, result: buildContext(index, task, scan) };
+    const replyFormat = await readReplyFormat(folder.uri.fsPath).catch(() => '');
+    const result = buildContext(index, task, scan, replyFormat);
+    return { folder, index, task, result, replyFormat };
   }
 
   getPreviewUri(folder: vscode.WorkspaceFolder): vscode.Uri {
@@ -134,7 +139,8 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       ?.find((item) => item.uri.toString() === uri.query);
     const snapshot = folder && await this.getSnapshot(folder);
     return snapshot
-      ? renderContext(snapshot.result, snapshot.task, snapshot.index.config.language)
+      ? renderContext(
+          snapshot.result, snapshot.task, snapshot.index.config.language, snapshot.replyFormat)
       : '';
   }
 
@@ -194,7 +200,7 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
     return item;
   }
 
-  private listNodes({ folder, index, task, result }: ContextSnapshot): ContextNode[] {
+  private listNodes({ folder, index, task, result, replyFormat }: ContextSnapshot): ContextNode[] {
     const { l10n } = vscode;
     const settings = getSettings(task);
     const none = l10n.t('Not set');
@@ -228,6 +234,8 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       setting(l10n.t('Instructions'), task.instruction || none, 'contextInstruction'),
       setting(l10n.t('Creative limits'),
         Object.values(task.limits ?? {}).filter(Boolean).join(' / ') || none, 'contextLimits'),
+      setting(l10n.t('Reply format'), replyFormat ? l10n.t('Included') : l10n.t('Not included'),
+        'openReplyFormat'),
       setting(l10n.t('Range and budget'), l10n.t('{0} layers, {1} entries, {2} tokens',
         settings.depth, settings.candidateLimit, settings.backgroundLimit), 'contextSettings'),
       setting(l10n.t('Output order'), task.sectionOrder.map(getSectionLabel).join(' → '),

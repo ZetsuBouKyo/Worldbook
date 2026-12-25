@@ -5,16 +5,23 @@ import { ContextView } from './editor/context-view';
 import { registerEntryHints } from './editor/entry-hints';
 import { EntryPreview } from './editor/entry-preview';
 import { HandoffService, registerHandoffCommands } from './editor/handoff-commands';
+import { ImpactView } from './editor/impact-view';
 import { LiveProjects } from './editor/live-projects';
+import { registerMaintenanceCommands } from './editor/maintenance-commands';
 import { registerMemoCommands } from './editor/memo-commands';
 import { registerProjectCommands } from './editor/project-commands';
 import { registerProposalCommands } from './editor/proposal-commands';
+import { ProposalReview, registerProposalReview } from './editor/proposal-review';
+import { ProposalView } from './editor/proposal-view';
 import { registerReferenceProviders } from './editor/reference-providers';
 import { RelatedView } from './editor/related-view';
 
 /** Views exposed so that host tests can read what they show. */
 export interface WorldbookViews {
   related: RelatedView;
+  impact: ImpactView;
+  proposals: ProposalView;
+  review: ProposalReview;
   background: ContextView;
   handoff: HandoffService;
   preview: EntryPreview;
@@ -28,11 +35,16 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
   registerReferenceProviders(context, projects);
   registerEntryHints(context, projects);
   const related = new RelatedView(context, projects);
+  const impact = new ImpactView(context, projects);
+  registerMaintenanceCommands(context, projects, impact);
   const background = new ContextView(context, projects);
   registerContextCommands(context, background, projects);
   const handoff = new HandoffService(background);
   registerHandoffCommands(context, handoff);
   registerProposalCommands(context, background);
+  const proposals = new ProposalView(context, projects);
+  const review = new ProposalReview(projects, proposals, impact);
+  registerProposalReview(context, review);
   const preview = new EntryPreview(context, projects);
   context.subscriptions.push(
     projects,
@@ -45,5 +57,5 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
       return message;
     }),
   );
-  return { related, background, handoff, preview };
+  return { related, impact, proposals, review, background, handoff, preview };
 }

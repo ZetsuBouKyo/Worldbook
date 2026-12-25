@@ -1,0 +1,223 @@
+import { deepStrictEqual, match, ok, strictEqual } from 'node:assert';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import * as vscode from 'vscode';
+import type { WorldbookViews } from '../../src/extension';
+import type { ReviewPrompts } from '../../src/editor/proposal-review';
+
+const ACTOR = 'chr_7km2x9qp4n8h';
+const MASTER = 'chr_j2m6k8q3d9vw';
+const EVENT = 'evt_n7d4k2q9w3xp';
+
+interface Tree<T> {
+  getChildren(node?: T): Promise<T[]>;
+  getTreeItem(node: T): vscode.TreeItem;
+}
+
+/** Reads a view as nested labels, down to the given number of levels. */
+async function read<T>(view: Tree<T>, node?: T, levels = 2): Promise<unknown[]> {
+  return Promise.all((await view.getChildren(node)).map(async (child) => {
+    const { label, description } = view.getTreeItem(child);
+    const children = levels > 1 ? await read(view, child, levels - 1) : [];
+    const text = [label, description].filter(Boolean).join(' | ');
+    return children.length ? [text, children] : text;
+  }));
+}
+
+/** The view follows the active file with a delay, so name the project instead. */
+function getSnapshot({ background }: WorldbookViews) {
+  return background.getSnapshot(vscode.workspace.workspaceFolders![0]!);
+}
+
+async function open(root: string, path: string): Promise<vscode.TextEditor> {
+  return vscode.window.showTextDocument(vscode.Uri.file(join(root, path)), { preview: false });
+}
+
+async function checkRelations(root: string, { related }: WorldbookViews): Promise<void> {
+  await open(root, 'notes/content/characters/' + ACTOR + '.md');
+  const [group] = await read(related) as [string, string[]][];
+  deepStrictEqual(group, ['Relationships', ['信任 → 港務長 | 送信人對港務長的信任']]);
+  await open(root, 'notes/content/characters/' + MASTER + '.md');
+  const [other] = await read(related) as [string, string[]][];
+  deepStrictEqual(other, ['Relationships', ['信任 ← 送信人 | 送信人對港務長的信任']]);
+}
+
+async function checkImpact(root: string, views: WorldbookViews): Promise<void> {
+  const { impact } = views;
+  strictEqual((await impact.getChildren()).length, 0);
+  await open(root, 'notes/content/characters/' + ACTOR + '.md');
+  await vscode.commands.executeCommand('worldbook.showImpact');
+  const settings = vscode.workspace.getConfiguration('worldbook');
+  const labels = async () => (await read(impact, undefined, 1)) as string[];
+  strictEqual((await labels()).some((label) => label.startsWith('Direct references (')), true);
+  strictEqual((await labels()).some((label) => label.startsWith('Indirect, layer 2 (')), true);
+  const before = (await getSnapshot(views))!.result.items.map(({ entry }) => entry.id);
+
+  // The setting is the default, and the list can differ from it for the moment.
+  await settings.update('impact.depth', 1, vscode.ConfigurationTarget.Workspace);
+  strictEqual((await labels()).some((label) => label.startsWith('Indirect')), false);
+  const groups = await impact.getChildren();
+  const direct = groups.find((node) => node.kind === 'group' && node.label.startsWith('Direct'))!;
+  const items = await impact.getChildren(direct);
+  const more = items.find((node) => /\d more/.test(String(impact.getTreeItem(node).description)));
+  ok(more, JSON.stringify(await read(impact)));
+  strictEqual((await impact.getChildren(more)).some((node) => node.kind === 'item'), true);
+  await vscode.commands.executeCommand('worldbook.impactDepth', 0);
+  strictEqual(impact.getDepth(), Infinity);
+  strictEqual((await labels()).some((label) => label.startsWith('Indirect')), true);
+  strictEqual(vscode.workspace.getConfiguration('worldbook').get('impact.depth'), 1);
+  impact.setDepth(undefined);
+  await settings.update('impact.depth', undefined, vscode.ConfigurationTarget.Workspace);
+  strictEqual(impact.getDepth(), 2);
+  deepStrictEqual(
+    (await getSnapshot(views))!.result.items.map(({ entry }) => entry.id), before);
+
+  // Opening an item leads to the place of the reference, and the list stays on the same entry.
+  const { command } = impact.getTreeItem(items[0]!);
+  await vscode.commands.executeCommand(command!.command, ...command!.arguments!);
+  const editor = vscode.window.activeTextEditor!;
+  ok(editor.selection.active.line > 0);
+  strictEqual(editor.document.lineAt(editor.selection.active).text.includes(ACTOR), true);
+  strictEqual((await labels()).some((label) => label.startsWith('Direct references (')), true);
+}
+
+async function checkRename(root: string, { impact }: WorldbookViews): Promise<void> {
+  const path = 'notes/content/characters/' + MASTER + '.md';
+  const { document } = await open(root, path);
+  const before = document.getText();
+  strictEqual(await vscode.commands.executeCommand('worldbook.renameEntry',
+    { name: '燈塔長', isTemporary: false, keepsFormerName: true }), true);
+  const after = document.getText();
+  match(after, /name_zh_tw: 燈塔長/);
+  match(after, /former_names: \[港務長\]/);
+  match(after, /name_status: confirmed/);
+  strictEqual(document.isDirty, true);
+  strictEqual(readFileSync(document.uri.fsPath, 'utf8'), before);
+  strictEqual(after.split('---')[2], before.split('---')[2]);
+  const [group] = await impact.getChildren();
+  strictEqual(impact.getTreeItem(group!).label?.toString().startsWith('Still says "港務長" ('), true);
+  const mentions = await impact.getChildren(group);
+  const texts = mentions.map((node) => impact.getTreeItem(node));
+  ok(texts.some(({ description }) => String(description).endsWith('Heading')));
+  ok(texts.some(({ label, description }) =>
+    String(label).includes('港務長遞來') && String(description) === '燈塔熄滅 · Text'));
+  await vscode.window.showTextDocument(document);
+  for (let attempt = 0; attempt < 50 && document.getText() !== before; attempt++) {
+    await vscode.window.showTextDocument(document);
+    await vscode.commands.executeCommand('undo');
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  strictEqual(document.getText(), before);
+  await document.save();
+}
+
+async function checkFilter(root: string): Promise<void> {
+  await vscode.workspace.getConfiguration('workbench.quickOpen')
+    .update('closeOnFocusLost', false, vscode.ConfigurationTarget.Global);
+  await open(root, 'notes/content/characters/' + ACTOR + '.md');
+  let isDone = false;
+  const result = vscode.commands.executeCommand<{ id: string }>(
+    'worldbook.filterEntries', { types: ['event'], refersTo: ACTOR });
+  void result.then(() => { isDone = true; });
+  for (let attempt = 0; attempt < 40 && !isDone; attempt++) {
+    await new Promise((done) => setTimeout(done, 100));
+    await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+  }
+  strictEqual((await result)?.id, EVENT);
+}
+
+async function checkReview(root: string, views: WorldbookViews): Promise<void> {
+  const { background, proposals, review } = views;
+  const folder = vscode.workspace.workspaceFolders![0]!;
+  await background.setTask(folder, { ...background.getTask(folder), pinned: [EVENT] });
+  const reply = '守夜人記下每晚的燈。\n\n燈塔熄滅前，守夜人已經離開。\n\n也許信是假的。';
+  const path = (await vscode.commands.executeCommand<string>('worldbook.saveProposal', reply))!;
+  const uri = vscode.Uri.file(path);
+  match(readFileSync(path, 'utf8'), new RegExp('sources:[^]*' + EVENT + ': sha256-'));
+  const mark = async (text: string, request: Parameters<typeof review.mark>[0]) => {
+    const editor = await vscode.window.showTextDocument(uri, { preview: false });
+    const start = editor.document.getText().lastIndexOf(text);
+    editor.selection = new vscode.Selection(
+      editor.document.positionAt(start), editor.document.positionAt(start + text.length));
+    strictEqual(await review.mark(request), true);
+  };
+  await mark('守夜人記下每晚的燈。', { kind: 'new', name: '守夜人' });
+  await mark('燈塔熄滅前，守夜人已經離開。', { kind: 'change', target: EVENT });
+  await mark('也許信是假的。', { kind: 'assumption' });
+  const [file] = await proposals.getChildren();
+  const items = async () => (await proposals.getChildren((await proposals.getChildren())[0]))
+    .filter((node) => node.kind === 'item');
+  strictEqual(proposals.getTreeItem(file!).description, 'To review · 3 of 3 not decided');
+  const { command } = proposals.getTreeItem((await items())[1]!);
+  await vscode.commands.executeCommand(command!.command, ...command!.arguments!);
+  strictEqual(vscode.window.activeTextEditor!.document.getText(vscode.window.activeTextEditor!.selection),
+    '燈塔熄滅前，守夜人已經離開。');
+
+  const asked: string[] = [];
+  const prompts = (answer: 'continue' | 'impact' | undefined): ReviewPrompts => ({
+    warn: async (_, detail) => { asked.push(detail); return answer; },
+    chooseType: async () => 'character',
+    chooseName: async (name) => name,
+  });
+  // The settled event has changed since the reply, and the passage needs an entry not adopted.
+  const event = join(root, 'notes/lore/events', EVENT + '.md');
+  const source = readFileSync(event, 'utf8');
+  writeFileSync(event, source + '\n補充一句。\n');
+  await vscode.commands.executeCommand('worldbook.rebuildIndex');
+  strictEqual(await review.decide((await items())[1]!, 'adopted', prompts(undefined)), false);
+  match(asked[0]!, /"燈塔熄滅" is settled, and \d+ entries/);
+  match(asked[0]!, /has changed since/);
+  match(asked[0]!, /not adopted: 守夜人/);
+  strictEqual((await items())[1]!.item.decision, undefined);
+  strictEqual(await review.decide((await items())[1]!, 'adopted', prompts('impact')), false);
+  match(String(views.impact.getTreeItem((await views.impact.getChildren())[0]!).label), /^Direct/);
+
+  strictEqual(await review.decide((await items())[0]!, 'adopted', prompts('continue')), true);
+  const created = (await items())[0]!.item.entry!;
+  const draft = readFileSync(join(root, 'notes/content/characters', created + '.md'), 'utf8');
+  match(draft, /status: draft\r?\nname_zh_tw: 守夜人/);
+  match(draft, /守夜人記下每晚的燈。/);
+  // Deciding again does not create a second draft.
+  strictEqual(await review.decide((await items())[0]!, 'adapted', prompts('continue')), true);
+  strictEqual((await items())[0]!.item.entry, created);
+
+  const present = readFileSync(event, 'utf8');
+  strictEqual(await review.decide((await items())[1]!, 'adopted', prompts('continue')), true);
+  strictEqual(readFileSync(event, 'utf8'), present);
+  strictEqual(vscode.window.activeTextEditor!.document.uri.fsPath, vscode.Uri.file(event).fsPath);
+  strictEqual((await items())[1]!.item.target_status, 'spec');
+
+  const count = (await getSnapshot(views))!.index.entries.length;
+  strictEqual(await review.decide((await items())[2]!, 'rejected', prompts(undefined)), true);
+  strictEqual((await getSnapshot(views))!.index.entries.length, count);
+  strictEqual(await review.finish({ kind: 'file', file: (await items())[0]!.file }, 'reviewed'), true);
+  const saved = readFileSync(path, 'utf8');
+  match(saved, /proposal_status: reviewed/);
+  strictEqual(saved.trimEnd().endsWith(reply), true);
+  strictEqual(proposals.getTreeItem((await proposals.getChildren())[0]!).description,
+    'Reviewed · 0 of 3 not decided');
+  writeFileSync(event, source);
+}
+
+async function checkReplyFormat({ background }: WorldbookViews): Promise<void> {
+  const folder = vscode.workspace.workspaceFolders![0]!;
+  const preview = () => background.provideTextDocumentContent(background.getPreviewUri(folder));
+  strictEqual((await preview()).includes('# 回覆格式'), false);
+  const path = (await vscode.commands.executeCommand<string>('worldbook.openReplyFormat'))!;
+  match(await preview(), /# 回覆格式\n\n請依下列四類/);
+  writeFileSync(path, '<!-- 不附上 -->\n');
+  strictEqual((await preview()).includes('# 回覆格式'), false);
+}
+
+export async function run(): Promise<void> {
+  const extension = vscode.extensions.getExtension<WorldbookViews>('worldbook-local.worldbook')!;
+  const views = await extension.activate();
+  const root = vscode.workspace.workspaceFolders![0]!.uri.fsPath;
+  await checkRelations(root, views);
+  await checkImpact(root, views);
+  await checkRename(root, views);
+  await checkFilter(root);
+  await checkReview(root, views);
+  await checkReplyFormat(views);
+  writeFileSync(process.env.WORLDBOOK_TEST_RESULT!, vscode.env.language);
+}

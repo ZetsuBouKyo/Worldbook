@@ -1,10 +1,11 @@
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import { PROPOSAL_DIRECTORY, renderProposal } from '../core/proposal';
+import { hashEntry } from '../core/summary-hash';
 import { getModeLabel } from './context-labels';
 import type { ContextView } from './context-view';
 import { findActiveFolder, requireConfig, withFolder } from './project-commands';
-import { createMissing, ensureDirectory } from './project-files';
+import { createMissing, ensureDirectory, ensureReplyFormat } from './project-files';
 import { getTimestamp } from './timestamp';
 
 export function registerProposalCommands(
@@ -13,6 +14,15 @@ export function registerProposalCommands(
 ): void {
   const { commands, env, l10n, window } = vscode;
   context.subscriptions.push(
+    commands.registerCommand('worldbook.openReplyFormat', () => withFolder(async (folder) => {
+      if (!await requireConfig(folder)) {
+        return;
+      }
+      const path = await ensureReplyFormat(
+        folder.uri.fsPath, context.asAbsolutePath('templates'));
+      await window.showTextDocument(vscode.Uri.file(path), { preview: false });
+      return path;
+    }, findActiveFolder())),
     commands.registerCommand('worldbook.saveProposal', (supplied?: unknown) =>
       withFolder(async (folder) => {
         const config = await requireConfig(folder);
@@ -30,7 +40,8 @@ export function registerProposalCommands(
         const content = renderProposal(config.language, now, reply, {
           mode: snapshot ? getModeLabel(snapshot.task.mode) : '—',
           instruction: snapshot?.task.instruction ?? '',
-          sources: snapshot?.result.items.map(({ entry }) => entry.id) ?? [],
+          sources: Object.fromEntries((snapshot?.result.items ?? [])
+            .map(({ entry }) => [entry.id, hashEntry(entry)])),
         });
         const directory = await ensureDirectory(folder.uri.fsPath, PROPOSAL_DIRECTORY);
         const name = join(directory, getTimestamp(now));

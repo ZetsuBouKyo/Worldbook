@@ -30,6 +30,13 @@ test('keep a memo for each project after reopening with an empty profile', async
   }
 });
 
+test('review the effects of a change, a rename and a proposal', () =>
+  runInHost('integration/maintenance.test.js', 'en', (profile) => {
+    const root = join(profile, 'fog-harbor');
+    cpSync('tests/fixtures/fog-harbor', root, { recursive: true });
+    return root;
+  }));
+
 // One orange pixel.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64');

@@ -3,6 +3,7 @@ import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseProjectConfig } from '../core/project-config';
 import type { ProjectConfig } from '../core/project-config';
+import { cleanReplyFormat, REPLY_FORMAT } from '../core/reply-format';
 
 export class ProjectPathError extends Error {}
 
@@ -133,6 +134,34 @@ export async function isEntryFile(
   }
 }
 
+const REPLY_FORMAT_PATH = ['.worldbook', 'templates', REPLY_FORMAT];
+
+/** Returns the text to hand over, or nothing when the project has no format. */
+export async function readReplyFormat(root: string): Promise<string> {
+  try {
+    for (let depth = 1; depth <= REPLY_FORMAT_PATH.length; depth++) {
+      const path = join(root, ...REPLY_FORMAT_PATH.slice(0, depth));
+      if (!await inspect(path, depth < REPLY_FORMAT_PATH.length)) {
+        return '';
+      }
+    }
+    return cleanReplyFormat(await readFile(join(root, ...REPLY_FORMAT_PATH), 'utf8'));
+  } catch (error) {
+    if (error instanceof ProjectPathError) {
+      return '';
+    }
+    throw error;
+  }
+}
+
+/** Creates the bundled format when it is missing, and returns its path. */
+export async function ensureReplyFormat(root: string, bundled: string): Promise<string> {
+  const directory = await ensureDirectory(root, REPLY_FORMAT_PATH.slice(0, -1).join('/'));
+  const path = join(directory, REPLY_FORMAT);
+  await createMissing(path, await readFile(join(bundled, REPLY_FORMAT), 'utf8'));
+  return path;
+}
+
 export async function initializeProject(
   root: string,
   bundled: string,
@@ -154,7 +183,7 @@ export async function initializeProject(
   }
   const templates = await ensureDirectory(root, '.worldbook/templates');
   // Only copy resources declared by the bundled manifest, never a user-supplied source.
-  for (const { template } of defaults.types) {
+  for (const template of [...defaults.types.map((type) => type.template), REPLY_FORMAT]) {
     if (!template) {
       continue;
     }

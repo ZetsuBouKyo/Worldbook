@@ -13,6 +13,11 @@ types:
     directory: notes/content/countries
     images:
       - {label: 場景, path: "pictures/scenes/{picture_key}/*"}
+  organization:
+    template: organization.md
+    label: 組織
+    prefix: org
+    directory: notes/content/organizations
   character:
     template: character.md
     label: 角色
@@ -20,6 +25,7 @@ types:
     directory: notes/content/characters
     references:
       countries: {target: country, many: true}
+      organizations: {target: organization, many: true}
     images:
       - {label: 肖像, path: "pictures/portraits/{picture_key}/{looks}/*"}
       - {label: 場景, path: "pictures/scenes/{countries.picture_key}/*{picture_key}*"}

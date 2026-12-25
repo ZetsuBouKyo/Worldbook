@@ -7,6 +7,11 @@ export function hashBody(body: string): string {
   return 'sha256-' + createHash('sha256').update(text).digest('hex').slice(0, 16);
 }
 
+/** Fingerprint of a whole entry, for noticing any later change. */
+export function hashEntry({ frontMatter, body }: { frontMatter: string; body: string }): string {
+  return hashBody(frontMatter + '---\n' + body);
+}
+
 export interface TextChange {
   start: number;
   end: number;

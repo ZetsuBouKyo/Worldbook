@@ -6,7 +6,10 @@ import { test } from 'node:test';
 import { buildContext } from '../../src/context/build-context';
 import { createTask } from '../../src/context/task';
 import { searchEntries } from '../../src/core/entry-search';
-import { renderProposal } from '../../src/core/proposal';
+import {
+  findMissingEntries, readProposal, renderProposal, writeProposal,
+} from '../../src/core/proposal';
+import type { ProposalItem } from '../../src/core/proposal';
 import { ProjectIndexes } from '../../src/editor/project-indexes';
 
 const CONFIG = `schema_version: 1
@@ -58,13 +61,51 @@ test('proposals never reach the index, search or background, whatever is exclude
 test('a proposal keeps the reply unchanged and records its task', () => {
   const reply = '---\nid: chr_x\n---\n\n弟弟其實是**私生子**。';
   const text = renderProposal('zh_tw', new Date(2026, 0, 5), reply + '\n\n', {
-    mode: '自由發想', instruction: '提出弟弟的來歷\n保留送信經歷', sources: ['evt_a', 'chr_a'],
+    mode: '自由發想', instruction: '提出弟弟的來歷\n保留送信經歷', sources: { evt_a: 'sha256-1', chr_a: 'sha256-2' },
   });
-  ok(text.startsWith('---\nproposal_status: pending\ncreated: 2026-01-05\n---\n'));
+  ok(text.startsWith('---\nproposal_status: pending\ncreated: 2026-01-05\nsources:\n  evt_a: sha256-1\n'));
   ok(text.includes('> 提出弟弟的來歷\n> 保留送信經歷'));
   ok(text.includes('背景：evt_a, chr_a'));
   ok(text.endsWith('## 回覆原文\n\n' + reply + '\n'));
   strictEqual(/\p{Script=Han}/u.test(renderProposal('en', new Date(), 'Text', {
-    mode: 'Free ideas', instruction: '', sources: [],
+    mode: 'Free ideas', instruction: '', sources: {},
   })), false);
+});
+
+test('decisions are kept in the front matter, and the reply below stays as it was', () => {
+  const task = { mode: 'x', instruction: '', sources: { chr_a: 'sha256-1' } };
+  const reply = '---\nproposal_status: fake\n---\n守夜人住在：燈塔 # 二樓\n第二行';
+  const items: ProposalItem[] = [
+    { kind: 'new', name: '守夜人', text: '守夜人住在：燈塔 # 二樓\n第二行' },
+    { kind: 'change', target: 'chr_a', version: 'sha256-1', text: '- 改成「她」', decision: 'rejected' },
+  ];
+  for (const newline of ['\n', '\r\n']) {
+    const text = renderProposal('zh_tw', new Date(2026, 0, 5), reply, task).replaceAll('\n', newline);
+    deepStrictEqual(readProposal(text),
+      { status: 'pending', items: [], sources: { chr_a: 'sha256-1' } });
+    const { start, end, text: header } = writeProposal(text, { status: 'reviewed', items });
+    const result = text.slice(0, start) + header + text.slice(end);
+    deepStrictEqual(readProposal(result),
+      { status: 'reviewed', items, sources: { chr_a: 'sha256-1' } });
+    const bodyOf = (value: string) => value.slice(value.indexOf('# 待審提案'));
+    strictEqual(bodyOf(result), bodyOf(text));
+    strictEqual(newline === '\r\n' && /[^\r]\n/.test(result), false);
+  }
+  // A reply that the author saved by hand can start with the fields of an entry.
+  const manual = '---\nid: chr_x\n---\n\n內容';
+  const { start, end, text: header } = writeProposal(manual, { status: 'pending', items: [] });
+  deepStrictEqual([start, end], [0, 0]);
+  strictEqual(header + manual, '---\nproposal_status: pending\n---\n\n' + manual);
+  strictEqual(readProposal('---\nproposal_status: pending\nitems: [{kind: x}]\n---\n'), undefined);
+  strictEqual(readProposal('---\nproposal_status: [\n---\n'), undefined);
+});
+
+test('names new entries that a passage needs and that are not adopted yet', () => {
+  const items: ProposalItem[] = [
+    { kind: 'new', name: '守夜人', text: '守夜人' },
+    { kind: 'new', name: '燈會', text: '燈會', decision: 'adopted', entry: 'org_a' },
+    { kind: 'new', name: '副手', text: '守夜人與燈會的副手' },
+  ];
+  deepStrictEqual(findMissingEntries(items, items[2]!), ['守夜人']);
+  deepStrictEqual(findMissingEntries(items, items[0]!), []);
 });

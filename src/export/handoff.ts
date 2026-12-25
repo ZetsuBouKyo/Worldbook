@@ -33,6 +33,7 @@ export function buildHandoff(
   task: ContextTask,
   result: ContextResult,
   images: readonly string[],
+  replyFormat = '',
 ): Handoff {
   const { language } = index.config;
   const selected = images.map((source, position) => ({
@@ -61,7 +62,7 @@ export function buildHandoff(
     attachments: selected.map(({ target }) => target),
   };
   return {
-    task: renderContext(result, task, language) + list,
+    task: renderContext(result, task, language, replyFormat) + list,
     sources: JSON.stringify(sources, null, 2) + '\n',
     images: selected,
   };

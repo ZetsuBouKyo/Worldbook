@@ -131,7 +131,8 @@ export class HandoffService {
       const snapshot = await this.view.getSnapshot();
       return snapshot && {
         snapshot,
-        handoff: buildHandoff(snapshot.index, snapshot.task, snapshot.result, images),
+        handoff: buildHandoff(
+          snapshot.index, snapshot.task, snapshot.result, images, snapshot.replyFormat),
       };
     };
     const current = await read();

@@ -23,8 +23,8 @@ test('creates independent projects with all bundled templates and content direct
   strictEqual(await readProject(first), undefined);
   deepStrictEqual(await readdir(first), []);
   const { config, created } = await initializeProject(first, bundled);
-  strictEqual(created, 8);
-  strictEqual(config.types.length, 7);
+  strictEqual(created, 10);
+  strictEqual(config.types.length, 8);
   for (const type of config.types) {
     strictEqual((await stat(join(first, type.directory))).isDirectory(), true);
     const name = type.template!;

@@ -8,8 +8,8 @@ import { RESERVED_FIELDS } from './project-config';
 import type { ProjectConfig } from './project-config';
 import { findWikilinks, maskNonProse } from './wikilinks';
 
-const STATUSES = ['idea', 'draft', 'spec', 'deprecated'] as const;
-const NAME_STATUSES = ['unnamed', 'temporary', 'confirmed'] as const;
+export const STATUSES = ['idea', 'draft', 'spec', 'deprecated'] as const;
+export const NAME_STATUSES = ['unnamed', 'temporary', 'confirmed'] as const;
 
 const VISIBILITIES = ['author', 'player'] as const;
 const EXTERNAL_USES = ['allowed', 'confirm', 'forbidden'] as const;
@@ -92,6 +92,8 @@ export interface ParsedEntry {
   /** Filled values of the project's `search_fields`. They never match in text on their own. */
   searchNames: SearchName[];
   keywords: string[];
+  /** Words for filtering only. They never match in text. */
+  tags: string[];
   visibility: Visibility;
   /** Unset means `confirm`. An unreadable value means `forbidden`, so a typo cannot leak text. */
   externalUse: ExternalUse;
@@ -204,6 +206,14 @@ class EntryReader {
     return items;
   }
 
+  // Projects may already use this key in their own way, so other forms are left alone.
+  tags(): string[] {
+    const { tags } = this.fields;
+    return [...new Set((Array.isArray(tags) ? tags : [tags])
+      .filter((tag) => ['string', 'number'].includes(typeof tag))
+      .map((tag) => String(tag).trim()).filter(Boolean))];
+  }
+
   single(field: string): ReferenceValue[] {
     const id = this.text(field);
     return id === undefined ? [] : [{ id, ...this.locate([field]) }];
@@ -311,6 +321,7 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
       formerNames,
       searchNames,
       keywords,
+      tags: reader.tags(),
       visibility,
       externalUse,
       knownBy,

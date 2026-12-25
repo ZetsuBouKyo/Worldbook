@@ -7,6 +7,7 @@ status: spec
 name_status: temporary
 aliases: [拿鑰匙的人]
 countries: [cty_4h8mq2w7kx9d]
+organizations: [org_3v8kt5m2wq7x]
 picture_key: clock_mender
 looks: [work]
 ---

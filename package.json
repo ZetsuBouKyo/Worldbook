@@ -44,6 +44,28 @@
         "category": "Worldbook"
       },
       {
+        "command": "worldbook.filterEntries",
+        "title": "%filterEntries%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.showImpact",
+        "title": "%showImpact%",
+        "category": "Worldbook",
+        "icon": "$(references)"
+      },
+      {
+        "command": "worldbook.impactDepth",
+        "title": "%impactDepth%",
+        "category": "Worldbook",
+        "icon": "$(layers)"
+      },
+      {
+        "command": "worldbook.renameEntry",
+        "title": "%renameEntry%",
+        "category": "Worldbook"
+      },
+      {
         "command": "worldbook.previewEntry",
         "title": "%previewEntry%",
         "category": "Worldbook",
@@ -173,6 +195,28 @@
         "category": "Worldbook"
       },
       {
+        "command": "worldbook.openReplyFormat",
+        "title": "%openReplyFormat%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.markProposalItem",
+        "title": "%markProposalItem%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.decideProposalItem",
+        "title": "%decideProposalItem%",
+        "category": "Worldbook",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "worldbook.finishProposal",
+        "title": "%finishProposal%",
+        "category": "Worldbook",
+        "icon": "$(pass)"
+      },
+      {
         "command": "worldbook.openGuide",
         "title": "%openGuide%",
         "category": "Worldbook"
@@ -196,6 +240,13 @@
           "type": "boolean",
           "default": false,
           "description": "%outlineScrollsEditor%"
+        },
+        "worldbook.impact.depth": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 2,
+          "scope": "resource",
+          "markdownDescription": "%impactDepthSetting%"
         }
       }
     },
@@ -217,6 +268,14 @@
         {
           "id": "worldbook.related",
           "name": "%relatedView%"
+        },
+        {
+          "id": "worldbook.impact",
+          "name": "%impactView%"
+        },
+        {
+          "id": "worldbook.proposals",
+          "name": "%proposalView%"
         }
       ]
     },
@@ -228,6 +287,14 @@
       {
         "view": "worldbook.related",
         "contents": "%relatedViewEmpty%"
+      },
+      {
+        "view": "worldbook.impact",
+        "contents": "%impactViewEmpty%"
+      },
+      {
+        "view": "worldbook.proposals",
+        "contents": "%proposalViewEmpty%"
       }
     ],
     "menus": {
@@ -236,9 +303,22 @@
           "command": "worldbook.createCharacterFromSource",
           "when": "editorLangId == markdown && resourceScheme == file",
           "group": "worldbook"
+        },
+        {
+          "command": "worldbook.markProposalItem",
+          "when": "editorHasSelection && resourceScheme == file && resourcePath =~ /[\\\\\\/]notes[\\\\\\/]proposals[\\\\\\/]/i",
+          "group": "worldbook"
         }
       ],
       "commandPalette": [
+        {
+          "command": "worldbook.decideProposalItem",
+          "when": "false"
+        },
+        {
+          "command": "worldbook.finishProposal",
+          "when": "false"
+        },
         {
           "command": "worldbook.contextPin",
           "when": "false"
@@ -262,6 +342,16 @@
       ],
       "view/title": [
         {
+          "command": "worldbook.showImpact",
+          "when": "view == worldbook.related || view == worldbook.impact",
+          "group": "navigation"
+        },
+        {
+          "command": "worldbook.impactDepth",
+          "when": "view == worldbook.impact",
+          "group": "navigation"
+        },
+        {
           "command": "worldbook.previewEntry",
           "when": "view == worldbook.related",
           "group": "navigation"
@@ -283,6 +373,31 @@
         }
       ],
       "view/item/context": [
+        {
+          "command": "worldbook.decideProposalItem",
+          "when": "view == worldbook.proposals && viewItem == proposalItem",
+          "group": "inline"
+        },
+        {
+          "command": "worldbook.decideProposalItem",
+          "when": "view == worldbook.proposals && viewItem == proposalItem",
+          "group": "worldbook"
+        },
+        {
+          "command": "worldbook.finishProposal",
+          "when": "view == worldbook.proposals && viewItem == proposal",
+          "group": "inline"
+        },
+        {
+          "command": "worldbook.finishProposal",
+          "when": "view == worldbook.proposals && viewItem == proposal",
+          "group": "worldbook"
+        },
+        {
+          "command": "worldbook.showImpact",
+          "when": "view =~ /^worldbook\\.(related|impact)$/ && viewItem == entry",
+          "group": "worldbook"
+        },
         {
           "command": "worldbook.contextPin",
           "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",

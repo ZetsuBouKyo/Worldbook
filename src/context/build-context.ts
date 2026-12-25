@@ -51,7 +51,7 @@ export interface ContextResult {
 
 const TYPE_SECTIONS: Readonly<Record<string, Section>> = {
   country: 'world', event: 'time', chapter: 'time', storyline: 'time',
-  character: 'people', relationship: 'people',
+  character: 'people', relationship: 'people', organization: 'people',
 };
 
 function isHandPicked({ reasons }: Candidate): boolean {
@@ -160,6 +160,7 @@ export function buildContext(
   index: ProjectIndex,
   task: ContextTask,
   scan: ScanInput,
+  replyFormat = '',
 ): ContextResult {
   const settings = getSettings(task);
   const blockers: Blocker[] = [];
@@ -193,13 +194,13 @@ export function buildContext(
     }
   }
 
-  const instruction = estimateTokens([task.instruction, ...Object.values(task.limits ?? {})]
-    .filter(Boolean).join('\n'));
+  const instructions = [task.instruction, ...Object.values(task.limits ?? {}), replyFormat]
+    .filter(Boolean).join('\n');
+  const instruction = estimateTokens(instructions);
   const available = Math.min(settings.backgroundLimit, task.capacity
     ? task.capacity.total - task.capacity.reserved - instruction
     : Infinity);
   const forbidden = index.entries.filter(({ externalUse }) => externalUse === 'forbidden');
-  const instructions = [task.instruction, ...Object.values(task.limits ?? {})].join('\n');
   for (const entry of forbidden) {
     if (mentions(instructions, entry)) {
       blockers.push({ code: 'instruction-mentions-forbidden', entry });

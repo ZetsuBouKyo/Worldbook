@@ -41,12 +41,16 @@ function findLine(body: string, query: string): string | undefined {
 
 /**
  * Lists each matching entry once, exact matches first and matches in the text last. Entries sharing a name are all returned.
- * A match is only a candidate for the author to open and never implies a relation.
+ * `entries` narrows the search to some of the project. A match is only a candidate for the author to open and never implies a relation.
  */
-export function searchEntries(index: ProjectIndex, text: string): SearchMatch[] {
+export function searchEntries(
+  index: ProjectIndex,
+  text: string,
+  entries: readonly IndexedEntry[] = index.entries,
+): SearchMatch[] {
   const query = normalize(text);
   const results: (SearchMatch & { rank: number; order: number })[] = [];
-  for (const entry of index.entries) {
+  for (const entry of entries) {
     const candidates: [SearchField, string, string?][] = [
       // An unnamed entry shows its ID as its name, which must not count as a name.
       ...(entry.name === entry.id ? [] : [['name', entry.name] as [SearchField, string]]),

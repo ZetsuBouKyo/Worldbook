@@ -11,7 +11,7 @@ const ALLOWED: readonly RegExp[] = [
   /^extension\/readme\.md$/i,
   /^extension\/docs\/(?:guide|format)\.md$/,
   /^extension\/resources\/worldbook\.svg$/,
-  /^extension\/templates\/(?:config\.yaml|[a-z]+\.md)$/,
+  /^extension\/templates\/(?:config\.yaml|[a-z-]+\.md)$/,
   /^extension\/out\/src\/(?:[a-z0-9-]+\/)?[a-z0-9-]+\.js$/,
   /^extension\/node_modules\/yaml\/(?:LICENSE|package\.json|util\.js|dist\/.+\.js)$/,
 ];

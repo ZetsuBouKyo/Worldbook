@@ -1,25 +1,32 @@
-import { relative } from 'node:path';
 import * as vscode from 'vscode';
-import type { IndexedEntry, ProjectIndex } from '../core/project-index';
-import { findRelatedEntries } from '../core/related-entries';
-import type { RelatedEntry, RelationKind } from '../core/related-entries';
+import { groupRelations } from '../narrative/relations';
+import type { Relationship } from '../narrative/relations';
+import { findDocumentEntry } from './active-entry';
+import type { ProjectEntry } from './active-entry';
 import { getEntryLabel, getTypeLabel } from './entry-label';
 import type { LiveProjects } from './live-projects';
-import { findProject } from './reference-providers';
 
 interface Group {
-  kind: RelationKind;
+  label: string;
   items: Related[];
 }
 
-interface Related extends RelatedEntry {
-  folder: vscode.WorkspaceFolder;
-  index: ProjectIndex;
+interface Related extends ProjectEntry {
+  label: string;
+  description: string;
 }
 
 export type RelatedNode = Group | Related;
 
-/** Lists the declared relations of the entry in the active editor. */
+/** Shows who is at the other end, for example `trusts → harbor master`. */
+function describeRelationship({ entry, others, isOutgoing, kind }: Relationship): string {
+  return [
+    kind ?? getEntryLabel(entry), isOutgoing ? '→' : '←',
+    others.map(getEntryLabel).join(', ') || '—',
+  ].join(' ');
+}
+
+/** Lists what the entry in the active editor refers to, and what refers to it. */
 export class RelatedView implements vscode.TreeDataProvider<RelatedNode> {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
@@ -45,37 +52,53 @@ export class RelatedView implements vscode.TreeDataProvider<RelatedNode> {
     if (node) {
       return 'items' in node ? node.items : [];
     }
-    const { document } = this;
-    if (!document || document.uri.scheme !== 'file') {
+    const found = await findDocumentEntry(this.projects, this.document);
+    if (!found) {
       return [];
     }
-    const project = await findProject(this.projects, document);
-    const path = project &&
-      relative(project.folder.uri.fsPath, document.uri.fsPath).replaceAll('\\', '/');
-    const entry = project?.index.entries.find((item: IndexedEntry) => item.path === path);
-    if (!project || !entry) {
-      return [];
-    }
-    const items = findRelatedEntries(project.index, entry).map((item) => ({ ...item, ...project }));
-    return (['reference', 'link', 'backlink'] as const)
-      .map((kind) => ({ kind, items: items.filter((item) => item.kind === kind) }))
-      .filter((group) => group.items.length);
+    const { l10n } = vscode;
+    const { folder, index } = found;
+    const { relationships, members, related } = groupRelations(index, found.entry);
+    const list = (kind: typeof related[number]['kind']) => related
+      .filter((item) => item.kind === kind).map(({ entry, field }): Related => ({
+        folder, index, entry, label: getEntryLabel(entry),
+        description: [getTypeLabel(entry, index), field].filter(Boolean).join(' · '),
+      }));
+    return [
+      {
+        label: l10n.t('Relationships'),
+        items: relationships.map((item) => ({
+          folder, index, entry: item.entry, label: describeRelationship(item),
+          // A relation that has ended or is only an idea must not look like a present one.
+          description: [
+            item.kind && getEntryLabel(item.entry),
+            item.entry.status === 'spec' ? undefined : item.entry.status,
+          ].filter(Boolean).join(' · '),
+        })),
+      },
+      {
+        label: l10n.t('Members'),
+        items: members.map((entry) => ({
+          folder, index, entry, label: getEntryLabel(entry),
+          description: getTypeLabel(entry, index) ?? '',
+        })),
+      },
+      { label: l10n.t('References'), items: list('reference') },
+      { label: l10n.t('Links in the text'), items: list('link') },
+      { label: l10n.t('Referenced by'), items: list('backlink') },
+    ].filter(({ items }) => items.length);
   }
 
   getTreeItem(node: RelatedNode): vscode.TreeItem {
     const { l10n } = vscode;
     if ('items' in node) {
-      const label = {
-        reference: l10n.t('References'),
-        link: l10n.t('Links in the text'),
-        backlink: l10n.t('Referenced by'),
-      }[node.kind];
-      return new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Expanded);
+      return new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
     }
-    const { entry, field, folder, index } = node;
-    const item = new vscode.TreeItem(getEntryLabel(entry));
-    item.description = [getTypeLabel(entry, index), field].filter(Boolean).join(' · ');
+    const { entry, folder } = node;
+    const item = new vscode.TreeItem(node.label);
+    item.description = node.description;
     item.tooltip = entry.path;
+    item.contextValue = 'entry';
     item.command = {
       command: 'vscode.open',
       title: l10n.t('Open source'),

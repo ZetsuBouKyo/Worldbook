@@ -9,6 +9,11 @@ types:
     label: 國度
     prefix: cty
     directory: notes/content/countries
+  organization:
+    template: organization.md
+    label: 組織
+    prefix: org
+    directory: notes/content/organizations
   character:
     template: character.md
     label: 角色
@@ -16,6 +21,7 @@ types:
     directory: notes/content/characters
     references:
       countries: {target: country, many: true}
+      organizations: {target: organization, many: true}
   event:
     template: event.md
     label: 事件

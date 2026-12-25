@@ -5,7 +5,7 @@ const TEXTS = {
   zh: {
     background: '# 背景資料',
     sections: { world: '世界與地點', time: '事件與時序', people: '人物與關係', other: '其他設定' },
-    instruction: '# 本次指示',
+    instruction: '# 本次指示', replyFormat: '# 回覆格式',
     free: '可自由發展', propose: '只能提案，不可當成定案', keep: '必須保留，不可改寫',
     draft: '（草稿，尚未定案）', summary: '（摘要）', ambiguous: '（同名條目，未確認所指）',
   },
@@ -15,7 +15,7 @@ const TEXTS = {
       world: 'World and places', time: 'Events and time', people: 'Characters and relations',
       other: 'Other settings',
     },
-    instruction: '# Instructions',
+    instruction: '# Instructions', replyFormat: '# Reply format',
     free: 'Develop freely', propose: 'Propose only, not settled', keep: 'Keep unchanged',
     draft: ' (draft, not settled)', summary: ' (summary)', ambiguous: ' (shared name, unconfirmed)',
   },
@@ -24,7 +24,12 @@ const TEXTS = {
 }>;
 
 /** Renders exactly what would be handed over. Omitted entries never appear in it. */
-export function renderContext(result: ContextResult, task: ContextTask, language: string): string {
+export function renderContext(
+  result: ContextResult,
+  task: ContextTask,
+  language: string,
+  replyFormat = '',
+): string {
   const texts = /^zh/i.test(language) ? TEXTS.zh : TEXTS.en;
   const parts: string[] = [];
   let section: Section | undefined;
@@ -48,6 +53,10 @@ export function renderContext(result: ContextResult, task: ContextTask, language
     .map((key) => '- ' + texts[key] + (texts === TEXTS.zh ? '：' : ': ') + task.limits![key].trim());
   if (task.instruction.trim() || limits.length) {
     parts.push(texts.instruction, ...[task.instruction.trim(), limits.join('\n')].filter(Boolean));
+  }
+  // A format alone asks for nothing, so it only joins something to reply to.
+  if (parts.length && replyFormat) {
+    parts.push(texts.replyFormat, replyFormat);
   }
   return parts.length ? parts.join('\n\n') + '\n' : '';
 }

@@ -576,7 +576,7 @@ export async function run(): Promise<void> {
   deepStrictEqual(readdirSync(root), []);
   const initialize = () =>
     vscode.commands.executeCommand<{ created: number }>('worldbook.initializeProject');
-  strictEqual((await initialize()).created, 8);
+  strictEqual((await initialize()).created, 10);
   const path = join(root, '.worldbook', 'config.yaml');
   const edited = readFileSync(path, 'utf8').trimEnd() + `
   planet:

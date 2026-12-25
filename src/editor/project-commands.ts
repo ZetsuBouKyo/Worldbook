@@ -3,7 +3,8 @@ import { IdAllocationError } from '../core/entry';
 import { ConfigError } from '../core/project-config';
 import type { ProjectConfig } from '../core/project-config';
 import { createEntry, TemplateMissingError } from './entry-files';
-import { pickEntry } from './entry-picker';
+import type { EntryFilter } from '../core/entry-filter';
+import { chooseFilter, pickEntry } from './entry-picker';
 import type { LiveProjects } from './live-projects';
 import { initializeProject, ProjectPathError, readProject } from './project-files';
 
@@ -81,6 +82,25 @@ export function registerProjectCommands(
   projects: LiveProjects,
 ): void {
   const { commands, window, l10n } = vscode;
+
+  const search = (query: string, choice: EntryFilter | 'ask' = {}) => withFolder(async (folder) => {
+    const index = await projects.current(folder);
+    if (!index) {
+      void window.showWarningMessage(
+        l10n.t('Initialize this folder as a Worldbook project first.'),
+      );
+      return;
+    }
+    const filter = choice === 'ask' ? await chooseFilter(folder.name, index) : choice;
+    const entry = filter && await pickEntry(folder.name, index, query, undefined, filter);
+    if (!entry) {
+      return;
+    }
+    const file = vscode.Uri.joinPath(folder.uri, entry.path);
+    await window.showTextDocument(file, { preview: false });
+    return { id: entry.id, path: file.fsPath };
+  }, findActiveFolder());
+
   context.subscriptions.push(
     commands.registerCommand('worldbook.createEntry', (request?: unknown) =>
       withFolder(async (folder) => {
@@ -133,24 +153,9 @@ export function registerProjectCommands(
       }),
     ),
     commands.registerCommand('worldbook.searchEntries', (query?: unknown) =>
-      withFolder(async (folder) => {
-        const index = await projects.current(folder);
-        if (!index) {
-          void window.showWarningMessage(
-            l10n.t('Initialize this folder as a Worldbook project first.'),
-          );
-          return;
-        }
-        const entry = await pickEntry(
-          folder.name, index, typeof query === 'string' ? query : '');
-        if (!entry) {
-          return;
-        }
-        const file = vscode.Uri.joinPath(folder.uri, entry.path);
-        await window.showTextDocument(file, { preview: false });
-        return { id: entry.id, path: file.fsPath };
-      }, findActiveFolder()),
-    ),
+      search(typeof query === 'string' ? query : '')),
+    commands.registerCommand('worldbook.filterEntries', (filter?: unknown) =>
+      search('', filter && typeof filter === 'object' ? filter : 'ask')),
     commands.registerCommand('worldbook.rebuildIndex', () =>
       withFolder(async (folder) => {
         const index = await projects.rebuild(folder);

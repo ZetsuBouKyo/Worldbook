@@ -1,4 +1,5 @@
 import { deepStrictEqual, ok, strictEqual } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildContext } from '../../src/context/build-context';
@@ -6,6 +7,7 @@ import { createTask } from '../../src/context/task';
 import type { ContextTask } from '../../src/context/task';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
 import type { ProjectIndex } from '../../src/core/project-index';
+import { cleanReplyFormat } from '../../src/core/reply-format';
 import { buildHandoff, findLeaks } from '../../src/export/handoff';
 import { ProjectIndexes } from '../../src/editor/project-indexes';
 
@@ -88,4 +90,25 @@ test('stops names of forbidden entries kept in search fields', async () => {
   deepStrictEqual(result.blockers.map(({ code }) => code), ['instruction-mentions-forbidden']);
   deepStrictEqual(findLeaks(index, buildHandoff(index, task, result, [])).map(({ kind }) => kind),
     ['name']);
+});
+
+test('the reply format of the author joins the output, and is checked like the rest', async () => {
+  const index = (await new ProjectIndexes().get('tests/fixtures/fog-harbor'))!;
+  const task = createTask('new-character');
+  const secret = index.entries.find(({ externalUse }) => externalUse === 'forbidden')!;
+  const build = (text: string, format: string) => {
+    const replyFormat = cleanReplyFormat(format);
+    const result = buildContext(index, task, { text }, replyFormat);
+    return { result, handoff: buildHandoff(index, task, result, [], replyFormat) };
+  };
+  const { handoff, result } = build('紅色信封', '\uFEFF<!-- 給自己 -->\r\n逐項回覆。\r\n');
+  ok(handoff.task.endsWith('\n\n# 回覆格式\n\n逐項回覆。\n'));
+  ok(result.tokens.instruction > 0);
+  strictEqual(build('紅色信封', '<!-- 只有註解 -->').handoff.task.includes('回覆格式'), false);
+  // Without background there is nothing to hand over, whatever the format says.
+  strictEqual(build('', '逐項回覆。').handoff.task, '');
+  deepStrictEqual(build('紅色信封', '別提' + secret.name).result.blockers.map(({ code }) => code),
+    ['instruction-mentions-forbidden']);
+  ok(findLeaks(index, build('紅色信封', secret.id).handoff).some(({ kind }) => kind === 'id'));
+  ok(cleanReplyFormat(readFileSync('templates/reply-format.md', 'utf8')).startsWith('請依下列四類'));
 });
