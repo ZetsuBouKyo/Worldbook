@@ -1,6 +1,8 @@
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
 import { hashBody } from '../core/summary-hash';
+import { findEnds, getKind, getRelationState, sortByStart } from '../narrative/relations';
+import type { RelationEnds } from '../narrative/relations';
 import { getAwareness } from '../narrative/knowledge';
 import type { Awareness, Knowledge } from '../narrative/knowledge';
 import { isRevealedLater } from '../narrative/scenes';
@@ -8,6 +10,7 @@ import { createTimeline } from '../narrative/story-position';
 import type { EntryTime, Timeline } from '../narrative/story-position';
 import { getShareableText, toPlainLinks } from './entry-text';
 import { describeKnowledge } from './knowledge-text';
+import { describeRelation } from './relation-text';
 import { collectCandidates } from './scan';
 import type { Candidate, ScanInput } from './scan';
 import { getSettings, MODES, SECTIONS } from './task';
@@ -35,6 +38,8 @@ export interface ContextItem extends Candidate {
   text: string;
   tokens: number;
   notices: Notice[];
+  /** Direction, kind and state, for an entry that relates two others. */
+  relation?: string;
   /** How well the viewpoint character knows it, when that is worth telling. */
   recall?: string;
   /** When it happens, seen from the story position. Missing without a usable position. */
@@ -180,10 +185,12 @@ interface Ranked extends Candidate {
   priority: Priority;
   /** How strongly the viewpoint character holds it. */
   strength: number;
+  /** A relation that no longer holds. */
+  isOver: boolean;
 }
 
 function comparePriority(a: Ranked, b: Ranked): number {
-  return a.priority - b.priority || b.strength - a.strength ||
+  return a.priority - b.priority || Number(a.isOver) - Number(b.isOver) || b.strength - a.strength ||
     Number(isUndeclaredOnly(a)) - Number(isUndeclaredOnly(b)) || a.distance - b.distance ||
     b.reasons.length - a.reasons.length ||
     (a.entry.id < b.entry.id ? -1 : a.entry.id > b.entry.id ? 1 : 0) ||
@@ -250,8 +257,35 @@ function findViewpoint(
   return matches.length === 1 && matches[0]!.externalUse !== 'forbidden' ? matches[0] : undefined;
 }
 
-/** The strength is only needed for sorting. */
-function withoutStrength<T extends Ranked>({ strength: _, ...rest }: T): Omit<T, 'strength'> {
+/** Whether the names at both ends may appear. An end that the character does not know may not. */
+function canNameEnds({ from, to }: RelationEnds, getAwarenessOf: GetAwareness): boolean {
+  return from.length === 1 && to.length === 1 && [...from, ...to].every((entry) =>
+    entry.externalUse !== 'forbidden' &&
+    ['known', 'unrecorded', undefined].includes(getAwarenessOf(entry)?.state));
+}
+
+/** Moves relations between the same two into story order, within the places that they hold. */
+function sortRelations(index: ProjectIndex, items: ContextItem[]): void {
+  const groups = new Map<string, number[]>();
+  items.forEach(({ entry, relation, when }, position) => {
+    const ends = relation === undefined ? undefined : findEnds(index, entry);
+    if (ends) {
+      const key = [when?.time === 'future', ends.from[0]!.path, ends.to[0]!.path].join('\n');
+      groups.set(key, [...(groups.get(key) ?? []), position]);
+    }
+  });
+  for (const positions of groups.values()) {
+    const group = positions.map((position) => items[position]!);
+    sortByStart(index, group.map(({ entry }) => entry)).forEach(({ entry }, place) => {
+      items[positions[place]!] = group.find((item) => item.entry === entry)!;
+    });
+  }
+}
+
+/** These values are only needed for sorting. */
+function withoutRank<T extends Ranked>(
+  { strength: _, isOver: __, ...rest }: T,
+): Omit<T, 'strength' | 'isOver'> {
   return rest;
 }
 
@@ -276,6 +310,10 @@ export function buildContext(
     ? createTimeline(index, position[0]!, task.positionSide)
     : undefined;
   const getAwarenessOf = createAwareness(index, task, getTime);
+  const getRelation = (entry: IndexedEntry) => {
+    const ends = findEnds(index, entry);
+    return ends && { ends, state: getTime && getRelationState(index, entry, getTime) };
+  };
   // What the future or a secret leads to would hint at it. The position itself is where to start.
   const canLead = (entry: IndexedEntry) => {
     const state = getAwarenessOf(entry)?.state;
@@ -290,6 +328,7 @@ export function buildContext(
     .map((candidate) => ({
       ...candidate, priority: getPriority(candidate, task),
       strength: getStrength(getAwarenessOf(candidate.entry)),
+      isOver: getRelation(candidate.entry)?.state?.state === 'ended',
     }))
     .sort(comparePriority);
 
@@ -305,7 +344,7 @@ export function buildContext(
       allowed.push(candidate);
       continue;
     }
-    omitted.push({ ...withoutStrength(candidate), cause });
+    omitted.push({ ...withoutRank(candidate), cause });
     if (candidate.priority === 0) {
       blockers.push({ code: 'required-blocked', entry: candidate.entry, cause });
     }
@@ -342,7 +381,7 @@ export function buildContext(
     if (awareness?.state === 'belief') {
       // Without a character who may be named, there is no one to attribute it to.
       if (!viewpoint) {
-        omitted.push({ ...withoutStrength(candidate), cause: 'not-known' });
+        omitted.push({ ...withoutRank(candidate), cause: 'not-known' });
         if (priority === 0) {
           blockers.push({ code: 'required-blocked', entry, cause: 'not-known' });
         }
@@ -352,12 +391,12 @@ export function buildContext(
         viewpoint.name, knowledge!, toPlainLinks(knowledge!.belief!, index), language);
       const tokens = estimateTokens(belief);
       if (background + tokens > available && priority !== 0) {
-        omitted.push({ ...withoutStrength(candidate), cause: 'over-budget' });
+        omitted.push({ ...withoutRank(candidate), cause: 'over-budget' });
         continue;
       }
       background += tokens;
       beliefs.push({
-        ...withoutStrength(candidate), knowledge: knowledge!, belief, tokens, notices: [
+        ...withoutRank(candidate), knowledge: knowledge!, belief, tokens, notices: [
           ...(entry.externalUse === 'confirm' ? ['confirm-external' as const] : []),
           ...(getTime && !knowledge!.since ? ['learning-unrecorded' as const] : []),
           ...(createNameFinder([entry])(belief) ? ['belief-names-entry' as const] : []),
@@ -372,16 +411,22 @@ export function buildContext(
       getTime?.(entry).time !== 'future'
       ? describeKnowledge(viewpoint.name, knowledge, entry.name, language)
       : undefined;
-    const recallTokens = recall ? estimateTokens(recall) : 0;
+    const related = getRelation(entry);
+    const relation = related && canNameEnds(related.ends, getAwarenessOf)
+      ? describeRelation(related.ends.from[0]!.name, related.ends.to[0]!.name,
+        getKind(entry), related.state, language)
+      : undefined;
+    const extraTokens = [recall, relation]
+      .reduce((sum, line) => sum + (line ? estimateTokens(line) : 0), 0);
     const versions = listVersions(entry, index, task.summarized.includes(entry.id));
     // Required text is kept whole even when it does not fit; the shortage is reported below.
-    const version = versions.find(({ tokens }) => background + recallTokens + tokens <= available) ??
+    const version = versions.find(({ tokens }) => background + extraTokens + tokens <= available) ??
       (priority === 0 ? versions[0] : undefined);
     if (!version) {
-      omitted.push({ ...withoutStrength(candidate), cause: 'over-budget' });
+      omitted.push({ ...withoutRank(candidate), cause: 'over-budget' });
       continue;
     }
-    background += version.tokens + recallTokens;
+    background += version.tokens + extraTokens;
     const notices = [...version.notices];
     if (entry.status !== 'spec') {
       notices.push('unsettled');
@@ -413,14 +458,18 @@ export function buildContext(
       notices.push('revealed-later');
     }
     items.push({
-      ...candidate, ...version, tokens: version.tokens + recallTokens,
-      ...(recall ? { recall } : {}), notices, section: TYPE_SECTIONS[entry.type ?? ''] ?? 'other',
+      ...candidate, ...version, tokens: version.tokens + extraTokens,
+      ...(recall ? { recall } : {}), ...(relation ? { relation } : {}), notices, section: TYPE_SECTIONS[entry.type ?? ''] ?? 'other',
       ...(when ? { when } : {}),
     });
   }
   // Another entry can still tell what the character does not know. The author has to look at it.
   const mentionsUnknown = createNameFinder([
     ...beliefs,
+    // The title or text of a relation can name an end that its own line leaves out.
+    ...items.flatMap(({ entry }) => Object.values(findEnds(index, entry) ?? {}).flat())
+      .filter((entry) => ['unknown', 'belief', 'later'].includes(getAwarenessOf(entry)?.state ?? ''))
+      .map((entry) => ({ entry })),
     ...omitted.filter(({ cause }) => cause === 'not-known' || cause === 'learned-later'),
   ].map(({ entry }) => entry));
   items.filter(({ text, when }) => when?.time !== 'future' && mentionsUnknown(text))
@@ -435,8 +484,10 @@ export function buildContext(
   items.sort((a, b) => isFuture(a) - isFuture(b) ||
     order.indexOf(a.section) - order.indexOf(b.section) ||
     comparePriority(a, b));
+  const output = items.map((item): ContextItem => withoutRank(item));
+  sortRelations(index, output);
   return {
-    items: items.map(withoutStrength),
+    items: output,
     beliefs,
     omitted,
     blockers,

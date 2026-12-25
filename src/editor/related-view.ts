@@ -1,8 +1,13 @@
 import * as vscode from 'vscode';
-import { groupRelations } from '../narrative/relations';
+import type { ProjectIndex } from '../core/project-index';
+import { getRelationState, groupRelations } from '../narrative/relations';
 import type { Relationship } from '../narrative/relations';
+import { createTimeline } from '../narrative/story-position';
+import type { Timeline } from '../narrative/story-position';
 import { findDocumentEntry } from './active-entry';
 import type { ProjectEntry } from './active-entry';
+import { describeRelationState, getSideLabel } from './context-labels';
+import type { ContextView } from './context-view';
 import { getEntryLabel, getTypeLabel } from './entry-label';
 import type { LiveProjects } from './live-projects';
 
@@ -26,18 +31,39 @@ function describeRelationship({ entry, others, isOutgoing, kind }: Relationship)
   ].join(' ');
 }
 
+/** Tells when a relation holds. A project that records no time gets no such words. */
+function describeTime(
+  { entry, start, end, isOrderUndecided }: Relationship, index: ProjectIndex, getTime?: Timeline,
+): string[] {
+  const { l10n } = vscode;
+  const state = getTime && getRelationState(index, entry, getTime);
+  const words = [
+    ...(state ? [describeRelationState(state)] : []),
+    ...(isOrderUndecided ? [l10n.t('Order not decided')] : []),
+    ...(start ? [l10n.t('since {0}', getEntryLabel(start))] : []),
+    ...(end ? [l10n.t('until {0}', getEntryLabel(end))] : []),
+  ];
+  return [...new Set(words)];
+}
+
 /** Lists what the entry in the active editor refers to, and what refers to it. */
 export class RelatedView implements vscode.TreeDataProvider<RelatedNode> {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
   private document = vscode.window.activeTextEditor?.document;
 
-  constructor(context: vscode.ExtensionContext, private readonly projects: LiveProjects) {
+  constructor(
+    context: vscode.ExtensionContext,
+    private readonly projects: LiveProjects,
+    /** Holds the story position that the author chose. */
+    private readonly background: ContextView,
+  ) {
     const view = vscode.window.createTreeView('worldbook.related', { treeDataProvider: this });
     context.subscriptions.push(
       this.changed,
       view,
       projects.onDidUpdate(() => this.changed.fire()),
+      background.onDidChangeTreeData(() => this.changed.fire()),
       vscode.window.onDidChangeActiveTextEditor((editor) => {
         // Keep the last entry while the focus is in a panel or this view.
         if (editor) {
@@ -59,6 +85,10 @@ export class RelatedView implements vscode.TreeDataProvider<RelatedNode> {
     const { l10n } = vscode;
     const { folder, index } = found;
     const { relationships, members, related } = groupRelations(index, found.entry);
+    const { position, positionSide } = this.background.getTask(folder);
+    const places = position === undefined ? [] : index.entriesById.get(position) ?? [];
+    const place = places.length === 1 ? places[0] : undefined;
+    const getTime = place && createTimeline(index, place, positionSide);
     const list = (kind: typeof related[number]['kind']) => related
       .filter((item) => item.kind === kind).map(({ entry, field }): Related => ({
         folder, index, entry, label: getEntryLabel(entry),
@@ -66,11 +96,14 @@ export class RelatedView implements vscode.TreeDataProvider<RelatedNode> {
       }));
     return [
       {
-        label: l10n.t('Relationships'),
+        label: place && getTime
+          ? l10n.t('Relationships at {0}', getEntryLabel(place) + ' · ' + getSideLabel(positionSide))
+          : l10n.t('Relationships'),
         items: relationships.map((item) => ({
           folder, index, entry: item.entry, label: describeRelationship(item),
           // A relation that has ended or is only an idea must not look like a present one.
           description: [
+            ...describeTime(item, index, getTime),
             item.kind && getEntryLabel(item.entry),
             item.entry.status === 'spec' ? undefined : item.entry.status,
           ].filter(Boolean).join(' · '),

@@ -70,6 +70,16 @@ Windows 可執行 `scripts\install-local.cmd`（也可雙擊），一次完成�
 code --user-data-dir "$PWD/.tools/vsix-test/user" --extensions-dir "$PWD/.tools/vsix-test/extensions" --install-extension worldbook.vsix
 ```
 
+### 從命令列新增條目
+
+腳本或 AI 工具需要新條目時，用這個入口取得 ID，不自行編寫。建檔規則與「新增條目」相同，ID 會登記在 `.worldbook/used-ids/`。先執行 `npm run build`。
+
+```sh
+node out/src/cli.js create <專案資料夾> <類型> [名稱 ...]
+```
+
+一個名稱建立一份草稿，不填名稱時建立一份未命名草稿。每份輸出一行 JSON，包含 `id`、`name` 與 `path`。結束碼 0 為成功，1 為建檔失敗，2 為參數錯誤。沒有 Node.js 時，可設定 `ELECTRON_RUN_AS_NODE=1`，改用 VS Code 的 `Code.exe` 執行。
+
 ## 測試分層與通過條件
 
 每項任務驗收已實作的行為，A1 先驗證一個可獨立執行的核心案例及擴充啟動。後續功能隨任務補測，D6 再依[首版驗收案例](Worldbook.md#10-測試風險與維護)完整重跑。

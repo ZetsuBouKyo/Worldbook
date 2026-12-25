@@ -63,7 +63,14 @@ export function renderContext(
       : (notices.includes('knowledge-unrecorded') ? texts.unrecorded : '') +
         (notices.includes('knowledge-undecided') ? texts.unclear : '');
   const mark = (item: ContextItem) => markEntry(item) + markAwareness(item);
-  const markEntry = ({ notices, detail, when }: ContextItem) =>
+  // The line of a relation already says when it holds.
+  const markEntry = ({ notices, detail, relation, when: time }: ContextItem) => {
+    const when = relation === undefined ? time : undefined;
+    return markText(notices, detail, when);
+  };
+  const markText = (
+    notices: ContextItem['notices'], detail: ContextItem['detail'], when: ContextItem['when'],
+  ) =>
     (notices.includes('unsettled') ? texts.draft : '') +
     (detail === 'summary' ? texts.summary : '') +
     (notices.includes('ambiguous-name') ? texts.ambiguous : '') +
@@ -86,7 +93,9 @@ export function renderContext(
       }
     }
     const [heading, ...rest] = item.text.split('\n');
-    parts.push([heading + mark(item), ...rest].join('\n'));
+    parts.push([
+      heading + mark(item), ...(item.relation ? ['', item.relation] : []), ...rest,
+    ].join('\n'));
   }
   if (!isFuture) {
     addKnowledge();

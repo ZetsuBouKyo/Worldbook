@@ -23,6 +23,7 @@
 | 位置 | 負責工作 | 可直接匯入 |
 |---|---|---|
 | `src/extension.ts` | 啟動與停用、組裝服務、註冊與釋放資源 | 下列各功能模組 |
+| `src/cli.ts` | 命令列入口，供腳本與 AI 工具建檔，不匯入 `vscode` | `editor` 中不依賴 `vscode` 的檔案讀寫 |
 | `src/editor/` | 工作區定位、文件讀寫與監看、指令、補全、導覽、診斷、預覽面板 | `core`、`narrative`、`context`、`export` |
 | `src/core/` | 設定與資料解析、ID、專案索引、引用解析與驗證 | 無 |
 | `src/narrative/` | 事件順序、關係、認知及影響分析 | `core` |

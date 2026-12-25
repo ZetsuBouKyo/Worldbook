@@ -389,6 +389,24 @@ test('the steps of the example with free chapters give the described results', a
   deepStrictEqual(unlocked.codes, ['兩座港口 requirement-uncertain']);
 });
 
+test('the steps of the example about relations give the described results', async () => {
+  const { index, get, codes } = await loadStory('two-harbors');
+  deepStrictEqual(codes, []);
+  deepStrictEqual(groupRelations(index, get('船員')).relationships
+    .map(({ kind, isOutgoing }) => [kind, isOutgoing]), [['信任', true], ['猜疑', true], ['隱瞞', false]]);
+  const read = (position: string) => {
+    const task = {
+      ...createTask('new-chapter'), position: get(position).id,
+      pinned: ['船員信任看守人', '船員猜疑看守人'].map((name) => get(name).id),
+    };
+    const output = renderContext(buildContext(index, task, { text: '' }), task, 'zh_tw');
+    return output.split('\n').filter((line) => line.startsWith('船員 → 看守人'));
+  };
+  deepStrictEqual(read('船員落海'), ['船員 → 看守人，信任（成立）', '船員 → 看守人，猜疑（尚未開始）']);
+  deepStrictEqual(read('霧再次升起'),
+    ['船員 → 看守人，信任（成立，在此結束）', '船員 → 看守人，猜疑（成立）']);
+});
+
 test('the steps of the prequel tutorial give the described results', async () => {
   const tutorial = readFileSync('examples/prequel-tutorial.md', 'utf8').replace(/\r\n/g, '\n');
   const blocks = [...tutorial.matchAll(/^( *)```text\n([\s\S]*?)^ *```$/gm)]

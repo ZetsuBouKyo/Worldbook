@@ -88,6 +88,13 @@ types:
 
 同時宣告 `from` 與 `to` 兩個引用欄位的類型視為關係，側欄會顯示方向與對象。關係條目可另填 `kind`，例如 `kind: 信任`。
 
+一個條目記錄一段關係。關係結束時在 `ended_by` 填入事件，若轉為另一種關係，再建一個條目。新專案已內建 `ended_by`，既有專案請在關係類型的 `references` 加入：
+
+```yaml
+      event: {target: event, valid_from: true}
+      ended_by: {target: event, valid_until: true}
+```
+
 ### 故事先後
 
 引用欄位標上 `story_order: true` 後，填在其中的條目都比目前條目早發生。`target` 須與所在類型相同。新專案的事件與篇章已內建 `after`。
@@ -120,7 +127,7 @@ types:
       ended_by: {target: event, valid_until: true}
 ```
 
-欄位名稱可自訂。每種類型各只能有一個，只存一個 ID，`target` 的類型須有 `story_order` 欄位，否則設定檔無法載入。新專案的事實與關係已將 `event` 標為 `valid_from`。
+欄位名稱可自訂。每種類型各只能有一個，只存一個 ID，`target` 的類型須有 `story_order` 欄位，否則設定檔無法載入。新專案的事實與關係已將 `event` 標為 `valid_from`，關係另有標為 `valid_until` 的 `ended_by`。
 
 沒有填寫開始的事件時，表示沒有記錄時間。結束早於開始時，「問題」面板列為錯誤。
 
@@ -314,7 +321,6 @@ known_by:
 | 位置 | 欄位 | 說明 |
 |---|---|---|
 | 設定檔的關係類型 | `kinds` | 供 `kind` 補全的種類，可說明兩端的身分或預設為雙向 |
-| 關係條目 | `ended_by` | 新專案內建的結束事件。現在也可自行在設定檔宣告 |
 | 關係條目 | `mutual` | `true` 表示雙向關係 |
 | 設定檔的角色類型 | `attitudes` | 宣告好感度等數值的名稱與範圍 |
 | 設定檔的關係類型 | `shared_values` | 宣告羈絆等共用的數值，填寫在關係條目 |

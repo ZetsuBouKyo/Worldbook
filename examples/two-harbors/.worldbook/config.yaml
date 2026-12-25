@@ -23,6 +23,19 @@ types:
     references:
       after: {target: event, many: true, story_order: true}
       after_earlier_cycle: {target: event, many: true}
+  character:
+    label: 角色
+    prefix: chr
+    directory: notes/characters
+  relationship:
+    label: 關係
+    prefix: rel
+    directory: notes/relationships
+    references:
+      from: {target: character}
+      to: {target: character}
+      event: {target: event, valid_from: true}
+      ended_by: {target: event, valid_until: true}
   fact:
     label: 事實
     prefix: fct

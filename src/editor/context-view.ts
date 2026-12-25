@@ -196,7 +196,8 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
     item.description = ['P' + priority, outcome,
       via.length ? describeWay(selected) : describeReason(reasons[0]!)].join(' · ');
     item.tooltip = [
-      entry.path, ...(told ? [told.replace(/^- /, '')] : []), ...(via.length ? [describeWay(selected)] : []),
+      entry.path, ...('relation' in selected && selected.relation ? [selected.relation] : []),
+      ...(told ? [told.replace(/^- /, '')] : []), ...(via.length ? [describeWay(selected)] : []),
       ...new Set(reasons.map(describeReason)),
       ...(when ? [describeTime(when)] : []), ...notices.map(describeNotice),
     ].join('\n');

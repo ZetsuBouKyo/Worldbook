@@ -36,11 +36,11 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
   registerMemoCommands(context);
   registerReferenceProviders(context, projects);
   registerEntryHints(context, projects);
-  const related = new RelatedView(context, projects);
+  const background = new ContextView(context, projects);
+  const related = new RelatedView(context, projects, background);
   const story = new StoryView(context, projects);
   const impact = new ImpactView(context, projects);
   registerMaintenanceCommands(context, projects, impact);
-  const background = new ContextView(context, projects);
   registerContextCommands(context, background, projects);
   const handoff = new HandoffService(background);
   registerHandoffCommands(context, handoff);

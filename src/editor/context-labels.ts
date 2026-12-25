@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { Blocker, Notice, OmissionCause } from '../context/build-context';
 import type { Candidate, Reason } from '../context/scan';
 import type { ContextMode, Section } from '../context/task';
+import type { RelationState } from '../narrative/relations';
 import type { EntryTime, PositionSide } from '../narrative/story-position';
 import { getEntryLabel } from './entry-label';
 
@@ -46,6 +47,14 @@ export function describeTime({ time, isEnded }: EntryTime): string {
     case undefined:
       return l10n.t('No time recorded');
   }
+}
+
+export function describeRelationState({ state, endsHere }: RelationState): string {
+  const { l10n } = vscode;
+  return endsHere ? l10n.t('In force, ends here') : {
+    active: l10n.t('In force'), ended: l10n.t('Ended'), later: l10n.t('Not started'),
+    undecided: l10n.t('Order not decided'),
+  }[state];
 }
 
 export function describeReason({ kind, term = '', field = '', from }: Reason): string {

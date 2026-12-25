@@ -8,7 +8,9 @@ import type { StoryNode, StoryView } from '../../src/editor/story-view';
 const CHAPTERS = 'notes/chapters/';
 const FINALE = CHAPTERS + 'chp_4w6mk9x3tq7d.md';
 const SECOND_FOG = CHAPTERS + 'chp_7x4kq9t3dw8m.md';
-const FALL = 'notes/events/evt_9m4xw7k2tq5d.md';
+const FALL_ID = 'evt_9m4xw7k2tq5d';
+const FALL = 'notes/events/' + FALL_ID + '.md';
+const SAILOR = 'notes/characters/chr_3k8wt5q2mx7d.md';
 
 async function read(view: StoryView, node?: StoryNode): Promise<unknown[]> {
   return Promise.all((await view.getChildren(node)).map(async (child) => {
@@ -30,7 +32,7 @@ async function until(check: () => boolean, message: string): Promise<void> {
 export async function run(): Promise<void> {
   const root = vscode.workspace.workspaceFolders![0]!.uri.fsPath;
   const extension = vscode.extensions.getExtension<WorldbookViews>('worldbook-local.worldbook')!;
-  const { story, impact, background } = await extension.activate();
+  const { story, impact, background, related } = await extension.activate();
   const open = (path: string) => vscode.window.showTextDocument(
     vscode.Uri.file(join(root, path)), { preview: false });
   const problems = (path: string) => vscode.languages.getDiagnostics(vscode.Uri.file(join(root, path)))
@@ -102,6 +104,25 @@ export async function run(): Promise<void> {
   ok((await describePosition())[0]!.endsWith(' · Before'));
   await choose([2]);
   deepStrictEqual(place(), [undefined, undefined]);
+
+  // The relations of a character follow the story position.
+  await open(SAILOR);
+  const relations = async () => {
+    const group = (await related.getChildren()).find((node) =>
+      'items' in node && node.label.startsWith('Relationships'));
+    return group && 'items' in group
+      ? [group.label, ...group.items.map(({ label, description }) => label + ' | ' + description)] : [];
+  };
+  deepStrictEqual((await relations()).slice(0, 2), ['Relationships',
+    '信任 → 看守人 | since 船員落海 · until 霧再次升起 · 船員信任看守人 · draft']);
+  await background.setTask(folder, { ...background.getTask(folder), position: FALL_ID });
+  deepStrictEqual(await relations(), [
+    'Relationships at 船員落海 · During',
+    '信任 → 看守人 | In force · since 船員落海 · until 霧再次升起 · 船員信任看守人 · draft',
+    '猜疑 → 看守人 | Not started · since 霧再次升起 · 船員猜疑看守人 · draft',
+    '隱瞞 ← 看守人 | In force · since 船員落海 · 看守人隱瞞船員 · draft',
+  ]);
+  await background.setTask(folder, { ...background.getTask(folder), position: undefined });
 
   // Problems follow unsaved text, and disappear once it is undone.
   const editor = await open(FINALE);

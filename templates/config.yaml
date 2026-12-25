@@ -41,6 +41,7 @@ types:
       from: {target: character, many: false}
       to: {target: character, many: false}
       event: {target: event, many: false, valid_from: true}
+      ended_by: {target: event, many: false, valid_until: true}
   fact:
     template: fact.md
     label: 事實
