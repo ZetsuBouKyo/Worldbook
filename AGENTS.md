@@ -1,6 +1,6 @@
 # Worldbook 協作規則
 
-分支、提交訊息、差異檢查與合併依 [Git 工作流程](CONTRIBUTING.md) 辦理。
+分支、提交訊息、差異檢查與合併依 [Git 工作流程](CONTRIBUTING.md) 辦理。預設直接改 `main` 並保留未提交，作者指示後才提交，工具預設要開 worktree 或分支時也一樣。
 
 修改 TypeScript 時，查閱[程式碼與架構規範](ARCHITECTURE.md)中相關的命名、格式與模組依賴規則。
 

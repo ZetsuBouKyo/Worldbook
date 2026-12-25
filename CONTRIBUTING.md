@@ -3,8 +3,9 @@
 ## 開始任務
 
 1. 從[任務索引](tasks/README.md)確認前置條件與驗收項目。執行 `git status --short --branch`，保留他人或其他任務的未提交變更。
-2. 首次提交直接建立在 `main`。之後從最新的 `main` 建立任務分支。若已設定上游，先在乾淨的主分支執行 `git pull --ff-only`。
-3. 分支使用 `task/<小寫任務編號>-<簡述>`，例如 `git switch -c task/s2-language-policy`。簡述用小寫英文，單字以連字號分隔。
+2. 預設直接在主資料夾的 `main` 修改，完成後保留未提交的變更，供作者在編輯器的 Git 面板檢視。作者指示後才提交。要改的檔案已有其他來源的未提交變更時，先詢問作者。
+3. 多個對話或協作者同時修改本專案、有衝突風險時，才從最新的 `main` 建立任務分支，需要隔離檔案時再加開 worktree。AI 完成後把變更搬回 `main`，同樣不提交。若已設定上游，先在乾淨的主分支執行 `git pull --ff-only`。
+4. 分支使用 `task/<小寫任務編號>-<簡述>`，例如 `git switch -c task/s2-language-policy`。簡述用小寫英文，單字以連字號分隔。
 
 ## Commit 訊息
 
@@ -36,7 +37,7 @@ fix(search): [B1] include all matching characters in alias searches
 
 ## 合併條件
 
-合併前以 `git diff main...HEAD` 檢查整個任務的差異。確認驗收通過、相關檢查成功、沒有未解衝突或待處理的審閱意見，且內容可公開。
+以下適用於在任務分支提交的變更。合併前以 `git diff main...HEAD` 檢查整個任務的差異。確認驗收通過、相關檢查成功、沒有未解衝突或待處理的審閱意見，且內容可公開。
 
 本機開發可切回 `main` 後執行 `git merge --ff-only task/s2-language-policy`（以 S2 為例）。若無法快轉，先在任務分支整合最新主線並重新驗收。透過 Pull Request 協作時，列出任務編號、變更摘要與驗證結果，依儲存庫的審閱規則合併。
 
