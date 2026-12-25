@@ -15,9 +15,10 @@ import { findFrontMatterIds } from '../../src/core/front-matter-ids';
 import { findSection } from '../../src/core/headings';
 import { markLinks } from '../../src/core/preview-links';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
-import { readProposal } from '../../src/core/proposal';
+import { findMissingEntries, readProposal } from '../../src/core/proposal';
 import { readProperties } from '../../src/core/properties';
 import type { Property } from '../../src/core/properties';
+import { suggestFields } from '../../src/core/field-suggestions';
 import { suggestReferences } from '../../src/core/reference-lookup';
 import { findRelatedEntries } from '../../src/core/related-entries';
 import { renameEntry } from '../../src/core/rename';
@@ -318,4 +319,67 @@ test('the steps of the example with free chapters give the described results', a
     兩座港口: (text) => text.replace(', chp_7x4kq9t3dw8m', ''),
   });
   deepStrictEqual(unlocked.codes, ['兩座港口 requirement-uncertain']);
+});
+
+test('the steps of the prequel tutorial give the described results', async () => {
+  const tutorial = readFileSync('examples/prequel-tutorial.md', 'utf8').replace(/\r\n/g, '\n');
+  const blocks = [...tutorial.matchAll(/^( *)```text\n([\s\S]*?)^ *```$/gm)]
+    .map(([, indent, text]) => text!.replaceAll('\n' + indent, '\n').trim());
+  const [content, instruction, reply] = blocks as [string, string, string];
+  strictEqual(blocks.length, 3);
+  // The input box takes a single line.
+  strictEqual(instruction.includes('\n'), false);
+
+  const { config, entries } = (await new ProjectIndexes().get('examples/tide-letters'))!;
+  const texts = new Map(entries.map(({ name, path }) =>
+    [name, { path, text: readFileSync(join('examples/tide-letters', path), 'utf8') }]));
+  const load = () => buildProjectIndex('root', config,
+    [...texts.values()].map((file) => parseEntryFile(file, config)));
+  const get = (name: string) => load().entries.find((entry) => entry.name === name)!;
+  const change = (name: string, from: string | RegExp, to: string) => {
+    const file = texts.get(name)!;
+    const text = file.text.replace(from, to);
+    ok(text !== file.text, name);
+    texts.set(name, { ...file, text });
+  };
+  const add = (id: string, type: string, directory: string, name: string, body: string) =>
+    texts.set(name, {
+      path: `notes/${directory}/${id}.md`,
+      text: `---\nid: ${id}\ntype: ${type}\nstatus: draft\nname_zh_tw: ${name}\n---\n\n${body}\n`,
+    });
+  const list = () => buildContext(load(), {
+    ...createTask('new-chapter'), position: get('離港前一晚').id, instruction,
+  }, { text: '', currentPath: get('離港前一晚').path })
+    .items.map(({ entry, when }) => [entry.name, when!.time]);
+
+  add('evt_8k3mw5t2qx7d', 'event', 'events', '離港前一晚', content);
+  deepStrictEqual(list(), [['離港前一晚', 'present']]);
+  const typing = '---\ntype: event\naf';
+  deepStrictEqual(suggestFields(typing, typing.length, load())!.items.map(({ field }) => field), ['after']);
+  const field = '---\ntype: event\nafter: [前一晚';
+  deepStrictEqual(suggestReferences(field, field.length, load())!.items.map(({ entry }) => entry.name),
+    ['離港前一晚']);
+  change('弟弟離港', 'status: draft', 'status: draft\nafter: [evt_8k3mw5t2qx7d]');
+  deepStrictEqual(list(), [['離港前一晚', 'present'], ['弟弟離港', 'future']]);
+
+  // The passages come from the sample reply, and none of them needs a warning.
+  const passages = Object.fromEntries(reply.split(/^## /m).slice(1).map((part) => {
+    const [title, ...lines] = part.split('\n');
+    return [title!, lines.join('\n').trim()];
+  }));
+  deepStrictEqual(Object.keys(passages), ['新條目', '既有資料更動', '未決假設', '跨故事影響']);
+  const scene = passages['新條目']!.split('\n').slice(1).join('\n').trim();
+  const update = { kind: 'change' as const, text: passages['既有資料更動']! };
+  deepStrictEqual(findMissingEntries([{ kind: 'new', name: '廚房的燈', text: scene }, update], update), []);
+  ok(passages['既有資料更動']!.includes(get('弟弟是自願離開的').body.split('\n').at(-2)!.trim()));
+
+  add('chp_5m2wt8k4qd9x', 'chapter', 'chapters', '廚房的燈', scene);
+  change('廚房的燈', 'status: draft', 'status: draft\nscenes:\n  - events: [evt_8k3mw5t2qx7d]');
+  change('退潮信', /, (\S+)\]/, ', chp_5m2wt8k4qd9x, $1]');
+  const index = load();
+  deepStrictEqual([...index.problems, ...checkStory(index)], []);
+  deepStrictEqual(findAppearances(index, get('離港前一晚')).map(({ chapter }) => chapter.name),
+    ['廚房的燈']);
+  const chapters = index.entries.find(({ name }) => name === '退潮信')!.references[0]!.values;
+  strictEqual(chapters.at(-2)!.id, 'chp_5m2wt8k4qd9x');
 });

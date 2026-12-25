@@ -12,6 +12,7 @@ Worldbook 是為遊戲編劇與世界觀設定作者規劃的 VS Code 桌面擴�
 
 - [操作指南](docs/guide.md)：安裝、建檔、搜尋、挑選背景與交付。
 - [資料格式](docs/format.md)：專案設定、條目欄位與匯出檔。
+- [教學：和 AI 一起寫一篇前傳](examples/prequel-tutorial.md)：從想法到寫進專案的完整流程。
 - [範例專案](examples/README.md)：可複製練習的虛構故事。
 
 ## 首版目標：從一句靈感到一段劇情
