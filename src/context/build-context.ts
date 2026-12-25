@@ -1,7 +1,7 @@
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
 import { hashBody } from '../core/summary-hash';
-import { findEnds, getKind, getRelationState, sortByStart } from '../narrative/relations';
+import { findEnds, getNature, getRelationState, sortByStart } from '../narrative/relations';
 import type { RelationEnds } from '../narrative/relations';
 import { getAwareness } from '../narrative/knowledge';
 import type { Awareness, Knowledge } from '../narrative/knowledge';
@@ -414,7 +414,7 @@ export function buildContext(
     const related = getRelation(entry);
     const relation = related && canNameEnds(related.ends, getAwarenessOf)
       ? describeRelation(related.ends.from[0]!.name, related.ends.to[0]!.name,
-        getKind(entry), related.state, language)
+        getNature(index, entry), related.state, language)
       : undefined;
     const extraTokens = [recall, relation]
       .reduce((sum, line) => sum + (line ? estimateTokens(line) : 0), 0);

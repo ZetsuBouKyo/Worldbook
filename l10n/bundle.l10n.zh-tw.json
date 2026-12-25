@@ -204,6 +204,8 @@
   "What the character believes contains the name of the entry": "角色以為的版本寫有條目的名稱",
   "Only what the character believes, without the entry": "只交付角色以為的版本",
   "Only what the character believes about {0}: {1}": "{0}，只交付角色以為的版本：{1}",
+  "Both ways": "雙向",
+  "{0} ({1})": "{0}（{1}）",
   "In force": "成立",
   "In force, ends here": "成立，在此結束",
   "Ended": "已結束",

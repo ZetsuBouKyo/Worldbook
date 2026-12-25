@@ -42,6 +42,13 @@ types:
       to: {target: character, many: false}
       event: {target: event, many: false, valid_from: true}
       ended_by: {target: event, many: false, valid_until: true}
+    kinds:
+      - {label: 親子, from: 子女, to: 父母}
+      - {label: 手足, mutual: true}
+      - {label: 師徒, from: 徒弟, to: 師父}
+      - {label: 主從, from: 隨從, to: 主人}
+      - 信任
+      - 利用
   fact:
     template: fact.md
     label: 事實

@@ -8,6 +8,7 @@ import { readKnowledge } from './knowledge-fields';
 import type { KnowledgeRecord } from './knowledge-fields';
 import { RESERVED_FIELDS } from './project-config';
 import type { ProjectConfig } from './project-config';
+import { isRelationType } from './relation-kinds';
 import { listStoryFields, readStoryFields } from './story-fields';
 import type { Clue, StoryData } from './story-fields';
 import { findWikilinks, maskNonProse } from './wikilinks';
@@ -307,6 +308,11 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
   const isUseSet = ![undefined, null, ''].includes(fields.external_use as string | undefined);
   const externalUse = reader.choice('external_use', EXTERNAL_USES) ??
     (isUseSet ? 'forbidden' : 'confirm');
+  const { mutual } = fields;
+  if (isRelationType(typeConfig) && ![undefined, null, true, false].includes(mutual as boolean) &&
+      !typeConfig!.references.some(({ field }) => field === 'mutual')) {
+    reader.report('field-invalid', 'mutual');
+  }
   const knownBy = readKnowledge(reader);
   const declared: ParsedReference[] = (typeConfig?.references ?? []).map(({ field, target, isMany }) => ({
     field,

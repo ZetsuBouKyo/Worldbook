@@ -1,13 +1,14 @@
 import { RESERVED_FIELDS } from './project-config';
 import type { ProjectIndex } from './project-index';
+import { isRelationType } from './relation-kinds';
 import { listStoryFields } from './story-fields';
 
 export interface FieldSuggestion {
   field: string;
   /** The type whose entries the field holds. Empty when any type fits. */
   target?: string;
-  /** Set when an ID or a list of IDs comes next, so that entries can be suggested at once. */
-  shape?: 'one' | 'many';
+  /** Set when an ID, a list of IDs or a kind comes next, so that it can be suggested at once. */
+  shape?: 'one' | 'many' | 'kind';
 }
 
 export interface FieldSuggestions {
@@ -46,6 +47,7 @@ export function suggestFields(
     [...header.matchAll(/^([^\s#:-][^:\r\n]*):(?=\s|$)/gm)].map(([, key]) => key));
   const type = /^type:[ \t]*["']?([^\s"'#]+)/m.exec(header)?.[1];
   const declared = config.types.find(({ key }) => key === type)?.references ?? [];
+  const isRelation = isRelationType({ references: declared });
   const items = new Map<string, FieldSuggestion>();
   const add = (item: FieldSuggestion) => {
     if (!present.has(item.field) && !items.has(item.field)) {
@@ -54,6 +56,10 @@ export function suggestFields(
   };
   for (const { field, target, isMany } of declared) {
     add({ field, target, shape: isMany ? 'many' : 'one' });
+  }
+  if (isRelation) {
+    add({ field: 'kind', shape: 'kind' });
+    add({ field: 'mutual' });
   }
   for (const { path } of listStoryFields(config, type)) {
     // These hold lists of mappings, which the author lays out.

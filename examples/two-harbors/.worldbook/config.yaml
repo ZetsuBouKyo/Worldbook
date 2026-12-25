@@ -36,6 +36,10 @@ types:
       to: {target: character}
       event: {target: event, valid_from: true}
       ended_by: {target: event, valid_until: true}
+    kinds:
+      - 信任
+      - {label: 收留, from: 落難的人, to: 屋主}
+      - {label: 同鄉, mutual: true}
   fact:
     label: 事實
     prefix: fct

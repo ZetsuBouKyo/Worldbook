@@ -24,10 +24,11 @@ interface Related extends ProjectEntry {
 export type RelatedNode = Group | Related;
 
 /** Shows who is at the other end, for example `trusts → harbor master`. */
-function describeRelationship({ entry, others, isOutgoing, kind }: Relationship): string {
+function describeRelationship({ entry, others, isOutgoing, isMutual, kind, role }: Relationship): string {
+  const name = others.map(getEntryLabel).join(', ') || '—';
   return [
-    kind ?? getEntryLabel(entry), isOutgoing ? '→' : '←',
-    others.map(getEntryLabel).join(', ') || '—',
+    kind ?? getEntryLabel(entry), isMutual ? '↔' : isOutgoing ? '→' : '←',
+    role ? vscode.l10n.t('{0} ({1})', name, role) : name,
   ].join(' ');
 }
 

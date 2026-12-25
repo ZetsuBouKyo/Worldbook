@@ -1,4 +1,4 @@
-import type { RelationState } from '../narrative/relations';
+import type { RelationNature, RelationState } from '../narrative/relations';
 
 const STATES = {
   zh: {
@@ -12,12 +12,19 @@ const STATES = {
 
 /** One line that says who relates to whom, and whether it holds at the story position. */
 export function describeRelation(
-  from: string, to: string, kind: string | undefined, state: RelationState | undefined,
-  language: string,
+  from: string, to: string, { kind, roles, isMutual }: RelationNature,
+  state: RelationState | undefined, language: string,
 ): string {
   const isChinese = /^zh/i.test(language);
-  const [start, end, name] = [from, to, kind ?? ''].map((text) => text.replace(/\s+/g, ' ').trim());
+  const clean = (text = '') => text.replace(/\s+/g, ' ').trim();
+  const inBrackets = (text: string) => isChinese ? '（' + text + '）' : ' (' + text + ')';
+  const describeEnd = (end: string, role?: string) =>
+    clean(end) + (clean(role) ? inBrackets(clean(role)) : '');
+  const start = describeEnd(from, roles.from);
+  const name = clean(kind);
   const mark = state && STATES[isChinese ? 'zh' : 'en'][state.endsHere ? 'endsHere' : state.state];
-  return start + ' → ' + end + (name ? (isChinese ? '，' : ', ') + name : '') +
-    (mark ? isChinese ? '（' + mark + '）' : ' (' + mark + ')' : '');
+  // A full-width bracket already leaves room before the arrow.
+  return start + (start.endsWith('）') ? '' : ' ') + (isMutual ? '↔ ' : '→ ') +
+    describeEnd(to, roles.to) + (name ? (isChinese ? '，' : ', ') + name : '') +
+    (mark ? inBrackets(mark) : '');
 }

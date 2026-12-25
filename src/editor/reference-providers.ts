@@ -4,6 +4,7 @@ import { suggestFields } from '../core/field-suggestions';
 import { findSection } from '../core/headings';
 import { findIdAt, resolveId, suggestReferences } from '../core/reference-lookup';
 import type { IdToken } from '../core/reference-lookup';
+import { suggestKinds } from '../core/relation-kinds';
 import { listUndeclaredReferences } from '../core/project-index';
 import type { ProjectIndex } from '../core/project-index';
 import { getEntryLabel } from './entry-label';
@@ -64,6 +65,38 @@ function suggestFieldNames(
   }), true);
 }
 
+function suggestKindNames(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+  index: ProjectIndex,
+): vscode.CompletionList | undefined {
+  const result = suggestKinds(document.getText(), document.offsetAt(position), index);
+  if (!result) {
+    return undefined;
+  }
+  const { l10n } = vscode;
+  const start = document.positionAt(result.start);
+  const range = new vscode.Range(start, document.positionAt(result.end));
+  const typed = document.getText(new vscode.Range(start, position));
+  return new vscode.CompletionList(result.items.map(({ kind, insertText }, order) => {
+    const roles = kind.from || kind.to ? (kind.from ?? '—') + ' → ' + (kind.to ?? '—') : undefined;
+    const item = new vscode.CompletionItem(
+      {
+        label: kind.label,
+        description: [roles, kind.isMutual && l10n.t('Both ways')].filter(Boolean).join(' · '),
+      }, vscode.CompletionItemKind.EnumMember);
+    item.insertText = insertText;
+    item.range = range;
+    item.filterText = typed || insertText;
+    item.sortText = String(order).padStart(6, '0');
+    if (kind.isMutual && result.mutualAt !== undefined) {
+      item.additionalTextEdits = [
+        vscode.TextEdit.insert(document.positionAt(result.mutualAt), 'mutual: true\n')];
+    }
+    return item;
+  }), true);
+}
+
 /** The characters that VS Code itself reacts to. */
 const TRIGGERS = ['[', ' ', ',', '_', '#'];
 
@@ -92,13 +125,25 @@ async function suggestWhileTyping(
   const offset = change.rangeOffset + change.text.length;
   const references = suggestReferences(text, offset, project.index);
   const typed = references && text.slice(references.start, references.end);
-  // An ID that was just accepted needs no more suggestions.
+  const kinds = references ? undefined : suggestKinds(text, offset, project.index);
+  const kind = kinds && text.slice(kinds.start, kinds.end);
+  // An ID or a kind that was just accepted needs no more suggestions.
   const isOpen = references
     ? references.items.length > 0 && !project.index.entriesById.has(typed!)
+    : kinds
+    ? kinds.items.some(({ insertText }) => insertText !== kind)
     : (suggestFields(text, offset, project.index)?.items.length ?? 0) > 0;
-  const { selection } = window.activeTextEditor;
-  if (isOpen && window.activeTextEditor.document === document && selection.isEmpty &&
-      document.offsetAt(selection.active) === offset) {
+  const { version } = document;
+  const isAtChange = () => {
+    const editor = window.activeTextEditor;
+    return editor?.document === document && document.version === version &&
+      editor.selection.isEmpty && document.offsetAt(editor.selection.active) === offset;
+  };
+  // The cursor is reported after the text, for example when typing replaces a selection.
+  for (let attempt = 0; isOpen && attempt < 5 && !isAtChange(); attempt++) {
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  if (isOpen && isAtChange()) {
     // As if VS Code had started it, so an empty list stays silent.
     await commands.executeCommand('editor.action.triggerSuggest', { auto: true });
   }
@@ -130,7 +175,8 @@ export function registerReferenceProviders(
         const offset = document.offsetAt(position);
         const result = suggestReferences(text, offset, project.index);
         if (!result) {
-          return suggestFieldNames(document, position, project.index);
+          return suggestKindNames(document, position, project.index) ??
+            suggestFieldNames(document, position, project.index);
         }
         const start = document.positionAt(result.start);
         const range = new vscode.Range(start, document.positionAt(result.end));

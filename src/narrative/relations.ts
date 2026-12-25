@@ -1,8 +1,10 @@
 import type { ParsedReference } from '../core/entry-parser';
+import type { RelationKind } from '../core/project-config';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
 import { findRelatedEntries } from '../core/related-entries';
 import type { RelatedEntry } from '../core/related-entries';
+import { findKindSettings, getKind } from '../core/relation-kinds';
 import { compareStoryOrder } from './story-order';
 import type { Timeline } from './story-position';
 
@@ -13,8 +15,12 @@ export interface Relationship {
   others: IndexedEntry[];
   /** Whether the relation starts at the current entry. */
   isOutgoing: boolean;
+  /** It holds in both directions, so neither end comes first. */
+  isMutual?: true;
   /** What the author wrote as `kind`, such as trust. */
   kind?: string;
+  /** What the entry at the other end is, such as master. */
+  role?: string;
   /** Events with which the relation begins and ends. */
   start?: IndexedEntry;
   end?: IndexedEntry;
@@ -44,8 +50,18 @@ export function findEnds(index: ProjectIndex, entry: IndexedEntry): RelationEnds
   return from && to ? { from, to } : undefined;
 }
 
-export function getKind({ fields: { kind } }: IndexedEntry): string | undefined {
-  return typeof kind === 'string' && kind.trim() ? kind.trim() : undefined;
+/** What a relation says besides its ends: its kind, the two roles and whether it goes both ways. */
+export interface RelationNature {
+  kind?: string;
+  roles: Pick<RelationKind, 'from' | 'to'>;
+  isMutual: boolean;
+}
+
+export function getNature(index: ProjectIndex, entry: IndexedEntry): RelationNature {
+  const kind = getKind(entry);
+  const { from, to } = findKindSettings(index.config, entry) ?? {};
+  // Only the entry decides. The configuration fills the field in when the author picks a kind.
+  return { ...(kind ? { kind } : {}), roles: { from, to }, isMutual: entry.fields.mutual === true };
 }
 
 type Mark = 'isValidFrom' | 'isValidUntil';
@@ -141,21 +157,24 @@ function findRelationships(index: ProjectIndex, current: IndexedEntry): Relation
     if (!ends || !isOutgoing && !ends.to.includes(current)) {
       return [];
     }
-    const kind = getKind(entry);
+    const { kind, roles, isMutual } = getNature(index, entry);
+    const role = isOutgoing ? roles.to : roles.from;
     const start = findEvent(index, entry, 'isValidFrom');
     const end = findEvent(index, entry, 'isValidUntil');
     return [{
       entry, isOutgoing, others: isOutgoing ? ends.to : ends.from,
-      ...(kind ? { kind } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}),
+      ...(isMutual ? { isMutual } : {}), ...(kind ? { kind } : {}), ...(role ? { role } : {}),
+      ...(start ? { start } : {}), ...(end ? { end } : {}),
     }];
   });
   // Relations to the same character stay together, one direction after the other.
-  const pairs = new Map<string, Map<boolean, Relationship[]>>();
+  const pairs = new Map<string, Map<string, Relationship[]>>();
   for (const item of found) {
     const key = item.others.map(({ path }) => path).join('\n');
-    const pair = pairs.get(key) ?? new Map<boolean, Relationship[]>();
+    const pair = pairs.get(key) ?? new Map<string, Relationship[]>();
     pairs.set(key, pair);
-    pair.set(item.isOutgoing, [...(pair.get(item.isOutgoing) ?? []), item]);
+    const direction = item.isMutual ? 'both' : item.isOutgoing ? 'from' : 'to';
+    pair.set(direction, [...(pair.get(direction) ?? []), item]);
   }
   return [...pairs.values()].flatMap((pair) => [...pair.values()]).flatMap((items) =>
     sortByStart(index, items.map(({ entry }) => entry)).map(({ entry, isOrderUndecided }) => ({

@@ -1,13 +1,14 @@
-import { deepStrictEqual, ok, strictEqual } from 'node:assert';
+import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert';
 import { test } from 'node:test';
 import { buildContext } from '../../src/context/build-context';
 import { describeRelation } from '../../src/context/relation-text';
 import { renderContext } from '../../src/context/render-context';
 import { createTask } from '../../src/context/task';
 import type { ContextTask } from '../../src/context/task';
-import { parseProjectConfig } from '../../src/core/project-config';
+import { ConfigError, parseProjectConfig } from '../../src/core/project-config';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
 import type { ProjectIndex } from '../../src/core/project-index';
+import { suggestKinds } from '../../src/core/relation-kinds';
 import { getRelationState, groupRelations } from '../../src/narrative/relations';
 import { createTimeline } from '../../src/narrative/story-position';
 
@@ -94,6 +95,7 @@ function run(files: Record<string, string>, change: Partial<ContextTask> = {}) {
   const result = buildContext(index, task, { text: '' });
   return { result, output: renderContext(result, task, 'zh_tw') };
 }
+const PLAIN = { roles: {}, isMutual: false };
 const lines = (output: string) => output.split('\n').filter((line) => line.includes(' → '));
 
 test('the background tells who relates to whom, and whether it holds at the position', () => {
@@ -108,9 +110,9 @@ test('the background tells who relates to whom, and whether it holds at the posi
     .includes('送信人 → 港務長，懷念（先後未定）'));
   // Without a position there is nothing to compare with.
   ok(lines(run(RELATIONS).output).includes('送信人 → 港務長，信任'));
-  strictEqual(describeRelation('Mara', 'Ivo', 'trust', { state: 'active', endsHere: true }, 'en'),
+  strictEqual(describeRelation('Mara', 'Ivo', { kind: 'trust', ...PLAIN }, { state: 'active', endsHere: true }, 'en'),
     'Mara → Ivo, trust (in force, ends here)');
-  strictEqual(describeRelation('Mara', 'Ivo', undefined, undefined, 'en'), 'Mara → Ivo');
+  strictEqual(describeRelation('Mara', 'Ivo', PLAIN, undefined, 'en'), 'Mara → Ivo');
   deepStrictEqual(run(RELATIONS, { position: 'e2' }).result, run(RELATIONS, { position: 'e2' }).result);
 });
 
@@ -148,4 +150,88 @@ test('the line is left out when one end may not be named', () => {
     { viewpoint: 'c1', position: 'e2' }).output).length, 1);
   // An end that is missing leaves nothing to say.
   deepStrictEqual(lines(run({ ...STORY, r1: relate('信任', '', 'from: c1') }).output), []);
+});
+
+const withKinds = (kinds: string) =>
+  parseProjectConfig(SOURCE.replace('prefix: rel,', 'prefix: rel, kinds: ' + kinds + ','));
+const KINDS = withKinds(
+  '[信任, {label: 師徒, from: 徒弟, to: 師父}, {label: 手足, mutual: true}, {label: "a: b"}]');
+
+test('kinds are read from the configuration, and mistakes are named', () => {
+  deepStrictEqual(KINDS.types.find(({ key }) => key === 'relationship')!.kinds, [
+    { label: '信任' }, { label: '師徒', from: '徒弟', to: '師父' }, { label: '手足', isMutual: true },
+    { label: 'a: b' },
+  ]);
+  deepStrictEqual(CONFIG.types.map(({ kinds }) => kinds), [[], [], []]);
+  for (const [kinds, field] of [
+    ['信任', 'kinds'], ['[5]', 'kinds[0]'], ['[{from: 甲}]', 'kinds[0].label'],
+    ['[信任, 信任]', 'kinds[1].label'], ['[{label: 甲, mutual: 1}]', 'kinds[0].mutual'],
+    ['[{label: 甲, to: 5}]', 'kinds[0].to'],
+  ] as const) {
+    throws(() => withKinds(kinds), new ConfigError('relationship.' + field), kinds);
+  }
+  // Without two ends there is nothing for a kind to describe.
+  throws(() => parseProjectConfig(SOURCE.replace('prefix: chr,', 'prefix: chr, kinds: [信任],')),
+    new ConfigError('character.kinds'));
+});
+
+test('suggests kinds of the configuration and of the project, and marks mutual ones', () => {
+  const index = load({
+    ...STORY, r1: relate('愧疚'), r2: relate('虧欠'), r3: relate('虧欠'), r4: relate('信任'),
+    r5: relate('愧'),
+  }, KINDS);
+  // The mark ¦ shows the cursor.
+  const run = (marked: string) => suggestKinds(marked.replace('¦', ''), marked.indexOf('¦'), index);
+  const labels = (marked: string) => run(marked)?.items.map(({ kind }) => kind.label);
+  const entry = (line: string) => '---\ntype: relationship\n' + line + '\nfrom: c1\n---\n';
+  deepStrictEqual(labels(entry('kind: ¦')), ['信任', '師徒', '手足', 'a: b', '虧欠', '愧', '愧疚']);
+  // What is being typed is in the index as well, but it is no suggestion.
+  deepStrictEqual(labels(entry('kind: 愧¦')), ['愧疚']);
+  deepStrictEqual(labels(entry('kind: "手¦足" # 註')), ['手足']);
+  strictEqual(run(entry('kind: a¦'))!.items[0]!.insertText, '"a: b"');
+
+  const text = entry('kind: 手¦');
+  const { start, end, mutualAt } = run(text)!;
+  const plain = text.replace('¦', '');
+  deepStrictEqual([plain.slice(start, end), plain.slice(mutualAt)], ['手', 'from: c1\n---\n']);
+  // The author's own mark stays, and an unfinished file has no line below.
+  strictEqual(run(entry('mutual: false\nkind: 手¦'))!.mutualAt, undefined);
+  strictEqual(run('---\ntype: relationship\nkind: 手¦')!.mutualAt, 23);
+  for (const other of [
+    entry('kin¦d: 信任'), entry('name: ¦'), entry('kind: 信任 # 註¦'),
+    '---\ntype: character\nkind: ¦\n---\n', '---\ntype: relationship\n---\nkind: ¦',
+  ]) {
+    strictEqual(run(other), undefined, other);
+  }
+});
+
+test('a mutual relation is listed once at both ends, and roles belong to their own end', () => {
+  const files = {
+    ...STORY, r1: relate('手足', 'mutual: true'), r2: relate('師徒', 'event: e1'), r3: relate('手足', 'event: e1'),
+    r4: relate('自訂', 'mutual: yes please'),
+  };
+  const index = load(files, KINDS);
+  // Any kind is fine, but the mark has to be true or false.
+  deepStrictEqual(index.problems.flatMap(({ path, diagnostics }) =>
+    diagnostics.map(({ code, field }) => [path, code, field])), [['r4', 'field-invalid', 'mutual']]);
+  const read = (id: string) => groupRelations(index, get(index, id)).relationships
+    .map(({ entry, others, isOutgoing, isMutual, role }) =>
+      [entry.id, others[0]!.id, isMutual ? 'both' : isOutgoing, role]);
+  deepStrictEqual(read('c1'), [
+    ['r1', 'c2', 'both', undefined], ['r2', 'c2', true, '師父'], ['r3', 'c2', true, undefined],
+    ['r4', 'c2', true, undefined],
+  ]);
+  deepStrictEqual(read('c2'), [
+    ['r1', 'c1', 'both', undefined], ['r2', 'c1', false, '徒弟'], ['r3', 'c1', false, undefined],
+    ['r4', 'c1', false, undefined],
+  ]);
+
+  const task = { ...createTask(), pinned: ['r1', 'r2'], position: 'e2' };
+  const output = renderContext(buildContext(index, task, { text: '' }), task, 'zh_tw').split('\n');
+  ok(output.includes('送信人 ↔ 港務長，手足（先後未定）'));
+  ok(output.includes('送信人（徒弟）→ 港務長（師父），師徒（成立）'));
+  strictEqual(describeRelation('Mara', 'Ivo',
+    { kind: 'apprenticeship', roles: { from: 'apprentice', to: 'master' }, isMutual: false },
+    { state: 'active' }, 'en'), 'Mara (apprentice) → Ivo (master), apprenticeship (in force)');
+  strictEqual(describeRelation('Mara', 'Ivo', { ...PLAIN, isMutual: true }, undefined, 'zh_tw'), 'Mara ↔ Ivo');
 });

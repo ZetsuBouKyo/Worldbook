@@ -10,6 +10,7 @@ const FINALE = CHAPTERS + 'chp_4w6mk9x3tq7d.md';
 const SECOND_FOG = CHAPTERS + 'chp_7x4kq9t3dw8m.md';
 const FALL_ID = 'evt_9m4xw7k2tq5d';
 const FALL = 'notes/events/' + FALL_ID + '.md';
+const TRUST = 'notes/relationships/rel_5m9qw2t8kd4x.md';
 const SAILOR = 'notes/characters/chr_3k8wt5q2mx7d.md';
 
 async function read(view: StoryView, node?: StoryNode): Promise<unknown[]> {
@@ -121,8 +122,31 @@ export async function run(): Promise<void> {
     '信任 → 看守人 | In force · since 船員落海 · until 霧再次升起 · 船員信任看守人 · draft',
     '猜疑 → 看守人 | Not started · since 霧再次升起 · 船員猜疑看守人 · draft',
     '隱瞞 ← 看守人 | In force · since 船員落海 · 看守人隱瞞船員 · draft',
+    '同鄉 ↔ 看守人 | Order not decided · 船員與看守人同鄉 · draft',
   ]);
   await background.setTask(folder, { ...background.getTask(folder), position: undefined });
+
+  // Picking a kind that goes both ways also marks the entry.
+  const trust = await open(TRUST);
+  const original = trust.document.getText();
+  const typeKind = async (typed: string) => {
+    const at = trust.document.getText().indexOf('kind: 信任') + 'kind: '.length;
+    trust.selection = new vscode.Selection(
+      trust.document.positionAt(at), trust.document.positionAt(at + 2));
+    await vscode.commands.executeCommand('type', { text: typed });
+    for (let attempt = 0; attempt < 40 && !trust.document.getText().includes('kind: ' + typed + '鄉') &&
+        !trust.document.getText().includes('kind: ' + typed + '留'); attempt++) {
+      await new Promise((done) => setTimeout(done, 200));
+      await vscode.commands.executeCommand('acceptSelectedSuggestion');
+    }
+    const result = trust.document.getText().replaceAll('\r\n', '\n');
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    await until(() => trust.document.getText() === original, 'the kind was not restored');
+    return result;
+  };
+  const restored = original.replaceAll('\r\n', '\n');
+  strictEqual(await typeKind('同'), restored.replace('kind: 信任\n', 'kind: 同鄉\nmutual: true\n'));
+  strictEqual(await typeKind('收'), restored.replace('kind: 信任\n', 'kind: 收留\n'));
 
   // Problems follow unsaved text, and disappear once it is undone.
   const editor = await open(FINALE);

@@ -20,6 +20,15 @@ export interface EntryReference {
   isKnown?: true;
 }
 
+export interface RelationKind {
+  label: string;
+  /** What the entries at the two ends are, such as apprentice and master. */
+  from?: string;
+  to?: string;
+  /** Choosing the kind marks the entry as going both ways. */
+  isMutual?: true;
+}
+
 export interface EntryType {
   key: string;
   label: string;
@@ -28,6 +37,8 @@ export interface EntryType {
   template?: string;
   references: EntryReference[];
   images: ImageRule[];
+  /** Common kinds of a relation. Authors may also write any other. */
+  kinds: RelationKind[];
 }
 
 // Keys with a fixed meaning cannot be redeclared as name, search or reference fields.
@@ -150,6 +161,37 @@ function images(value: unknown, owner: string, fields: readonly EntryReference[]
   });
 }
 
+function kinds(
+  value: unknown, owner: string, fields: readonly EntryReference[],
+): RelationKind[] {
+  const name = owner + '.kinds';
+  if (value === undefined) {
+    return [];
+  }
+  // Kinds describe what lies between two ends, so a type without them has none.
+  if (!Array.isArray(value) ||
+      !['from', 'to'].every((end) => fields.some(({ field }) => field === end))) {
+    throw new ConfigError(name);
+  }
+  const labels = new Set<string>();
+  return value.map((item: unknown, position) => {
+    const field = name + '[' + position + ']';
+    const data = typeof item === 'string' ? { label: item } : mapping(item, field);
+    const label = text(data.label, field + '.label');
+    if (labels.has(label)) {
+      throw new ConfigError(field + '.label');
+    }
+    labels.add(label);
+    const isMutual = flag(data.mutual, field + '.mutual');
+    return {
+      label,
+      ...(data.from === undefined ? {} : { from: text(data.from, field + '.from') }),
+      ...(data.to === undefined ? {} : { to: text(data.to, field + '.to') }),
+      ...(isMutual ? { isMutual } : {}),
+    };
+  });
+}
+
 function contextDepth(value: unknown): ProjectConfig['contextDepth'] {
   const { depth } = value === undefined ? {} : mapping(value, 'context');
   const result: ProjectConfig['contextDepth'] = {};
@@ -212,6 +254,7 @@ export function parseProjectConfig(source: string): ProjectConfig {
         : relativePath(item.template, key + '.template'),
       references: declared,
       images: images(item.images, key, declared),
+      kinds: kinds(item.kinds, key, declared),
     };
   });
   const nameField = text(data.name_field, 'name_field');

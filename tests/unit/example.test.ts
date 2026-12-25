@@ -393,7 +393,13 @@ test('the steps of the example about relations give the described results', asyn
   const { index, get, codes } = await loadStory('two-harbors');
   deepStrictEqual(codes, []);
   deepStrictEqual(groupRelations(index, get('船員')).relationships
-    .map(({ kind, isOutgoing }) => [kind, isOutgoing]), [['信任', true], ['猜疑', true], ['隱瞞', false]]);
+    .map(({ kind, isOutgoing }) => [kind, isOutgoing]), [
+    ['信任', true], ['猜疑', true], ['隱瞞', false], ['同鄉', true],
+  ]);
+  for (const name of ['船員', '看守人']) {
+    strictEqual(groupRelations(index, get(name)).relationships
+      .filter(({ kind, isMutual }) => kind === '同鄉' && isMutual).length, 1);
+  }
   const read = (position: string) => {
     const task = {
       ...createTask('new-chapter'), position: get(position).id,
