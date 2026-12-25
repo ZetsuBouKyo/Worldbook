@@ -106,6 +106,36 @@ async function checkLiveDiagnostics(root: string, actor: CreatedEntry): Promise<
   await expectProblems(root, {});
 }
 
+/** Types like an author and accepts what appears by itself. */
+async function checkTyping(root: string): Promise<void> {
+  const actor = await vscode.commands.executeCommand<CreatedEntry>(
+    'worldbook.createEntry', { type: 'character', name: '敲鐘的人' });
+  const path = join(root, 'notes/lore/events/typing.md');
+  writeFileSync(path, '---\nid: evt_typing\ntype: event\n\n---\n');
+  const editor = await vscode.window.showTextDocument(vscode.Uri.file(path));
+  editor.selection = new vscode.Selection(3, 0, 3, 0);
+  const line = () => editor.document.lineAt(3).text;
+  const write = async (text: string) => {
+    await vscode.commands.executeCommand('type', { text });
+    // Nothing asks for the list here. It has to open by itself.
+    await new Promise((done) => setTimeout(done, 1200));
+  };
+  const accept = async () => {
+    await vscode.commands.executeCommand('acceptSelectedSuggestion');
+    await new Promise((done) => setTimeout(done, 300));
+  };
+  await write('parti');
+  await accept();
+  strictEqual(line(), 'participants: []');
+  await write('敲鐘');
+  await accept();
+  strictEqual(line(), 'participants: [' + actor.id + ']');
+  await vscode.commands.executeCommand('workbench.action.files.revert');
+  await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  rmSync(path);
+  rmSync(actor.path);
+}
+
 /** Links with a heading lead to it, or to the start of the entry when it is missing. */
 async function checkSectionLinks(root: string): Promise<void> {
   const actor = await vscode.commands.executeCommand<CreatedEntry>(
@@ -607,6 +637,7 @@ export async function run(): Promise<void> {
   strictEqual(readdirSync(join(root, '.worldbook/used-ids')).length, 2);
   await checkLiveDiagnostics(root, actor);
   await checkSectionLinks(root);
+  await checkTyping(root);
   const rebuild = () => vscode.commands.executeCommand('worldbook.rebuildIndex');
   deepStrictEqual(await rebuild(), { entries: 3, problemFiles: 0 });
   const damaged = join(root, 'notes/lore/facts/damaged.md');

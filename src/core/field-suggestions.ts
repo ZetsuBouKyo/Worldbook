@@ -1,0 +1,75 @@
+import { RESERVED_FIELDS } from './project-config';
+import type { ProjectIndex } from './project-index';
+import { listStoryFields } from './story-fields';
+
+export interface FieldSuggestion {
+  field: string;
+  /** The type whose entries the field holds. Empty when any type fits. */
+  target?: string;
+  /** Set when an ID or a list of IDs comes next, so that entries can be suggested at once. */
+  shape?: 'one' | 'many';
+}
+
+export interface FieldSuggestions {
+  /** Offsets of the text that an accepted suggestion replaces. */
+  start: number;
+  end: number;
+  items: FieldSuggestion[];
+}
+
+// Written by commands, or without a meaning for authors.
+const HIDDEN = new Set(['former_names', 'summary_hash', '__proto__']);
+
+/** Suggests the fields that the entry does not have yet, at the start of a front matter line. */
+export function suggestFields(
+  text: string,
+  offset: number,
+  { config }: Pick<ProjectIndex, 'config'>,
+): FieldSuggestions | undefined {
+  if (!/^\uFEFF?---[ \t]*\r?\n/.test(text)) {
+    return undefined;
+  }
+  const first = text.indexOf('\n') + 1;
+  const start = text.lastIndexOf('\n', offset - 1) + 1;
+  const typed = text.slice(start, offset);
+  const rest = /^[^\r\n]*/.exec(text.slice(offset))![0];
+  // A name that already has a colon, or a value, stays as it is.
+  if (start < first || !/^[^\s:#[\]{}"',-]*$/.test(typed) || !/^\w*[ \t]*$/.test(rest)) {
+    return undefined;
+  }
+  const closing = /^---[ \t]*\r?$/m.exec(text.slice(first));
+  if (closing && offset >= first + closing.index) {
+    return undefined;
+  }
+  const header = text.slice(first, closing ? first + closing.index : undefined);
+  const present = new Set(
+    [...header.matchAll(/^([^\s#:-][^:\r\n]*):(?=\s|$)/gm)].map(([, key]) => key));
+  const type = /^type:[ \t]*["']?([^\s"'#]+)/m.exec(header)?.[1];
+  const declared = config.types.find(({ key }) => key === type)?.references ?? [];
+  const items = new Map<string, FieldSuggestion>();
+  const add = (item: FieldSuggestion) => {
+    if (!present.has(item.field) && !items.has(item.field)) {
+      items.set(item.field, item);
+    }
+  };
+  for (const { field, target, isMany } of declared) {
+    add({ field, target, shape: isMany ? 'many' : 'one' });
+  }
+  for (const { path } of listStoryFields(config, type)) {
+    // These hold lists of mappings, which the author lays out.
+    add({ field: path.split('.')[0]! });
+  }
+  const character = config.types.find(({ key }) => key === 'character')?.key ?? '';
+  add({ field: config.nameField });
+  for (const field of [...RESERVED_FIELDS, ...config.searchFields]) {
+    if (!HIDDEN.has(field)) {
+      add(field === 'known_by' ? { field, target: character, shape: 'many' } : { field });
+    }
+  }
+  const query = typed.toLowerCase();
+  return {
+    start,
+    end: offset + /^\w*/.exec(rest)![0].length,
+    items: [...items.values()].filter(({ field }) => field.toLowerCase().includes(query)),
+  };
+}

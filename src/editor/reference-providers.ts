@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { SourcePosition } from '../core/entry-parser';
+import { suggestFields } from '../core/field-suggestions';
 import { findSection } from '../core/headings';
 import { findIdAt, resolveId, suggestReferences } from '../core/reference-lookup';
 import type { IdToken } from '../core/reference-lookup';
@@ -33,6 +34,76 @@ export async function findProject(
   return folder && index && document.version === version ? { folder, index } : undefined;
 }
 
+function suggestFieldNames(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+  index: ProjectIndex,
+): vscode.CompletionList | undefined {
+  const result = suggestFields(document.getText(), document.offsetAt(position), index);
+  if (!result) {
+    return undefined;
+  }
+  const start = document.positionAt(result.start);
+  const range = new vscode.Range(start, document.positionAt(result.end));
+  const typed = document.getText(new vscode.Range(start, position));
+  return new vscode.CompletionList(result.items.map(({ field, target, shape }, order) => {
+    const label = index.config.types.find(({ key }) => key === target)?.label;
+    const item = new vscode.CompletionItem(
+      label ? { label: field, description: label } : field, vscode.CompletionItemKind.Property);
+    item.insertText = new vscode.SnippetString().appendText(field + ': ');
+    if (shape === 'many') {
+      item.insertText.appendText('[').appendTabstop(0).appendText(']');
+    }
+    if (shape) {
+      item.command = { command: 'editor.action.triggerSuggest', title: '' };
+    }
+    item.range = range;
+    item.filterText = typed || field;
+    item.sortText = String(order).padStart(6, '0');
+    return item;
+  }), true);
+}
+
+/** The characters that VS Code itself reacts to. */
+const TRIGGERS = ['[', ' ', ',', '_', '#'];
+
+/**
+ * Shows the suggestions while the author types. VS Code does not do this for Markdown, and the
+ * setting for it would also change every text that has nothing to do with entries.
+ */
+async function suggestWhileTyping(
+  projects: LiveProjects,
+  { document, contentChanges, reason }: vscode.TextDocumentChangeEvent,
+): Promise<void> {
+  const { window, workspace, commands } = vscode;
+  const [change] = contentChanges;
+  if (!change || contentChanges.length > 1 || reason !== undefined ||
+      document.languageId !== 'markdown' || document.uri.scheme !== 'file' ||
+      window.activeTextEditor?.document !== document ||
+      !change.text || /[\r\n]/.test(change.text) || TRIGGERS.includes(change.text) ||
+      !workspace.getConfiguration('editor', document).get('suggestOnTriggerCharacters')) {
+    return;
+  }
+  const project = await findProject(projects, document);
+  if (!project) {
+    return;
+  }
+  const text = document.getText();
+  const offset = change.rangeOffset + change.text.length;
+  const references = suggestReferences(text, offset, project.index);
+  const typed = references && text.slice(references.start, references.end);
+  // An ID that was just accepted needs no more suggestions.
+  const isOpen = references
+    ? references.items.length > 0 && !project.index.entriesById.has(typed!)
+    : (suggestFields(text, offset, project.index)?.items.length ?? 0) > 0;
+  const { selection } = window.activeTextEditor;
+  if (isOpen && window.activeTextEditor.document === document && selection.isEmpty &&
+      document.offsetAt(selection.active) === offset) {
+    // As if VS Code had started it, so an empty list stays silent.
+    await commands.executeCommand('editor.action.triggerSuggest', { auto: true });
+  }
+}
+
 export function registerReferenceProviders(
   context: vscode.ExtensionContext,
   projects: LiveProjects,
@@ -52,10 +123,14 @@ export function registerReferenceProviders(
     languages.registerCompletionItemProvider(MARKDOWN, {
       async provideCompletionItems(document, position) {
         const project = await findProject(projects, document);
-        const result = project &&
-          suggestReferences(document.getText(), document.offsetAt(position), project.index);
-        if (!result) {
+        if (!project) {
           return undefined;
+        }
+        const text = document.getText();
+        const offset = document.offsetAt(position);
+        const result = suggestReferences(text, offset, project.index);
+        if (!result) {
+          return suggestFieldNames(document, position, project.index);
         }
         const start = document.positionAt(result.start);
         const range = new vscode.Range(start, document.positionAt(result.end));
@@ -74,7 +149,10 @@ export function registerReferenceProviders(
         });
         return new vscode.CompletionList(items, true);
       },
-    }, '[', ' ', ',', '_', '#'),
+    }, ...TRIGGERS),
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      void suggestWhileTyping(projects, event).catch(() => undefined);
+    }),
     languages.registerDefinitionProvider(MARKDOWN, {
       async provideDefinition(document, position) {
         const found = await findToken(document, position);
