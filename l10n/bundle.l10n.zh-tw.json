@@ -27,6 +27,7 @@
   "Could not reserve a unique ID. Try creating the entry again.": "無法保留唯一的 ID，請再次嘗試新增條目。",
   "Open a local folder to use Worldbook.": "請先開啟本機資料夾以使用世界書。",
   "Choose a Worldbook project folder": "選擇世界書專案資料夾",
+  "Save Clipboard as Proposal": "將剪貼簿存為待審提案",
   "Save the project configuration before continuing.": "請先儲存專案設定再繼續。",
   "Worldbook: {0} is ready. Added {1} files. Existing files were preserved.": "世界書：{0} 已就緒。新增 {1} 個檔案，既有檔案均已保留。",
   "Worldbook: Indexed {0} entries in {1}. Files with problems: {2}.": "世界書：已為 {1} 的 {0} 份條目建立索引。有問題的檔案：{2}。",

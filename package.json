@@ -192,7 +192,8 @@
       {
         "command": "worldbook.saveProposal",
         "title": "%saveProposal%",
-        "category": "Worldbook"
+        "category": "Worldbook",
+        "icon": "$(add)"
       },
       {
         "command": "worldbook.openReplyFormat",
@@ -377,6 +378,11 @@
         {
           "command": "worldbook.exportContext",
           "when": "view == worldbook.context",
+          "group": "navigation"
+        },
+        {
+          "command": "worldbook.saveProposal",
+          "when": "view == worldbook.proposals",
           "group": "navigation"
         }
       ],

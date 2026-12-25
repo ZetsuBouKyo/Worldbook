@@ -21,7 +21,12 @@ export interface ProposalItemNode {
   index?: ProjectIndex;
 }
 
-export type ProposalNode = ProposalFileNode | ProposalItemNode;
+/** Saves another reply. The link of the empty list disappears with the first proposal. */
+export interface ProposalSaveNode {
+  kind: 'save';
+}
+
+export type ProposalNode = ProposalFileNode | ProposalItemNode | ProposalSaveNode;
 
 const EXCERPT_LENGTH = 40;
 
@@ -81,9 +86,12 @@ export class ProposalView implements vscode.TreeDataProvider<ProposalNode> {
       const files = folder?.uri.scheme === 'file'
         ? await listProposals(folder).catch(() => [])
         : [];
-      return files.map((file): ProposalFileNode => ({ kind: 'file', file }));
+      // An empty list has to stay empty, or VS Code hides its explanation.
+      return files.length
+        ? [...files.map((file): ProposalFileNode => ({ kind: 'file', file })), { kind: 'save' }]
+        : [];
     }
-    if (node.kind === 'item') {
+    if (node.kind !== 'file') {
       return [];
     }
     const { file } = node;
@@ -94,6 +102,12 @@ export class ProposalView implements vscode.TreeDataProvider<ProposalNode> {
 
   getTreeItem(node: ProposalNode): vscode.TreeItem {
     const { l10n, ThemeIcon, TreeItem, TreeItemCollapsibleState: State } = vscode;
+    if (node.kind === 'save') {
+      const item = new TreeItem(l10n.t('Save Clipboard as Proposal'));
+      item.iconPath = new ThemeIcon('add');
+      item.command = { command: 'worldbook.saveProposal', title: String(item.label) };
+      return item;
+    }
     const { file } = node;
     if (node.kind === 'file') {
       const { proposal } = file;

@@ -51,7 +51,14 @@ async function checkImpact(root: string, views: WorldbookViews): Promise<void> {
   const labels = async () => (await read(impact, undefined, 1)) as string[];
   strictEqual((await labels()).some((label) => label.startsWith('Direct references (')), true);
   strictEqual((await labels()).some((label) => label.startsWith('Indirect, layer 2 (')), true);
-  const before = (await getSnapshot(views))!.result.items.map(({ entry }) => entry.id);
+  const listBackground = async () =>
+    (await getSnapshot(views))!.result.items.map(({ entry }) => entry.id);
+  // The background follows the editor after a short delay.
+  for (let attempt = 0; attempt < 50 && !(await listBackground()).length; attempt++) {
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  const before = await listBackground();
+  ok(before.length);
 
   // The setting is the default, and the list can differ from it for the moment.
   await settings.update('impact.depth', 1, vscode.ConfigurationTarget.Workspace);
@@ -144,7 +151,9 @@ async function checkReview(root: string, views: WorldbookViews): Promise<void> {
   await mark('守夜人記下每晚的燈。', { kind: 'new', name: '守夜人' });
   await mark('燈塔熄滅前，守夜人已經離開。', { kind: 'change', target: EVENT });
   await mark('也許信是假的。', { kind: 'assumption' });
-  const [file] = await proposals.getChildren();
+  const [file, ...rest] = await proposals.getChildren();
+  deepStrictEqual(rest, [{ kind: 'save' }]);
+  strictEqual(proposals.getTreeItem(rest[0]!).command?.command, 'worldbook.saveProposal');
   const items = async () => (await proposals.getChildren((await proposals.getChildren())[0]))
     .filter((node) => node.kind === 'item');
   strictEqual(proposals.getTreeItem(file!).description, 'To review · 3 of 3 not decided');
