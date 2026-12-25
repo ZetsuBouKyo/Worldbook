@@ -8,6 +8,7 @@
 |---|---|---|
 | `.worldbook/config.yaml` | 專案設定 | 必要 |
 | `.worldbook/templates/` | 新條目使用的 Markdown 範本，檔名對應各類型的 `template` | 必要 |
+| `.worldbook/templates/reply-format.md` | 附在交付文字最後的[回覆格式](guide.md#設定-ai-的回覆格式)，可省略 | 依需要 |
 | `.worldbook/used-ids/` | 每個空檔案代表一個已保留的 ID，刪除條目後也請保留 | 必要 |
 | `.worldbook/memo.md` | 創作備忘 | 必要 |
 | `notes/` | 條目原稿，實際位置由設定檔決定 | 必要 |
@@ -60,6 +61,27 @@ types:
     prefix: pln
     directory: notes/content/planets
 ```
+
+### 組織與關係
+
+新專案內建「組織」類型。0.2 以前建立的專案請先執行「初始化專案」補回 `organization.md` 範本，再把以下內容加入設定檔，其中 `organizations` 放在角色的 `references`。
+
+```yaml
+  organization:
+    template: organization.md
+    label: 組織
+    prefix: org
+    directory: notes/content/organizations
+```
+
+```yaml
+    references:
+      organizations: {target: organization, many: true}
+```
+
+類型名稱須為 `organization`，欄位須為 `organizations`，組織頁才會列出成員。
+
+同時宣告 `from` 與 `to` 兩個引用欄位的類型視為關係，側欄會顯示方向與對象。關係條目可另填 `kind`，例如 `kind: 信任`。
 
 ### 圖片路徑
 
@@ -119,6 +141,7 @@ countries: [cty_f3w8ma2k7d9p]
 | `aliases` | 別名清單，可搜尋，也會在文字中命中 |
 | `former_names` | 舊名清單，只供搜尋，不會自動命中 |
 | `keywords` | 文字出現這些詞時列為創作背景的候選。單一個字不會自動觸發 |
+| `tags` | 標籤清單，只供[篩選](guide.md#依分類搜尋)，不會在文字中命中。也可只寫一個標籤 |
 | `summary`、`summary_short` | 摘要與短摘要，空間不足時可替代全文 |
 | `summary_hash` | 由「確認此條目的摘要」寫入，請勿手改。原文變動後會標示摘要過期 |
 | `visibility` | `author` 或 `player`，未填視為 `author`。目前只檢查填寫是否有效 |
@@ -128,6 +151,16 @@ countries: [cty_f3w8ma2k7d9p]
 其他欄位可自由增加，工具會原樣保留。其中符合工具產生格式且找得到條目的 ID [也算引用](guide.md#顯示名稱與相關條目)，巢狀欄位也一樣。自訂 ID 須放在 `references` 宣告的欄位才算。列入 `search_fields` 的欄位可供搜尋，每欄填一段文字。YAML 有誤時該檔暫不索引，並在「問題」面板指出位置，原稿不會被改寫。
 
 內文以 `[[ID]]` 或 `[[ID|顯示文字]]` 連到其他條目，找不到對象時會在「問題」面板提示。ID 後可用 `#` 加上章節標題，例如 `[[ID#外貌]]` 或 `[[ID#外貌|顯示文字]]`，第一個 `#` 之前是 ID。章節須是以 `#` 標示的標題，比對時忽略首尾空白與英文大小寫，標題含有 `|`、`[` 或 `]` 時無法連結。標題以「猜想」或 `Guesses` 開頭的小節，以及 HTML 註解，不會進入交付內容。
+
+## 提案檔
+
+審閱結果記在 `notes/proposals/` 各檔的開頭欄位，由工具寫入，也可以自行修改。
+
+| 欄位 | 說明 |
+|---|---|
+| `proposal_status` | `pending`、`reviewed`、`rejected`，依序為待審、已審閱、否決 |
+| `sources` | 保存時背景條目的 ID 與指紋，用來判斷原稿後來是否改過 |
+| `items` | 標記的段落。`kind` 為 `new`、`change`、`assumption` 或 `impact`，`text` 是段落原文，`decision` 為 `adopted`、`adapted`、`idea` 或 `rejected`，未填表示尚未決定。另記錄日期 `decided`、更動對象 `target`、對象當時的狀態 `target_status` 與建立的草稿 `entry` |
 
 ## 匯出檔
 

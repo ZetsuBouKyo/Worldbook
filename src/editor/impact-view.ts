@@ -100,7 +100,6 @@ export class ImpactView implements vscode.TreeDataProvider<ImpactNode> {
   /** Keeps showing this entry while the author opens others from the list. */
   async show({ folder, entry }: ProjectEntry, oldName?: string): Promise<void> {
     this.target = { folder, path: entry.path, id: entry.id, oldName };
-    this.view.description = getEntryLabel(entry);
     this.changed.fire();
     await vscode.commands.executeCommand('worldbook.impact.focus');
   }
@@ -199,6 +198,8 @@ export class ImpactView implements vscode.TreeDataProvider<ImpactNode> {
     if (!entry) {
       return [{ kind: 'message', label: l10n.t('This entry no longer exists.') }];
     }
+    // The name can change while the list stays open.
+    this.view.description = getEntryLabel(entry);
     const project: ProjectEntry = { folder: target.folder, index, entry };
     const layers = findImpact(index, entry, this.getDepth());
     const seen = new Set([entry.path, ...layers.flat().map((item) => item.entry.path)]);

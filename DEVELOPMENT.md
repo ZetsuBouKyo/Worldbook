@@ -54,6 +54,8 @@ npm run test:integration
 | `npm run benchmark` | D4 | 在實際主機以 1,000 與 10,000 份合成文件各量測五輪，列出中位數與範圍。只記錄結果，不設通過門檻。 |
 | `npm run package:vsix` | D5 | 用專案鎖定的[打包工具](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)建立本機 VSIX，核對版本與內容，不自動發布。 |
 
+主機測試的「復原」步驟依賴視窗焦點，執行時請勿同時開啟其他測試視窗。
+
 測試指令必須回報執行、失敗與略過數量。必要案例失敗時回傳非零結束碼。零案例或必要案例未執行時不得判為通過。
 
 ### 打包與檢查

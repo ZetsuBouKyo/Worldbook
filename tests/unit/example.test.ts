@@ -7,17 +7,24 @@ import { buildContext } from '../../src/context/build-context';
 import { renderContext } from '../../src/context/render-context';
 import { getParagraphAt } from '../../src/context/scan';
 import { chooseEntry, createTask } from '../../src/context/task';
+import { readFrontMatter } from '../../src/core/entry';
 import { searchEntries } from '../../src/core/entry-search';
+import { filterEntries } from '../../src/core/entry-filter';
 import { findImageOwners, planImageSearch } from '../../src/core/image-rules';
 import { findFrontMatterIds } from '../../src/core/front-matter-ids';
 import { findSection } from '../../src/core/headings';
 import { markLinks } from '../../src/core/preview-links';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
+import { readProposal } from '../../src/core/proposal';
 import { readProperties } from '../../src/core/properties';
 import type { Property } from '../../src/core/properties';
 import { suggestReferences } from '../../src/core/reference-lookup';
 import { findRelatedEntries } from '../../src/core/related-entries';
+import { renameEntry } from '../../src/core/rename';
 import { hashBody } from '../../src/core/summary-hash';
+import { findTextMentions } from '../../src/core/text-mentions';
+import { findImpact, findInformed } from '../../src/narrative/impact';
+import { groupRelations } from '../../src/narrative/relations';
 import { createEntry, TemplateMissingError } from '../../src/editor/entry-files';
 import { findImages } from '../../src/editor/image-files';
 import { readProject } from '../../src/editor/project-files';
@@ -178,4 +185,41 @@ test('the steps of the example about undeclared references give the described re
   }, index.config));
   deepStrictEqual(buildProjectIndex(root, index.config, files).problems.map((file) =>
     file.diagnostics.map(({ code }) => code)), [['field-id-unresolved']]);
+});
+
+test('the steps of the example about maintenance give the described results', async () => {
+  const index = (await new ProjectIndexes().get('examples/clock-tower'))!;
+  const find = (name: string) => index.entries.find((entry) => entry.name === name)!;
+  const names = (entries: readonly { name: string }[]) => entries.map(({ name }) => name).sort();
+  const layers = (name: string, depth: number) => findImpact(index, find(name), depth)
+    .map((layer) => names(layer.map(({ entry }) => entry)));
+  deepStrictEqual(layers('守夜會', 2), [
+    ['修鐘人', '賣燈人'], ['停擺之夜', '沒有賣出的燈', '第十二聲', '賣燈人等著修鐘人'],
+  ]);
+  deepStrictEqual(layers('守夜會', Infinity)[2], ['停鐘的人', '收燈的規矩', '敲鐘的規矩']);
+  strictEqual(layers('守夜會', Infinity).length, 3);
+  ok(findImpact(index, find('守夜會'), 1)[0]!.every(({ more }) => more > 0));
+  const event = find('停擺之夜');
+  deepStrictEqual(names(findInformed(index, event)), ['修鐘人', '賣燈人']);
+
+  const text = readFileSync(join('examples/clock-tower', event.path), 'utf8');
+  const change = renameEntry(text, {
+    nameField: 'name_zh_tw', name: '第十一聲', nameStatus: 'confirmed', formerName: event.name,
+  })!;
+  const renamed = text.slice(0, change.start) + change.text + text.slice(change.end);
+  strictEqual(readFrontMatter(renamed)!.body, event.body);
+  deepStrictEqual(findTextMentions(index.entries, [event.name], () => ['name_zh_tw'])
+    .map(({ entry, place }) => [entry.name, place]).sort(),
+  [['修鐘人', 'link'], ['停擺之夜', 'heading'], ['第十二聲', 'link']]);
+
+  deepStrictEqual(names(filterEntries(index, { tags: ['夜市'] })), ['守夜會', '賣燈人']);
+  deepStrictEqual(names(filterEntries(index, { tags: ['夜市'], types: ['character'] })), ['賣燈人']);
+  deepStrictEqual(names(groupRelations(index, find('守夜會')).members), ['修鐘人', '賣燈人']);
+  deepStrictEqual(groupRelations(index, find('修鐘人')).relationships.map((item) =>
+    [item.kind, item.isOutgoing, ...names(item.others)]), [['等待', false, '賣燈人']]);
+
+  const proposal = readFileSync('examples/clock-tower/notes/proposals/20260112-210000.md', 'utf8');
+  deepStrictEqual(readProposal(proposal), { status: 'pending', items: [], sources: {} });
+  strictEqual(find('停擺之夜').status, 'spec');
+  strictEqual(find('點燈童'), undefined);
 });
