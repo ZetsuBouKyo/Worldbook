@@ -24,7 +24,11 @@ import { renameEntry } from '../../src/core/rename';
 import { hashBody } from '../../src/core/summary-hash';
 import { findTextMentions } from '../../src/core/text-mentions';
 import { findImpact, findInformed } from '../../src/narrative/impact';
+import { findReadings } from '../../src/narrative/reading-order';
 import { groupRelations } from '../../src/narrative/relations';
+import { checkRequirements, findAppearances, findFirstReveals } from '../../src/narrative/scenes';
+import { checkStory } from '../../src/narrative/story-check';
+import { findStoryOrder } from '../../src/narrative/story-order';
 import { createEntry, TemplateMissingError } from '../../src/editor/entry-files';
 import { findImages } from '../../src/editor/image-files';
 import { readProject } from '../../src/editor/project-files';
@@ -222,4 +226,68 @@ test('the steps of the example about maintenance give the described results', as
   deepStrictEqual(readProposal(proposal), { status: 'pending', items: [], sources: {} });
   strictEqual(find('停擺之夜').status, 'spec');
   strictEqual(find('點燈童'), undefined);
+});
+
+/** Loads an example, after changing the text of some entries. */
+async function loadStory(name: string, edits: Record<string, (text: string) => string> = {}) {
+  const root = 'examples/' + name;
+  const { config, entries } = (await new ProjectIndexes().get(root))!;
+  const index = buildProjectIndex(root, config, entries.map((entry) => {
+    const text = readFileSync(join(root, entry.path), 'utf8');
+    return parseEntryFile({ path: entry.path, text: edits[entry.name]?.(text) ?? text }, config);
+  }));
+  const get = (title: string) => index.entries.find((entry) => entry.name === title)!;
+  const codes = [...index.problems, ...checkStory(index)].flatMap(({ path, diagnostics }) =>
+    diagnostics.map(({ code }) => index.entries.find((entry) => entry.path === path)!.name + ' ' + code));
+  const seen = (title: string, other: string) =>
+    findReadings(index, get(title)).map(({ getSeen }) => getSeen(get(other))).join();
+  return { index, get, codes, seen };
+}
+
+test('the steps of the example with one reading order give the described results', async () => {
+  const { index, get, codes, seen } = await loadStory('tide-letters');
+  deepStrictEqual(codes, []);
+  // The second chapter looks back, so the story order differs from the reading order.
+  strictEqual(seen('離港的夜晚', '空信箱'), 'always');
+  deepStrictEqual(findStoryOrder(index, get('弟弟離港')).later.map(({ name }) => name),
+    ['送信人不再送信', '拆開紅色信封']);
+  deepStrictEqual(findAppearances(index, get('弟弟離港')).map(({ chapter, scene }) =>
+    [chapter.name, scene.heading!.text]), [['離港的夜晚', '碼頭']]);
+  deepStrictEqual(checkRequirements(index, get('退潮')).map(({ isCertain }) => isCertain), [true]);
+  deepStrictEqual(findFirstReveals(index, get('弟弟是自願離開的'))
+    .map(({ chapter }) => chapter.name), ['退潮']);
+  const result = buildContext(index, {
+    ...createTask('new-chapter'), position: get('空信箱').id,
+    pinned: [get('弟弟是自願離開的').id],
+  }, { text: '' });
+  deepStrictEqual(result.items.filter(({ notices }) => notices.includes('revealed-later'))
+    .map(({ entry }) => entry.name), ['弟弟是自願離開的']);
+
+  const moved = await loadStory('tide-letters', {
+    退潮信: (text) => text.replace(/chapters: \[(\S+), (\S+), (\S+)\]/, 'chapters: [$3, $1, $2]'),
+  });
+  deepStrictEqual(moved.codes, ['退潮 requirement-uncertain', '紅色信封的寄件人 storyline-early']);
+  const open = await loadStory('tide-letters',
+    { 退潮: (text) => text.replace(/ {4}pays_off.*\n/, '') });
+  deepStrictEqual(open.codes, ['紅色信封的寄件人 storyline-unresolved']);
+  const circle = await loadStory('tide-letters', {
+    弟弟離港: (text) => text.replace('status: draft', 'status: draft\nafter: [evt_6x3dm8w2kq7t]'),
+  });
+  deepStrictEqual(circle.codes, ['弟弟離港 story-order-cycle']);
+});
+
+test('the steps of the example with free chapters give the described results', async () => {
+  const { index, get, codes, seen } = await loadStory('two-harbors');
+  deepStrictEqual(codes, []);
+  strictEqual(seen('起霧的碼頭', '失憶的船員'), 'maybe');
+  strictEqual(seen('第二場霧', '失憶的船員'), 'always');
+  strictEqual(seen('第二場霧', '燈塔的名單'), 'maybe');
+  strictEqual(seen('第二場霧', '兩座港口'), 'never');
+  strictEqual(get('第二場霧').story!.unlockNote, '持有霧港的船牌');
+  // An event can follow itself from an earlier loop, because that field is no story order.
+  deepStrictEqual(findStoryOrder(index, get('霧再次升起')).earlier.map(({ name }) => name), ['船員落海']);
+  const unlocked = await loadStory('two-harbors', {
+    兩座港口: (text) => text.replace(', chp_7x4kq9t3dw8m', ''),
+  });
+  deepStrictEqual(unlocked.codes, ['兩座港口 requirement-uncertain']);
 });

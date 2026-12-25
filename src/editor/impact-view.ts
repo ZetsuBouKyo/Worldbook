@@ -62,8 +62,10 @@ interface Target {
   oldName?: string;
 }
 
-function describePlace({ kind, field }: Pick<Dependence, 'kind' | 'field'>): string {
-  return kind === 'link' ? vscode.l10n.t('Link in the text') : field ?? '';
+function describePlace({ kind, field, scene }: Dependence): string {
+  return kind === 'link'
+    ? vscode.l10n.t('Link in the text')
+    : [field, scene].filter(Boolean).join(' · ');
 }
 
 function describeMention({ place, field = '' }: TextMention): string {

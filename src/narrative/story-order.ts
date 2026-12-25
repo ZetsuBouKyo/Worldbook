@@ -1,0 +1,178 @@
+import type { SourcePosition } from '../core/entry-parser';
+import type { IndexedEntry, ProjectIndex } from '../core/project-index';
+import { resolveId } from '../core/reference-lookup';
+
+/** The author's statement that one entry happens after another. */
+export interface OrderLink extends SourcePosition {
+  /** The later entry, which holds the statement. */
+  from: IndexedEntry;
+  field: string;
+  to: IndexedEntry;
+}
+
+export interface StoryOrder {
+  /** Nearest first. */
+  earlier: IndexedEntry[];
+  later: IndexedEntry[];
+  /** Entries of the same type that nothing compares with this one. */
+  undecided: IndexedEntry[];
+}
+
+interface OrderGraph {
+  before: ReadonlyMap<string, readonly OrderLink[]>;
+  after: ReadonlyMap<string, readonly OrderLink[]>;
+}
+
+const cache = new WeakMap<ProjectIndex, OrderGraph>();
+
+function push<T>(map: Map<string, T[]>, key: string, value: T): void {
+  const values = map.get(key);
+  if (values) {
+    values.push(value);
+  } else {
+    map.set(key, [value]);
+  }
+}
+
+/** Files and not IDs identify entries here, because several files can share an ID. */
+function getGraph(index: ProjectIndex): OrderGraph {
+  const known = cache.get(index);
+  if (known) {
+    return known;
+  }
+  const fields = new Map(index.config.types.map(({ key, references }) =>
+    [key, new Set(references.filter((item) => item.isStoryOrder).map(({ field }) => field))]));
+  const before = new Map<string, OrderLink[]>();
+  const after = new Map<string, OrderLink[]>();
+  for (const from of index.entries) {
+    for (const { field, target, values } of from.references) {
+      if (!fields.get(from.type ?? '')?.has(field)) {
+        continue;
+      }
+      for (const { id, line, column } of values) {
+        for (const to of resolveId(index, { id, target })) {
+          if (to.type === from.type) {
+            const link = { from, field, to, line, column };
+            push(before, from.path, link);
+            push(after, to.path, link);
+          }
+        }
+      }
+    }
+  }
+  const graph = { before, after };
+  cache.set(index, graph);
+  return graph;
+}
+
+export function hasStoryOrder(index: ProjectIndex, type: string | undefined): boolean {
+  return index.config.types.some(({ key, references }) =>
+    key === type && references.some(({ isStoryOrder }) => isStoryOrder));
+}
+
+function follow(
+  links: ReadonlyMap<string, readonly OrderLink[]>, start: IndexedEntry, end: 'from' | 'to',
+): Map<string, IndexedEntry> {
+  const found = new Map<string, IndexedEntry>();
+  const queue = [start];
+  for (let next = 0; next < queue.length; next++) {
+    for (const link of links.get(queue[next]!.path) ?? []) {
+      if (!found.has(link[end].path)) {
+        found.set(link[end].path, link[end]);
+        queue.push(link[end]);
+      }
+    }
+  }
+  return found;
+}
+
+/** Compares an entry with all others of its type, using only what the authors wrote down. */
+export function findStoryOrder(index: ProjectIndex, entry: IndexedEntry): StoryOrder {
+  const { before, after } = getGraph(index);
+  const earlier = follow(before, entry, 'to');
+  const later = follow(after, entry, 'from');
+  // Inside a circle an entry is both earlier and later, so nothing is certain about it.
+  const isSure = (sure: ReadonlyMap<string, IndexedEntry>, other: typeof sure) =>
+    [...sure.values()].filter(({ path }) => path !== entry.path && !other.has(path));
+  const result = { earlier: isSure(earlier, later), later: isSure(later, earlier) };
+  const compared = new Set([...result.earlier, ...result.later, entry]);
+  return {
+    ...result,
+    undecided: index.entries.filter((other) => other.type === entry.type && !compared.has(other)),
+  };
+}
+
+/** Shortest way back to the start, if there is one. */
+function findCircle(
+  graph: OrderGraph, start: IndexedEntry, isDone: (path: string) => boolean,
+): OrderLink[] | undefined {
+  const cameBy = new Map<string, OrderLink | undefined>([[start.path, undefined]]);
+  const queue = [start.path];
+  for (let next = 0; next < queue.length; next++) {
+    for (const link of graph.before.get(queue[next]!) ?? []) {
+      const { path } = link.to;
+      if (path === start.path) {
+        const circle = [link];
+        for (let step = cameBy.get(link.from.path); step; step = cameBy.get(step.from.path)) {
+          circle.unshift(step);
+        }
+        return circle;
+      }
+      if (!cameBy.has(path) && !isDone(path)) {
+        cameBy.set(path, link);
+        queue.push(path);
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Removes, one by one, the entries that lead nowhere in one direction. */
+function trim(
+  entries: readonly IndexedEntry[],
+  links: ReadonlyMap<string, readonly OrderLink[]>,
+  back: ReadonlyMap<string, readonly OrderLink[]>,
+  end: 'from' | 'to',
+): IndexedEntry[] {
+  const isIn = new Set(entries.map(({ path }) => path));
+  const start = end === 'to' ? 'from' : 'to';
+  const open = new Map(entries.map(({ path }) =>
+    [path, (links.get(path) ?? []).filter((link) => isIn.has(link[end].path)).length]));
+  const queue = entries.filter(({ path }) => !open.get(path)).map(({ path }) => path);
+  for (let next = 0; next < queue.length; next++) {
+    isIn.delete(queue[next]!);
+    for (const link of back.get(queue[next]!) ?? []) {
+      const { path } = link[start];
+      const count = open.get(path);
+      if (count) {
+        open.set(path, count - 1);
+        if (count === 1) {
+          queue.push(path);
+        }
+      }
+    }
+  }
+  return entries.filter(({ path }) => isIn.has(path));
+}
+
+/** Lists circles, in which every entry would have to happen after itself. */
+export function findOrderCircles(index: ProjectIndex): OrderLink[][] {
+  const graph = getGraph(index);
+  // What has no earlier or no later entry cannot be part of a circle, so a long and correct
+  // story costs a single pass.
+  const rest = trim(trim(index.entries, graph.before, graph.after, 'to'),
+    graph.after, graph.before, 'from');
+  const open = new Set(rest.map(({ path }) => path));
+  const circles: OrderLink[][] = [];
+  const done = new Set<string>();
+  for (const entry of rest) {
+    if (!done.has(entry.path)) {
+      const circle = findCircle(graph, entry, (path) => !open.has(path));
+      circle?.forEach(({ from }) => done.add(from.path));
+      if (circle) {
+        circles.push(circle);
+      }
+    }
+  }
+  return circles;
+}

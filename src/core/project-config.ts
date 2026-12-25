@@ -8,6 +8,10 @@ export interface EntryReference {
   field: string;
   target: string;
   isMany: boolean;
+  /** The entries in this field happen before the entry that holds it. */
+  isStoryOrder?: true;
+  /** Readers go through the entries in this field from first to last. */
+  isReadingOrder?: true;
 }
 
 export interface EntryType {
@@ -58,6 +62,16 @@ function text(value: unknown, field: string): string {
   return value.trim();
 }
 
+// Paths of the fields that story-fields.ts reads from entries with a reading order.
+const READ_FIELDS: readonly string[] = ['scenes', 'unlock', 'unlock_note', 'requires'];
+
+function flag(value: unknown, field: string): boolean {
+  if (value !== undefined && typeof value !== 'boolean') {
+    throw new ConfigError(field);
+  }
+  return value === true;
+}
+
 function references(value: unknown, owner: string): EntryReference[] {
   if (value === undefined) {
     return [];
@@ -69,10 +83,22 @@ function references(value: unknown, owner: string): EntryReference[] {
     if (RESERVED_FIELDS.includes(field) || field.includes('.')) {
       throw new ConfigError(name);
     }
-    if (data.many !== undefined && typeof data.many !== 'boolean') {
-      throw new ConfigError(name + '.many');
+    const target = text(data.target, name + '.target');
+    const isMany = flag(data.many, name + '.many');
+    const isStoryOrder = flag(data.story_order, name + '.story_order');
+    const isReadingOrder = flag(data.reading_order, name + '.reading_order');
+    // Earlier and later only compare entries of one type.
+    if (isStoryOrder && target !== owner) {
+      throw new ConfigError(name + '.story_order');
     }
-    return { field, target: text(data.target, name + '.target'), isMany: data.many === true };
+    if (isReadingOrder && !isMany) {
+      throw new ConfigError(name + '.reading_order');
+    }
+    return {
+      field, target, isMany,
+      ...(isStoryOrder ? { isStoryOrder } : {}),
+      ...(isReadingOrder ? { isReadingOrder } : {}),
+    };
   });
 }
 
@@ -174,8 +200,14 @@ export function parseProjectConfig(source: string): ProjectConfig {
       if (reference.field === nameField || searchKeys.includes(reference.field)) {
         throw new ConfigError(field);
       }
-      if (!types.some((candidate) => candidate.key === reference.target)) {
+      const target = types.find((candidate) => candidate.key === reference.target);
+      if (!target) {
         throw new ConfigError(field + '.target');
+      }
+      const taken = reference.isReadingOrder &&
+        target.references.find((other) => READ_FIELDS.includes(other.field));
+      if (taken) {
+        throw new ConfigError(target.key + '.references.' + taken.field);
       }
     }
   }

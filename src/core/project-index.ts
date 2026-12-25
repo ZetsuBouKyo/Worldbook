@@ -28,6 +28,20 @@ export type ProjectDiagnosticCode =
   | 'duplicate-id'
   | 'reference-missing'
   | 'reference-type-mismatch'
+  /** A scene names a heading that the text does not have, or has more than once. */
+  | 'scene-heading-missing'
+  | 'scene-heading-repeated'
+  /** The text shows the scenes in another order than the list. */
+  | 'scene-order-differs'
+  /** Checks of the whole story, which narrative/story-check.ts adds. */
+  | 'story-order-cycle'
+  | 'unlock-cycle'
+  | 'requirement-unpresented'
+  | 'requirement-uncertain'
+  | 'clue-scene-missing'
+  | 'storyline-unresolved'
+  | 'storyline-unplanted'
+  | 'storyline-early'
   /** An ID in an undeclared field, with the prefix of a type but without an entry. */
   | 'field-id-unresolved'
   /** A link to a generated ID, which only fits a lost entry or a typing error. */
@@ -45,9 +59,11 @@ export interface ProjectDiagnostic extends Omit<EntryDiagnostic, 'code'> {
   id?: string;
   /** Heading that was not found. The position points to it instead of the ID. */
   section?: string;
+  /** Names of the entries that the message talks about, in order. */
+  names?: string[];
   /** Entry type required by the reference field. */
   target?: string;
-  /** Other entries using the same ID. */
+  /** Other places that belong to the problem, such as entries using the same ID. */
   related?: (SourcePosition & { path: string })[];
 }
 
@@ -82,6 +98,37 @@ export function listUndeclaredReferences(
   return entry.undeclared.filter(({ id }) => index.entriesById.has(id));
 }
 
+/** Compares the list of scenes with the headings of the text. The list stays right. */
+function checkScenes({ story, headings }: IndexedEntry): ProjectDiagnostic[] {
+  const diagnostics: ProjectDiagnostic[] = [];
+  const key = (text: string) => text.trim().toLowerCase();
+  const seen = new Set<string>();
+  let last = -1;
+  let isOrdered = true;
+  for (const { heading } of story?.scenes ?? []) {
+    if (!heading) {
+      continue;
+    }
+    const { text: section, line, column } = heading;
+    const report = (code: ProjectDiagnosticCode) =>
+      diagnostics.push({ code, field: 'scenes', section, line, column });
+    const matches = headings.flatMap(({ text }, position) =>
+      key(text) === key(section) ? [position] : []);
+    if (!matches.length) {
+      report('scene-heading-missing');
+    } else if (matches.length > 1 || seen.has(key(section))) {
+      report('scene-heading-repeated');
+    } else if (matches[0]! < last && isOrdered) {
+      // The first scene out of place is enough. Every later one would only repeat it.
+      isOrdered = false;
+      report('scene-order-differs');
+    }
+    last = Math.max(last, matches[0] ?? last);
+    seen.add(key(section));
+  }
+  return diagnostics;
+}
+
 function checkRelations(
   entry: IndexedEntry,
   config: ProjectConfig,
@@ -102,15 +149,15 @@ function checkRelations(
   if (!isLinkableId(entry.id)) {
     diagnostics.push({ code: 'id-not-linkable', field: 'id', id: entry.id, ...entry.idPosition });
   }
-  for (const { field, target, values } of entry.references) {
+  for (const { field, target, values, isText } of entry.references) {
     for (const { id, line, column } of values) {
       const matches = entriesById.get(id);
       if (!matches) {
         // A damaged file named after the ID reports its own problem; do not repeat it here.
-        if (!unidentified.has(id)) {
+        if (!unidentified.has(id) && (!isText || isGeneratedId(id))) {
           diagnostics.push({ code: 'reference-missing', field, id, target, line, column });
         }
-      } else if (matches.every(({ type }) => type !== undefined && type !== target)) {
+      } else if (target && matches.every(({ type }) => type !== undefined && type !== target)) {
         diagnostics.push({ code: 'reference-type-mismatch', field, id, target, line, column });
       }
     }
@@ -144,6 +191,7 @@ function checkRelations(
       });
     }
   }
+  diagnostics.push(...checkScenes(entry));
   return diagnostics;
 }
 

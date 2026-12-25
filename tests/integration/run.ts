@@ -37,6 +37,13 @@ test('review the effects of a change, a rename and a proposal', () =>
     return root;
   }));
 
+test('show the place of an entry in the story', () =>
+  runInHost('integration/story.test.js', 'en', (profile) => {
+    const root = join(profile, 'two-harbors');
+    cpSync('examples/two-harbors', root, { recursive: true });
+    return root;
+  }));
+
 // One orange pixel.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64');

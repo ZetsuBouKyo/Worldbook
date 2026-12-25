@@ -2,6 +2,7 @@ import { join, relative } from 'node:path';
 import * as vscode from 'vscode';
 import { ConfigError } from '../core/project-config';
 import type { ProjectDiagnostic, ProjectIndex } from '../core/project-index';
+import { checkStory } from '../narrative/story-check';
 import { ProjectIndexes } from './project-indexes';
 
 const UPDATE_DELAY_MS = 200;
@@ -9,15 +10,18 @@ const UPDATE_DELAY_MS = 200;
 const WARNINGS: readonly ProjectDiagnostic['code'][] = [
   'front-matter-missing', 'field-invalid', 'type-unknown',
   'reference-missing', 'reference-type-mismatch', 'link-missing',
+  'requirement-unpresented', 'requirement-uncertain',
 ];
 
 const NOTES: readonly ProjectDiagnostic['code'][] = [
   'field-id-unresolved', 'link-unresolved', 'section-missing', 'id-not-linkable',
+  'scene-heading-missing', 'scene-heading-repeated', 'scene-order-differs', 'clue-scene-missing',
+  'storyline-unresolved', 'storyline-unplanted', 'storyline-early',
 ];
 
 function describe(diagnostic: ProjectDiagnostic): string {
   const { l10n } = vscode;
-  const { code, field = '', id = '', section = '', target = '', yamlCode = '' } = diagnostic;
+  const { code, field = '', id = '', section = '', target = '', yamlCode = '', names = [] } = diagnostic;
   switch (code) {
     case 'front-matter-missing':
       return l10n.t('This file has no YAML front matter, so it is not indexed.');
@@ -57,6 +61,32 @@ function describe(diagnostic: ProjectDiagnostic): string {
     case 'id-not-linkable':
       return l10n.t('Links in the text cannot use the ID "{0}", because "#", "|", "[" and "]" ' +
         'are part of the link syntax. Reference fields still work.', id);
+    case 'scene-heading-missing':
+      return l10n.t('The text has no heading "{0}" for this scene.', section);
+    case 'scene-heading-repeated':
+      return l10n.t('The heading "{0}" is used more than once, so the scene is not clear.', section);
+    case 'scene-order-differs':
+      return l10n.t('The scene "{0}" comes earlier in the text than in the list. ' +
+        'The order of the list counts.', section);
+    case 'story-order-cycle':
+      return l10n.t('These entries would have to happen after themselves: {0}', names.join(' → '));
+    case 'unlock-cycle':
+      return l10n.t('Readers can never start these chapters, because each one waits for the ' +
+        'next: {0}', names.join(' → '));
+    case 'requirement-unpresented':
+      return l10n.t('Readers must know "{0}", but no scene shows it.', names[0] ?? id);
+    case 'requirement-uncertain':
+      return l10n.t('Readers must know "{0}", but may not have seen a scene that shows it.',
+        names[0] ?? id);
+    case 'clue-scene-missing':
+      return l10n.t('The entry "{0}" has no scene with the heading "{1}".', id, section);
+    case 'storyline-unresolved':
+      return l10n.t('The storyline "{0}" has clues, but nothing resolves it yet.', names[0] ?? id);
+    case 'storyline-unplanted':
+      return l10n.t('The storyline "{0}" is resolved, but has no clues.', names[0] ?? id);
+    case 'storyline-early':
+      return l10n.t('Readers may see how the storyline "{0}" ends before any clue.',
+        names[0] ?? id);
   }
 }
 
@@ -172,10 +202,12 @@ class LiveProject {
       const index = await work();
       if (generation === this.generation) {
         this.diagnostics.clear();
-        this.diagnostics.set((index?.problems ?? []).map(({ path, diagnostics }) => [
-          vscode.Uri.file(join(this.root, path)),
-          diagnostics.map((item) => toDiagnostic(this.root, item)),
-        ]));
+        // Setting the same file twice in one call adds up.
+        this.diagnostics.set([...index?.problems ?? [], ...index ? checkStory(index) : []]
+          .map(({ path, diagnostics }) => [
+            vscode.Uri.file(join(this.root, path)),
+            diagnostics.map((item) => toDiagnostic(this.root, item)),
+          ]));
         this.onDidPublish();
       }
       return index;

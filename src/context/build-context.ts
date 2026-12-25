@@ -1,5 +1,7 @@
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
+import { resolveId } from '../core/reference-lookup';
 import { hashBody } from '../core/summary-hash';
+import { isRevealedLater } from '../narrative/scenes';
 import { getShareableText, toPlainLinks } from './entry-text';
 import { collectCandidates } from './scan';
 import type { Candidate, ScanInput } from './scan';
@@ -16,7 +18,8 @@ export type OmissionCause =
 
 export type Notice =
   | 'unsettled' | 'ambiguous-name' | 'confirm-external' | 'knowledge-unrecorded'
-  | 'summary-stale' | 'summary-unconfirmed' | 'summary-missing' | 'mentions-forbidden';
+  | 'summary-stale' | 'summary-unconfirmed' | 'summary-missing' | 'mentions-forbidden'
+  | 'revealed-later';
 
 export interface ContextItem extends Candidate {
   priority: Priority;
@@ -155,6 +158,15 @@ function mentions(text: string, entry: IndexedEntry): boolean {
     .some((term) => [...term].length > 1 && source.includes(term));
 }
 
+/** The chapter at the story position, or else the one being written. */
+function findChapter(
+  index: ProjectIndex, { position }: ContextTask, { currentPath }: ScanInput,
+): IndexedEntry | undefined {
+  const chosen = position === undefined ? [] : resolveId(index, { id: position });
+  return (chosen.length === 1 ? chosen : index.entries.filter(({ path }) => path === currentPath))
+    .find(({ story }) => story);
+}
+
 /** Selects background for one task. The same input always gives the same result. */
 export function buildContext(
   index: ProjectIndex,
@@ -207,6 +219,7 @@ export function buildContext(
     }
   }
 
+  const chapter = findChapter(index, task, scan);
   const items: ContextItem[] = [];
   let background = 0;
   for (const candidate of allowed) {
@@ -235,6 +248,10 @@ export function buildContext(
     }
     if (forbidden.some((secret) => mentions(version.text, secret))) {
       notices.push('mentions-forbidden');
+    }
+    // The author may need it to prepare the reveal, so it is never left out for this.
+    if (chapter && isRevealedLater(index, entry, chapter)) {
+      notices.push('revealed-later');
     }
     items.push({ ...candidate, ...version, notices, section: TYPE_SECTIONS[entry.type ?? ''] ?? 'other' });
   }

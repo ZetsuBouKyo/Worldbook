@@ -15,10 +15,12 @@ import { ProposalReview, registerProposalReview } from './editor/proposal-review
 import { ProposalView } from './editor/proposal-view';
 import { registerReferenceProviders } from './editor/reference-providers';
 import { RelatedView } from './editor/related-view';
+import { StoryView } from './editor/story-view';
 
 /** Views exposed so that host tests can read what they show. */
 export interface WorldbookViews {
   related: RelatedView;
+  story: StoryView;
   impact: ImpactView;
   proposals: ProposalView;
   review: ProposalReview;
@@ -35,6 +37,7 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
   registerReferenceProviders(context, projects);
   registerEntryHints(context, projects);
   const related = new RelatedView(context, projects);
+  const story = new StoryView(context, projects);
   const impact = new ImpactView(context, projects);
   registerMaintenanceCommands(context, projects, impact);
   const background = new ContextView(context, projects);
@@ -57,5 +60,5 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
       return message;
     }),
   );
-  return { related, impact, proposals, review, background, handoff, preview };
+  return { related, story, impact, proposals, review, background, handoff, preview };
 }

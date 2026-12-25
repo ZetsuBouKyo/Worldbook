@@ -270,6 +270,10 @@
           "name": "%relatedView%"
         },
         {
+          "id": "worldbook.story",
+          "name": "%storyView%"
+        },
+        {
           "id": "worldbook.impact",
           "name": "%impactView%"
         },
@@ -287,6 +291,10 @@
       {
         "view": "worldbook.related",
         "contents": "%relatedViewEmpty%"
+      },
+      {
+        "view": "worldbook.story",
+        "contents": "%storyViewEmpty%"
       },
       {
         "view": "worldbook.impact",
@@ -395,7 +403,7 @@
         },
         {
           "command": "worldbook.showImpact",
-          "when": "view =~ /^worldbook\\.(related|impact)$/ && viewItem == entry",
+          "when": "view =~ /^worldbook\\.(related|story|impact)$/ && viewItem == entry",
           "group": "worldbook"
         },
         {

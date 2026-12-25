@@ -1,4 +1,5 @@
 import { searchEntries } from './entry-search';
+import { listStoryFields } from './story-fields';
 import { findFrontMatterIds } from './front-matter-ids';
 import type { EntryReference } from './project-config';
 import type { IndexedEntry, ProjectIndex } from './project-index';
@@ -26,9 +27,26 @@ export interface ReferenceSuggestions {
 
 interface FieldToken extends IdToken {
   field: string;
-  reference?: EntryReference;
+  reference?: Pick<EntryReference, 'target' | 'isMany'>;
   /** Text between the field name and the token, on the same line. */
   before?: string;
+}
+
+/** Finds the field inside a list of mappings, such as `events` inside `scenes`. */
+function findNestedField(text: string): {
+  name: string; end: number; isOnLine: boolean;
+} | undefined {
+  const key = [...text.matchAll(/(?<=[\s{,-])([A-Za-z_]+):(?=\s|$)/g)].at(-1);
+  if (!key) {
+    return undefined;
+  }
+  const isOnLine = !text.slice(key.index).includes('\n');
+  // An item further left than the key starts again in the outer list.
+  const column = key.index - text.lastIndexOf('\n', key.index) - 1;
+  const item = /(?:^|\n)([ \t]*)-[ \t]*[^\n]*$/.exec(text);
+  return isOnLine || !item || item[1]!.length >= column
+    ? { name: key[1]!, end: key.index + key[0].length, isOnLine }
+    : undefined;
 }
 
 // Works on lines, because the YAML is often incomplete while the author is typing.
@@ -64,18 +82,25 @@ function readField(text: string, offset: number, index: ProjectIndex): FieldToke
   const type = /^type:[ \t]*["']?([^\s"'#]+)/m.exec(header)?.[1];
   const field = key[1]!;
   const { types } = index.config;
+  const nested = findNestedField(text.slice(keyStart, start));
+  const storyField = listStoryFields(index.config, type)
+    .find(({ path }) => path === [field, ...(nested ? [nested.name] : [])].join('.'));
   // Any entry can record who knows it, without declaring the field for each type.
   const reference = field === 'known_by'
-    ? { field, target: types.find(({ key }) => key === 'character')?.key ?? '', isMany: true }
-    : types.find((item) => item.key === type)?.references.find((item) => item.field === field);
+    ? { target: types.find(({ key }) => key === 'character')?.key ?? '', isMany: true }
+    : types.find((item) => item.key === type)?.references.find((item) => item.field === field) ??
+      storyField;
+  const isOnFieldLine = nested ? nested.isOnLine : keyStart === lineStart;
+  const beforeStart = nested ? keyStart + nested.end : valueStart;
   return {
     field,
     reference,
-    target: reference?.target,
+    // An empty target fits any type, like a link.
+    target: reference?.target || undefined,
     id: left + right,
     start,
     end: offset + right.length,
-    before: keyStart === lineStart ? text.slice(valueStart, start) : undefined,
+    before: isOnFieldLine ? text.slice(beforeStart, start) : undefined,
   };
 }
 

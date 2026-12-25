@@ -6,6 +6,8 @@ import { listFieldIds } from './front-matter-ids';
 import { findHeadings } from './headings';
 import { RESERVED_FIELDS } from './project-config';
 import type { ProjectConfig } from './project-config';
+import { listStoryFields, readStoryFields } from './story-fields';
+import type { Clue, StoryData } from './story-fields';
 import { findWikilinks, maskNonProse } from './wikilinks';
 
 export const STATUSES = ['idea', 'draft', 'spec', 'deprecated'] as const;
@@ -47,6 +49,8 @@ export interface EntryDiagnostic extends SourcePosition {
 
 export interface ReferenceValue extends SourcePosition {
   id: string;
+  /** Heading or number of the scene that holds the value. */
+  scene?: string;
 }
 
 export interface ParsedLink extends ReferenceValue {
@@ -62,8 +66,11 @@ export interface EntryHeading extends SourcePosition {
 
 export interface ParsedReference {
   field: string;
+  /** Empty when entries of any type fit. */
   target: string;
   values: ReferenceValue[];
+  /** Values can also be plain sentences, so only a generated ID must have an entry. */
+  isText?: true;
 }
 
 /** An ID in a field that the configuration does not declare. */
@@ -104,6 +111,10 @@ export interface ParsedEntry {
   /** Fingerprint of the text for which the author confirmed the summary. */
   summaryHash?: string;
   references: ParsedReference[];
+  /** Scenes and conditions. Only entries whose type has a reading order have them. */
+  story?: StoryData;
+  /** Places that a storyline lists itself. */
+  clues?: Clue[];
   /**
    * Values of other fields with the form of a generated ID. They count as references only while an
    * entry uses the ID; listUndeclaredReferences checks that.
@@ -187,20 +198,24 @@ class EntryReader {
 
   // Keeps the valid items of a list and reports each invalid one where it was written.
   list(field: string): ReferenceValue[] {
-    const value = this.fields[field];
+    return this.listAt([field], this.fields[field]);
+  }
+
+  listAt(path: unknown[], value: unknown): ReferenceValue[] {
+    const field = path.filter((part) => typeof part === 'string').join('.');
     if (value === undefined || value === null) {
       return [];
     }
     if (!Array.isArray(value)) {
-      this.report('field-invalid', field);
+      this.report('field-invalid', field, path);
       return [];
     }
     const items: ReferenceValue[] = [];
     value.forEach((item: unknown, index) => {
       if (typeof item !== 'string' || !item.trim()) {
-        this.report('field-invalid', field, [field, index]);
+        this.report('field-invalid', field, [...path, index]);
       } else {
-        items.push({ id: item.trim(), ...this.locate([field, index]) });
+        items.push({ id: item.trim(), ...this.locate([...path, index]) });
       }
     });
     return items;
@@ -292,16 +307,18 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
     (isUseSet ? 'forbidden' : 'confirm');
   const isKnowledgeSet = fields.known_by !== undefined && fields.known_by !== null;
   const knownBy = isKnowledgeSet ? reader.list('known_by') : undefined;
-  const references = (typeConfig?.references ?? []).map(({ field, target, isMany }) => ({
+  const declared: ParsedReference[] = (typeConfig?.references ?? []).map(({ field, target, isMany }) => ({
     field,
     target,
     values: isMany ? reader.list(field) : reader.single(field),
   }));
   // Fields with another meaning never hold references, whatever their text looks like.
   const known = [...RESERVED_FIELDS, config.nameField, ...config.searchFields,
-    ...references.map(({ field }) => field)];
+    ...declared.map(({ field }) => field)];
+  const { references: storyReferences, ...storyFields } = readStoryFields(reader, config, type);
+  const storyPaths = listStoryFields(config, type).map(({ path }) => path);
   const undeclared = listFieldIds(doc, header.source, header.offset)
-    .filter(({ path }) => !known.includes(path[0]!) &&
+    .filter(({ path }) => !known.includes(path[0]!) && !storyPaths.includes(path.join('.')) &&
       // Knowing something is not a relation, even when it is recorded for a part of the entry.
       !path.some((key) => key === 'known_by' || config.ignoredReferences.includes(key)))
     .map(({ id: value, start, path }) =>
@@ -328,7 +345,8 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
       summary: reader.text('summary'),
       summaryShort: reader.text('summary_short'),
       summaryHash: reader.text('summary_hash'),
-      references,
+      references: [...declared, ...storyReferences],
+      ...storyFields,
       undeclared,
       links: findWikilinks(header.body).map(({ id: linked, start, section }) => ({
         id: linked,

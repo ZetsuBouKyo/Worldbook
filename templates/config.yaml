@@ -9,6 +9,8 @@ types:
     label: 國度
     prefix: cty
     directory: notes/content/countries
+    references:
+      chapters: {target: chapter, many: true, reading_order: true}
   organization:
     template: organization.md
     label: 組織
@@ -29,6 +31,7 @@ types:
     directory: notes/lore/events
     references:
       participants: {target: character, many: true}
+      after: {target: event, many: true, story_order: true}
   relationship:
     template: relationship.md
     label: 關係
@@ -50,6 +53,8 @@ types:
     prefix: chp
     directory: notes/content/chapters
     template: chapter.md
+    references:
+      after: {target: chapter, many: true, story_order: true}
   storyline:
     label: 劇情線
     prefix: stl

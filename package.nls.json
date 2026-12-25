@@ -18,6 +18,8 @@
   "createCharacterFromSource": "Create Character from Selection or Page",
   "relatedView": "Related Entries",
   "relatedViewEmpty": "Open an entry to see its references, links and the entries that refer to it.",
+  "storyView": "Story",
+  "storyViewEmpty": "Open an event, chapter, storyline or fact to see its place in the story and what readers know before it.",
   "addMemo": "Add Writing Memo",
   "openMemo": "Open Writing Memo",
   "previewContext": "Preview Background",

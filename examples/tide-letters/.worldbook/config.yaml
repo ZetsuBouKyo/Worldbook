@@ -1,0 +1,32 @@
+schema_version: 1
+project_id: example-tide-letters
+language: zh_tw
+name_field: name_zh_tw
+exclude: [notes/proposals]
+types:
+  novel:
+    label: 小說
+    prefix: nov
+    directory: notes/novels
+    references:
+      chapters: {target: chapter, many: true, reading_order: true}
+  chapter:
+    label: 篇章
+    prefix: chp
+    directory: notes/chapters
+    references:
+      after: {target: chapter, many: true, story_order: true}
+  event:
+    label: 事件
+    prefix: evt
+    directory: notes/events
+    references:
+      after: {target: event, many: true, story_order: true}
+  fact:
+    label: 事實
+    prefix: fct
+    directory: notes/facts
+  storyline:
+    label: 劇情線
+    prefix: stl
+    directory: notes/storylines

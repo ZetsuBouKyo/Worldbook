@@ -18,6 +18,8 @@
   "createCharacterFromSource": "從選文或本頁建立人物",
   "relatedView": "相關條目",
   "relatedViewEmpty": "開啟條目後，會列出它的引用、內文連結，以及引用它的條目。",
+  "storyView": "劇情",
+  "storyViewEmpty": "開啟事件、篇章、劇情線或事實，查看它在故事中的先後，以及讀者在這之前知道什麼。",
   "addMemo": "新增創作備忘",
   "openMemo": "開啟創作備忘",
   "previewContext": "預覽背景資料",

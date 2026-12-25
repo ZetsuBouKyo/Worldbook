@@ -10,6 +10,8 @@ export interface Dependence extends SourcePosition {
   from: IndexedEntry;
   kind: 'reference' | 'link';
   field?: string;
+  /** Heading or number of the scene that holds the reference. */
+  scene?: string;
 }
 
 export interface ImpactItem {
@@ -48,8 +50,10 @@ function mapDependents(index: ProjectIndex): Dependents {
   };
   for (const from of index.entries) {
     for (const { field, target, values } of from.references) {
-      for (const { id, line, column } of values) {
-        add({ from, kind: 'reference', field, line, column }, id, target);
+      for (const { id, line, column, scene } of values) {
+        add({
+          from, kind: 'reference', field, line, column, ...(scene === undefined ? {} : { scene }),
+        }, id, target);
       }
     }
     for (const { id, field, line, column } of listUndeclaredReferences(index, from)) {

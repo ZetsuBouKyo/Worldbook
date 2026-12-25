@@ -76,6 +76,7 @@ export function describeNotice(notice: Notice): string {
     'summary-unconfirmed': l10n.t('The summary was never confirmed'),
     'summary-missing': l10n.t('No summary, so the full text is used'),
     'mentions-forbidden': l10n.t('Mentions an entry that must not leave the project'),
+    'revealed-later': l10n.t('Readers learn this only after the present chapter'),
   }[notice];
 }
 
