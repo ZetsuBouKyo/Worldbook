@@ -4,8 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildContext } from '../../src/context/build-context';
+import { renderContext } from '../../src/context/render-context';
+import { getParagraphAt } from '../../src/context/scan';
 import { chooseEntry, createTask } from '../../src/context/task';
 import { searchEntries } from '../../src/core/entry-search';
+import { findSection } from '../../src/core/headings';
+import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
+import { suggestReferences } from '../../src/core/reference-lookup';
 import { hashBody } from '../../src/core/summary-hash';
 import { createEntry, TemplateMissingError } from '../../src/editor/entry-files';
 import { readProject } from '../../src/editor/project-files';
@@ -36,6 +41,47 @@ test('the example project is valid and shows what its guide describes', async ()
   const handoff = buildHandoff(index, task, result, []);
   deepStrictEqual(findLeaks(index, handoff), []);
   strictEqual(handoff.task.includes(secret.name), false);
+});
+
+test('the steps of the example about links to sections give the described results', async () => {
+  const root = 'examples/clock-tower';
+  const index = (await new ProjectIndexes().get(root))!;
+  const chapter = index.entries.find(({ name }) => name === '第十二聲')!;
+  const event = index.entries.find(({ name }) => name === '停擺之夜')!;
+  const targets = (entry: typeof chapter) => entry.links.flatMap(({ id, section }) => {
+    const [target] = index.entriesById.get(id)!;
+    return section ? [[target!.name, findSection(target!.headings, section.text)!.text]] : [];
+  });
+  deepStrictEqual(targets(chapter), [
+    ['停擺之夜', '經過'], ['停擺之夜', '影響'], ['收燈的規矩', '第 #12 號燈'],
+    ['收燈的規矩', 'Night Watch'], ['修鐘人', '猜想（未定案）'],
+  ]);
+  deepStrictEqual(targets(event), [['收燈的規矩', '收燈順序']]);
+  const link = '[[fct_6t3ym9r2wq8c#';
+  deepStrictEqual(suggestReferences(link, link.length, index)!.items.map(({ heading }) => heading),
+    ['收燈的規矩', '收燈順序', '第 #12 號燈', 'Night Watch']);
+
+  // Applies one change to one file and lists the problems of the whole project.
+  const change = (path: string, edit: (text: string) => string) =>
+    buildProjectIndex(root, index.config, index.entries.map((entry) => {
+      const text = readFileSync(join(root, entry.path), 'utf8');
+      return parseEntryFile(
+        { path: entry.path, text: entry.path === path ? edit(text) : text }, index.config);
+    })).problems.map((file) => [file.path, ...file.diagnostics.map(({ code }) => code)]);
+  deepStrictEqual(change(event.path, (text) => text.replace('## 經過', '## 當晚')),
+    [[chapter.path, 'section-missing']]);
+  const broken = /\[\[evt_0.*/.exec(readFileSync('examples/README.md', 'utf8'))![0];
+  deepStrictEqual(change(chapter.path, (text) => text + broken),
+    [[chapter.path, 'link-missing', 'link-unresolved', 'link-unresolved']]);
+  deepStrictEqual(change(chapter.path, (text) => text.replace('id: ' + chapter.id, 'id: "chp#1"')),
+    [[chapter.path, 'id-not-linkable']]);
+
+  const text = getParagraphAt(chapter.body, chapter.body.indexOf('輪到他守夜'));
+  const task = createTask('new-chapter');
+  const output = renderContext(
+    buildContext(index, task, { text, currentPath: chapter.path }), task, 'zh_tw');
+  ok(output.includes('修鐘人') && output.includes('守夜表'));
+  strictEqual(/猜想|不缺零件/.test(output), false);
 });
 
 test('every type of a copied example accepts an unnamed entry', async () => {
