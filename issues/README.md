@@ -47,7 +47,6 @@
 
 | 編號 | 問題 | 優先 |
 |---|---|---|
-| [U8](U08-id-scope.md) | ID 的唯一範圍 | |
 | [U9](U09-unique-custom-fields.md) | 自訂識別欄位的重複檢查 | |
 
 ### 說明與規劃
@@ -76,6 +75,7 @@
 | [U2](U02-broken-wikilinks.md) | 內文連結失效時的提示 | `decided` | 依 ID 格式分為警告與資訊，任務為 [B7](../tasks/B.md) |
 | [U3](U03-section-links.md) | 連到條目內的章節 | `decided` | 從第一個 `#` 拆開，章節失效時提示，任務為 [B11、B12](../tasks/B.md) |
 | [U4](U04-nested-references.md) | 巢狀欄位的引用 | `decided` | 找得到條目就算引用，可排除欄位，任務為 [B8](../tasks/B.md) 與 [E1](../tasks/E.md) |
+| [U8](U08-id-scope.md) | ID 的唯一範圍 | `dropped` | 改用永久 ID 即可，不另設唯一範圍 |
 | [U10](U10-id-format.md) | ID 格式是否定案 | `decided` | 類型前綴加 12 位隨機短碼，不另列任務 |
 | [U12](U12-reveal-timing.md) | 內容的揭露時機 | `decided` | 由場景反查，不另設欄位，任務為 [F7](../tasks/F.md) |
 | [U14](U14-entry-preview.md) | 在同一頁預覽條目 | `decided` | 擴充圖片面板，分成預覽、屬性、圖片三頁，任務為 [B13～B15](../tasks/B.md) |
@@ -92,6 +92,7 @@
 | [U25](U25-relationship-attributes.md) | 關係的自訂數值與好感度 | `decided` | 好感度寫在角色檔，羈絆寫在關係條目，任務為 [G10](../tasks/G.md) |
 | [U26](U26-relationship-kinds.md) | 常用的關係種類 | `decided` | 設定檔列出種類供補全，可標記雙向，任務為 [G6](../tasks/G.md) |
 | [U27](U27-common-names.md) | 內文的常用詞帶進無關條目 | `decided` | 名稱命中不帶進引用它的條目，並可關閉內文比對，任務為 [G12](../tasks/G.md) |
+| [U29](U29-stable-release-scope.md) | 1.0 日用穩定版的範圍 | `decided` | 專注穩定性，關係圖與時間線移到 1.1，任務待試用 0.4 後建立 |
 
 ## 改用 GitHub Issues 時
 

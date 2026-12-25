@@ -1,5 +1,5 @@
 ---
-status: open
+status: dropped
 priority: normal
 topic: 識別與檢查
 source: 實際使用時發現
@@ -24,4 +24,4 @@ ID 須在全專案唯一。沿用舊 ID 的專案若在不同類型使用相同 
 
 ## 結論
 
-尚無。
+2026-12-25 決定不處理，範圍安排見 [U29](U29-stable-release-scope.md)。沿用舊 ID 的專案改用永久 ID 後不會重複，不需要另設唯一範圍。
