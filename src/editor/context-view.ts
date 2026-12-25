@@ -10,8 +10,8 @@ import type { ContextTask } from '../context/task';
 import { readFrontMatter } from '../core/entry';
 import type { ProjectIndex } from '../core/project-index';
 import {
-  describeBlocker, describeCause, describeNotice, describeReason, describeTime, getModeLabel,
-  getSectionLabel, getSideLabel,
+  describeBlocker, describeCause, describeNotice, describeReason, describeTime, describeWay,
+  getModeLabel, getSectionLabel, getSideLabel,
 } from './context-labels';
 import { getEntryLabel, getTypeLabel } from './entry-label';
 import { listPositionTypes } from '../narrative/story-position';
@@ -177,7 +177,7 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
 
   private getEntryItem({ folder, item: selected }: EntryNode): vscode.TreeItem {
     const { l10n, ThemeIcon } = vscode;
-    const { entry, reasons, priority } = selected;
+    const { entry, reasons, priority, via } = selected;
     const isOmitted = 'cause' in selected;
     const notices = isOmitted ? [] : selected.notices;
     const when = isOmitted ? undefined : selected.when;
@@ -191,9 +191,11 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
           ...(selected.detail === 'summary' ? [l10n.t('Summary')] : []),
         ].join(' · ');
     const item = new vscode.TreeItem(getEntryLabel(entry));
-    item.description = ['P' + priority, outcome, describeReason(reasons[0]!)].join(' · ');
+    item.description = ['P' + priority, outcome,
+      via.length ? describeWay(selected) : describeReason(reasons[0]!)].join(' · ');
     item.tooltip = [
-      entry.path, ...new Set(reasons.map(describeReason)),
+      entry.path, ...(via.length ? [describeWay(selected)] : []),
+      ...new Set(reasons.map(describeReason)),
       ...(when ? [describeTime(when)] : []), ...notices.map(describeNotice),
     ].join('\n');
     const needsCare = notices.some((notice) => notice !== 'confirm-external');
@@ -209,7 +211,7 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
 
   private listNodes({ folder, index, task, result, replyFormat }: ContextSnapshot): ContextNode[] {
     const { l10n } = vscode;
-    const settings = getSettings(task);
+    const settings = getSettings(task, index.config);
     const none = l10n.t('Not set');
     const nameOf = (id?: string) => {
       const entry = id === undefined ? undefined : index.entriesById.get(id)?.[0];
@@ -246,8 +248,11 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
         Object.values(task.limits ?? {}).filter(Boolean).join(' / ') || none, 'contextLimits'),
       setting(l10n.t('Reply format'), replyFormat ? l10n.t('Included') : l10n.t('Not included'),
         'openReplyFormat'),
-      setting(l10n.t('Range and budget'), l10n.t('{0} layers, {1} entries, {2} tokens',
-        settings.depth, settings.candidateLimit, settings.backgroundLimit), 'contextSettings'),
+      setting(l10n.t('Range and budget'), [
+        l10n.t('{0} layers, {1} entries, {2} tokens',
+          settings.depth, settings.candidateLimit, settings.backgroundLimit),
+        ...(settings.matchText ? [] : [l10n.t('Paragraph not used')]),
+      ].join(' · '), 'contextSettings'),
       setting(l10n.t('Output order'), task.sectionOrder.map(getSectionLabel).join(' → '),
         'contextOrder'),
       setting(l10n.t('Follow the cursor'), this.isFrozen ? l10n.t('Paused') : l10n.t('On'),

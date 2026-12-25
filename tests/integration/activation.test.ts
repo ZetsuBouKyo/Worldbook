@@ -427,8 +427,16 @@ async function checkBackground(root: string, { background }: WorldbookViews): Pr
     await entryNode('fct_secret'));
   await acceptItem('contextMode', 2);
   strictEqual(background.getTask(folder).mode, 'free-ideas');
+  await acceptItem('contextSettings', 1);
+  deepStrictEqual(background.getTask(folder).overrides, { matchText: false });
+  // Without the text, nothing leads to the entries of this paragraph.
+  deepStrictEqual(await states(), {});
+  await acceptItem('contextSettings', 1);
+  deepStrictEqual(background.getTask(folder).overrides, { matchText: true });
+  deepStrictEqual(await states(), { fct_tide: 'included', fct_secret: 'omitted' });
+  // The list of layers opens next, with its first item selected.
   await acceptItem('contextSettings', 0);
-  deepStrictEqual(background.getTask(folder).overrides, { depth: 1 });
+  deepStrictEqual(background.getTask(folder).overrides, { matchText: true, depth: 0 });
   const labels = (await nodes()).map((node) => background.getTreeItem(node).description);
   strictEqual(labels.includes(vscode.env.language === 'zh-tw' ? '自由發想' : 'Free ideas'), true);
 

@@ -197,6 +197,12 @@ test('a viewpoint keeps the future out unless the author adds it', () => {
   deepStrictEqual(run(index, { ...view, positionSide: 'before' }).causes.e1, 'not-yet');
 });
 
+test('the future leads to nothing else, except from the story position', () => {
+  const index = load({ e1: '', e2: 'after: [e1]', e3: 'after: [e2]' });
+  deepStrictEqual(run(index, { position: 'e1', pinned: ['e2'] }).ids, ['e1', 'e2']);
+  deepStrictEqual(run(index, { position: 'e2', positionSide: 'before' }).ids, ['e1', 'e2', 'e3']);
+});
+
 test('forbidden entries stay out of the future as well', () => {
   const index = load({
     e1: '', e2: ['title: 沉船真相\nafter: [e1]\nexternal_use: forbidden', '是港務長鑿穿了船底的木板。'],

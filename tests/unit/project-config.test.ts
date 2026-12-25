@@ -36,6 +36,19 @@ test('rejects absolute paths, traversal and reserved locations before writing', 
   throws(() => parseProjectConfig(source.replace('country.md', '../country.md')), ConfigError);
 });
 
+test('reads the layers of each mode and rejects unknown modes and other values', () => {
+  const read = (value: string) =>
+    parseProjectConfig(source + '\ncontext: ' + value + '\n').contextDepth;
+  deepStrictEqual(parseProjectConfig(source).contextDepth, {});
+  deepStrictEqual(read('{}'), {});
+  deepStrictEqual(read('{depth: {new-chapter: 2, free-ideas: 0}}'),
+    { 'new-chapter': 2, 'free-ideas': 0 });
+  for (const bad of ['2', '{depth: 2}', '{depth: {chapter: 2}}', '{depth: {new-chapter: -1}}',
+    '{depth: {new-chapter: 1.5}}', '{depth: {new-chapter: all}}', '{depth: {new-chapter: }}']) {
+    throws(() => read(bad), ConfigError, bad);
+  }
+});
+
 test('reads optional search fields and rejects keys that already have a meaning', () => {
   const withFields = (value: string) =>
     parseProjectConfig(source + '\nsearch_fields: ' + value + '\n');

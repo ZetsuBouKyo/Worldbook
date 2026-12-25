@@ -66,6 +66,12 @@ function isHandPicked({ reasons }: Candidate): boolean {
     ['required', 'pinned', 'position', 'viewpoint', 'current'].includes(kind));
 }
 
+/** Whether the entry records who knows it, and the viewpoint character is not among them. */
+function isUnknown({ id, knownBy }: IndexedEntry, { viewpoint }: ContextTask): boolean {
+  return viewpoint !== undefined && viewpoint !== id && knownBy !== undefined &&
+    !knownBy.some((character) => character.id === viewpoint);
+}
+
 /** Checks the limits that no pin can lift, then the author's own exclusions. */
 function findCause(
   candidate: Candidate, task: ContextTask, when?: EntryTime,
@@ -78,7 +84,7 @@ function findCause(
     return 'deprecated';
   }
   if (task.viewpoint !== undefined && task.viewpoint !== entry.id) {
-    if (entry.knownBy && !entry.knownBy.some(({ id }) => id === task.viewpoint)) {
+    if (isUnknown(entry, task)) {
       return 'not-known';
     }
     // Nobody can know the future. Only the author's own choice adds it, as a limit.
@@ -111,7 +117,7 @@ function getPriority(candidate: Candidate, task: ContextTask): Priority {
   if (entry.status === 'idea') {
     return 4;
   }
-  if (isAmbiguous || isUndeclaredOnly(candidate)) {
+  if (isAmbiguous || isUndeclaredOnly(candidate) || distance > 1) {
     return 3;
   }
   if (entry.type && MODES[task.mode].coreTypes.includes(entry.type)) {
@@ -190,7 +196,7 @@ export function buildContext(
   scan: ScanInput,
   replyFormat = '',
 ): ContextResult {
-  const settings = getSettings(task);
+  const settings = getSettings(task, index.config);
   const blockers: Blocker[] = [];
   const omitted: OmittedEntry[] = [];
   const chosen = [...task.required, ...task.pinned, task.position, task.viewpoint];
@@ -203,9 +209,11 @@ export function buildContext(
   const getTime = position.length === 1
     ? createTimeline(index, position[0]!, task.positionSide)
     : undefined;
+  // What the future or a secret leads to would hint at it. The position itself is where to start.
   const candidates = collectCandidates(index, task, scan, (entry) =>
     entry.externalUse !== 'forbidden' && entry.status !== 'deprecated' &&
-    !task.excluded.includes(entry.id))
+    !task.excluded.includes(entry.id) && !isUnknown(entry, task) &&
+    (entry.id === task.position || getTime?.(entry).time !== 'future'))
     .map((candidate) => ({ ...candidate, priority: getPriority(candidate, task) }))
     .sort(comparePriority);
 

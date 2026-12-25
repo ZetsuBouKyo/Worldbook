@@ -13,6 +13,28 @@ export interface RelatedEntry {
   isUndeclared?: true;
 }
 
+/**
+ * Lists the entries that declared fields name, without reading orders. A reading order names every
+ * chapter, which says nothing about how closely they are related.
+ */
+export function findDeclaredTargets(index: ProjectIndex, current: IndexedEntry): RelatedEntry[] {
+  const type = index.config.types.find(({ key }) => key === current.type);
+  const seen = new Set([current.path]);
+  const related: RelatedEntry[] = [];
+  for (const { field, target, values } of current.references) {
+    if (type?.references.find((reference) => reference.field === field)?.isReadingOrder) {
+      continue;
+    }
+    for (const entry of values.flatMap(({ id }) => resolveId(index, { id, target }))) {
+      if (!seen.has(entry.path)) {
+        seen.add(entry.path);
+        related.push({ entry, kind: 'reference', field });
+      }
+    }
+  }
+  return related;
+}
+
 /** Lists fields and links that hold an ID. Names that merely appear in the text do not count. */
 export function findRelatedEntries(index: ProjectIndex, current: IndexedEntry): RelatedEntry[] {
   const seen = new Set([current.path]);

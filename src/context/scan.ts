@@ -1,6 +1,6 @@
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
-import { findRelatedEntries } from '../core/related-entries';
+import { findDeclaredTargets, findRelatedEntries } from '../core/related-entries';
 import { findWikilinks } from '../core/wikilinks';
 import type { ContextTask } from './task';
 import { getSettings } from './task';
@@ -23,8 +23,10 @@ export interface Reason {
 export interface Candidate {
   entry: IndexedEntry;
   reasons: Reason[];
-  /** 0 for starting entries, 1 for their direct relations. */
+  /** 0 for starting entries, 1 for their direct relations, more for indirect ones. */
   distance: number;
+  /** Entries between a starting entry and this one, nearest to the start first. */
+  via: IndexedEntry[];
   /** Several entries share the matched name, so none of them is certain. */
   isAmbiguous: boolean;
 }
@@ -98,21 +100,31 @@ export function getParagraphAt(text: string, offset: number): string {
   return (before + after).trim();
 }
 
+/** A name can be a common word, so the author may not have meant the entry. */
+function isNameOnly({ reasons }: Candidate): boolean {
+  return reasons.every(({ kind }) => kind === 'name' || kind === 'alias');
+}
+
 export function collectCandidates(
   index: ProjectIndex,
   task: ContextTask,
   scan: ScanInput,
   canExpand: (entry: IndexedEntry) => boolean,
 ): Candidate[] {
+  const settings = getSettings(task, index.config);
+  const text = settings.matchText ? scan.text : '';
   const candidates = new Map<string, Candidate>();
-  const add = (entry: IndexedEntry, reason: Reason, distance: number, isAmbiguous = false) => {
+  const add = (
+    entry: IndexedEntry, reason: Reason, distance: number, isAmbiguous = false,
+    via: IndexedEntry[] = [],
+  ) => {
     const known = candidates.get(entry.path);
     if (known) {
       known.reasons.push(reason);
       known.distance = Math.min(known.distance, distance);
       known.isAmbiguous &&= isAmbiguous;
     } else {
-      candidates.set(entry.path, { entry, reasons: [reason], distance, isAmbiguous });
+      candidates.set(entry.path, { entry, reasons: [reason], distance, via, isAmbiguous });
     }
   };
   const addId = (id: string | undefined, kind: ReasonKind) => {
@@ -127,8 +139,8 @@ export function collectCandidates(
   if (current) {
     add(current, { kind: 'current' }, 0);
   }
-  new Set(findWikilinks(scan.text).map(({ id }) => id)).forEach((id) => addId(id, 'link'));
-  const mentions = findMentions(index, scan.text);
+  new Set(findWikilinks(text).map(({ id }) => id)).forEach((id) => addId(id, 'link'));
+  const mentions = findMentions(index, text);
   for (const { entry, kind, term, key } of mentions) {
     // Entries may share a keyword on purpose, but a shared name does not say who is meant.
     const isShared = kind !== 'keyword' && mentions.some((other) =>
@@ -138,13 +150,31 @@ export function collectCandidates(
 
   // Every entry is expanded at most once, so relations that form a circle still end.
   const expanded = new Set<string>();
-  for (let distance = 1; distance <= getSettings(task).depth; distance++) {
+  for (let distance = 1; distance <= settings.depth; distance++) {
+    // Checked before the layer is added, because it can give these entries further reasons.
     const starts = [...candidates.values()].filter(({ entry, isAmbiguous }) =>
-      !expanded.has(entry.path) && !isAmbiguous && canExpand(entry));
-    for (const { entry: from } of starts) {
+      !expanded.has(entry.path) && !isAmbiguous && canExpand(entry))
+      .map((candidate) => ({ ...candidate, isNameOnly: isNameOnly(candidate) }));
+    if (!starts.length) {
+      break;
+    }
+    for (const { entry: from, via, isNameOnly: isWeak } of starts) {
       expanded.add(from.path);
-      for (const { entry, kind, field, isUndeclared } of findRelatedEntries(index, from)) {
-        add(entry, { kind, field, from, ...(isUndeclared ? { isUndeclared } : {}) }, distance);
+      if (distance === 1) {
+        for (const { entry, kind, field, isUndeclared } of findRelatedEntries(index, from)) {
+          if (!isWeak || kind !== 'backlink') {
+            add(entry, { kind, field, from, ...(isUndeclared ? { isUndeclared } : {}) }, distance);
+          }
+        }
+        continue;
+      }
+      // Further out, only declared fields count. Asking who refers to a country, for example,
+      // would bring in everyone who lives there.
+      for (const { entry, kind, field } of findDeclaredTargets(index, from)) {
+        // A nearer entry keeps its own reasons, so a longer way never raises its priority.
+        if ((candidates.get(entry.path)?.distance ?? distance) === distance) {
+          add(entry, { kind, field, from }, distance, false, [...via, from]);
+        }
       }
     }
   }

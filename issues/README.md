@@ -60,7 +60,6 @@
 
 | 編號 | 問題 | 優先 |
 |---|---|---|
-| [U27](U27-common-names.md) | 內文的常用詞帶進無關條目 | |
 | [U28](U28-custom-modes.md) | 自訂創作模式 | |
 
 ### 瀏覽與檢視
@@ -92,6 +91,7 @@
 | [U24](U24-relation-depth.md) | 創作背景的關聯深度 | `decided` | 第 2 層起只順著宣告的引用走，層數可設定，任務為 [G7](../tasks/G.md) |
 | [U25](U25-relationship-attributes.md) | 關係的自訂數值與好感度 | `decided` | 好感度寫在角色檔，羈絆寫在關係條目，任務為 [G10](../tasks/G.md) |
 | [U26](U26-relationship-kinds.md) | 常用的關係種類 | `decided` | 設定檔列出種類供補全，可標記雙向，任務為 [G6](../tasks/G.md) |
+| [U27](U27-common-names.md) | 內文的常用詞帶進無關條目 | `decided` | 名稱命中不帶進引用它的條目，並可關閉內文比對，任務為 [G12](../tasks/G.md) |
 
 ## 改用 GitHub Issues 時
 

@@ -34,6 +34,9 @@ export const RESERVED_FIELDS: readonly string[] = [
   'visibility', 'external_use', 'known_by', 'summary', 'summary_short', 'summary_hash', '__proto__',
 ];
 
+export const CONTEXT_MODES = ['new-character', 'new-chapter', 'free-ideas'] as const;
+export type ContextMode = typeof CONTEXT_MODES[number];
+
 export interface ProjectConfig {
   projectId: string;
   language: string;
@@ -43,6 +46,8 @@ export interface ProjectConfig {
   exclude: string[];
   /** Front matter keys, at any depth, whose IDs do not express a relation. */
   ignoredReferences: string[];
+  /** Layers of relations that background follows. Modes left out keep the built-in number. */
+  contextDepth: Partial<Record<ContextMode, number>>;
   types: EntryType[];
 }
 
@@ -135,6 +140,20 @@ function images(value: unknown, owner: string, fields: readonly EntryReference[]
     }
     return { label: text(data.label, field + '.label'), segments };
   });
+}
+
+function contextDepth(value: unknown): ProjectConfig['contextDepth'] {
+  const { depth } = value === undefined ? {} : mapping(value, 'context');
+  const result: ProjectConfig['contextDepth'] = {};
+  for (const [key, layers] of Object.entries(
+    depth === undefined ? {} : mapping(depth, 'context.depth'))) {
+    const mode = CONTEXT_MODES.find((name) => name === key);
+    if (!mode || !Number.isSafeInteger(layers) || Number(layers) < 0) {
+      throw new ConfigError('context.depth.' + key);
+    }
+    result[mode] = Number(layers);
+  }
+  return result;
 }
 
 // Use portable project-relative paths, including when reading Windows projects elsewhere.
@@ -251,6 +270,7 @@ export function parseProjectConfig(source: string): ProjectConfig {
       PROPOSAL_DIRECTORY, ...exclude.map((path) => relativePath(path, 'exclude')),
     ])],
     ignoredReferences,
+    contextDepth: contextDepth(data.context),
     types,
   };
 }

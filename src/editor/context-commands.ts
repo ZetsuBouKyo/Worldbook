@@ -35,14 +35,46 @@ function askText(prompt: string, value: string): Thenable<string | undefined> {
   return vscode.window.showInputBox({ prompt, value, ignoreFocusOut: true });
 }
 
-async function changeSettings(task: ContextTask): Promise<ContextTask | undefined> {
+const DEPTH_CHOICES = [0, 1, 2, 3];
+
+function describeDepth(depth: number): string {
   const { l10n } = vscode;
-  const settings = getSettings(task);
+  switch (depth) {
+    case 0:
+      return l10n.t('Only the starting entries');
+    case 1:
+      return l10n.t('Also their direct relations');
+    default:
+      return l10n.t('Also what those relations refer to');
+  }
+}
+
+async function askDepth(title: string, current: number): Promise<number | undefined> {
+  // The configuration can hold a larger number than the ones offered here.
+  const depths = [...new Set([...DEPTH_CHOICES, current])];
+  const choice = await vscode.window.showQuickPick(depths.map((depth) => ({
+    label: String(depth), description: describeDepth(depth), depth,
+    detail: depth === current ? vscode.l10n.t('In use') : undefined,
+  })), { title });
+  return choice?.depth;
+}
+
+async function changeSettings(
+  { index, task }: ContextSnapshot,
+): Promise<ContextTask | undefined> {
+  const { l10n } = vscode;
+  const settings = getSettings(task, index.config);
   const items = [
     {
       key: 'depth',
-      label: l10n.t('Follow direct relations'),
-      description: settings.depth ? l10n.t('On') : l10n.t('Off'),
+      label: l10n.t('Layers of relations to follow'),
+      description: String(settings.depth),
+    },
+    {
+      key: 'matchText',
+      label: l10n.t('Add entries from the paragraph at the cursor'),
+      description: settings.matchText ? l10n.t('On') : l10n.t('Off'),
+      detail: l10n.t('Only affects the writing background. Hovers and links keep working.'),
     },
     {
       key: 'candidateLimit',
@@ -65,8 +97,12 @@ async function changeSettings(task: ContextTask): Promise<ContextTask | undefine
   const override = (value: Partial<ContextSettings>) =>
     ({ ...task, overrides: { ...task.overrides, ...value } });
   switch (choice?.key) {
-    case 'depth':
-      return override({ depth: settings.depth ? 0 : 1 });
+    case 'depth': {
+      const depth = await askDepth(choice.label, settings.depth);
+      return depth === undefined ? undefined : override({ depth });
+    }
+    case 'matchText':
+      return override({ matchText: !settings.matchText });
     case 'candidateLimit':
     case 'backgroundLimit': {
       const value = await askNumber(choice.label, settings[choice.key], 1);
@@ -260,7 +296,7 @@ export function registerContextCommands(
     return instruction === undefined ? undefined : { ...task, instruction };
   });
   register('contextLimits', ({ task }) => changeLimits(task));
-  register('contextSettings', ({ task }) => changeSettings(task));
+  register('contextSettings', changeSettings);
   register('contextOrder', ({ task }) => changeOrder(task));
   register('contextImages', changeImages);
 

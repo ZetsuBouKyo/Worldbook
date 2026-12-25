@@ -1,11 +1,14 @@
+import type { ContextMode, ProjectConfig } from '../core/project-config';
 import type { PositionSide } from '../narrative/story-position';
 
-export type ContextMode = 'new-character' | 'new-chapter' | 'free-ideas';
+export type { ContextMode } from '../core/project-config';
 export type Section = 'world' | 'time' | 'people' | 'other';
 
 export interface ContextSettings {
-  /** Layers of declared relations to follow from the starting entries. */
-  depth: 0 | 1;
+  /** Layers of relations to follow from the starting entries. */
+  depth: number;
+  /** Whether the text at the cursor adds entries. Common words can bring in unrelated ones. */
+  matchText: boolean;
   /** Most entries to consider, not counting those the author chose. */
   candidateLimit: number;
   /** Most tokens of background text. */
@@ -60,16 +63,16 @@ export const SECTIONS: readonly Section[] = ['world', 'time', 'people', 'other']
 
 export const MODES: Readonly<Record<ContextMode, ModePreset>> = {
   'new-character': {
-    settings: { depth: 1, candidateLimit: 30, backgroundLimit: 8000 },
+    settings: { depth: 1, matchText: true, candidateLimit: 30, backgroundLimit: 8000 },
     coreTypes: ['country'],
   },
   'new-chapter': {
-    settings: { depth: 1, candidateLimit: 50, backgroundLimit: 12000 },
+    settings: { depth: 1, matchText: true, candidateLimit: 50, backgroundLimit: 12000 },
     coreTypes: ['country', 'chapter', 'storyline'],
   },
   // Only what the author points at, so that ideas are not narrowed too early.
   'free-ideas': {
-    settings: { depth: 0, candidateLimit: 10, backgroundLimit: 4000 },
+    settings: { depth: 0, matchText: true, candidateLimit: 10, backgroundLimit: 4000 },
     coreTypes: [],
   },
 };
@@ -86,8 +89,12 @@ export function switchMode(task: ContextTask, mode: ContextMode): ContextTask {
   return { ...task, mode, overrides: {} };
 }
 
-export function getSettings(task: ContextTask): ContextSettings {
-  return { ...MODES[task.mode].settings, ...task.overrides };
+/** Choices for this task come before the project's configuration, and that before the mode. */
+export function getSettings(
+  task: ContextTask, { contextDepth }: Pick<ProjectConfig, 'contextDepth'>,
+): ContextSettings {
+  const { settings } = MODES[task.mode];
+  return { ...settings, depth: contextDepth[task.mode] ?? settings.depth, ...task.overrides };
 }
 
 export type EntryChoice = 'pinned' | 'required' | 'excluded';

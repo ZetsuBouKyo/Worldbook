@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { Blocker, Notice, OmissionCause } from '../context/build-context';
-import type { Reason } from '../context/scan';
+import type { Candidate, Reason } from '../context/scan';
 import type { ContextMode, Section } from '../context/task';
 import type { EntryTime, PositionSide } from '../narrative/story-position';
 import { getEntryLabel } from './entry-label';
@@ -75,6 +75,11 @@ export function describeReason({ kind, term = '', field = '', from }: Reason): s
     case 'backlink':
       return l10n.t('Refers to {0}', source);
   }
+}
+
+/** The entries that led from a starting entry to an indirect one. */
+export function describeWay({ via }: Candidate): string {
+  return vscode.l10n.t('By way of: {0}', via.map(getEntryLabel).join(' → '));
 }
 
 export function describeCause(cause: OmissionCause): string {

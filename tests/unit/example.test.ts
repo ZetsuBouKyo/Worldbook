@@ -7,6 +7,7 @@ import { buildContext } from '../../src/context/build-context';
 import { renderContext } from '../../src/context/render-context';
 import { getParagraphAt } from '../../src/context/scan';
 import { chooseEntry, createTask } from '../../src/context/task';
+import type { ContextSettings } from '../../src/context/task';
 import { readFrontMatter } from '../../src/core/entry';
 import { searchEntries } from '../../src/core/entry-search';
 import { filterEntries } from '../../src/core/entry-filter';
@@ -228,6 +229,23 @@ test('the steps of the example about maintenance give the described results', as
   deepStrictEqual(readProposal(proposal), { status: 'pending', items: [], sources: {} });
   strictEqual(find('停擺之夜').status, 'spec');
   strictEqual(find('點燈童'), undefined);
+});
+
+test('the steps of the example about layers and common words give the described results', async () => {
+  const index = (await new ProjectIndexes().get('examples/clock-tower'))!;
+  const run = (overrides: Partial<ContextSettings>, text = '') => {
+    const { items } = buildContext(index, { ...createTask('new-chapter'), overrides }, {
+      text, currentPath: index.entries.find(({ name }) => name === '沒有賣出的燈')!.path,
+    });
+    return items.filter(({ reasons }) => reasons[0]!.kind !== 'current')
+      .map(({ entry, priority, via }) => [entry.name, priority, ...via.map(({ name }) => name)]);
+  };
+  deepStrictEqual(run({}), [['賣燈人', 3]]);
+  deepStrictEqual(run({ depth: 2 }),
+    [['鐘樓鎮', 3, '賣燈人'], ['守夜會', 3, '賣燈人'], ['賣燈人', 3]]);
+  const text = '鐘樓鎮今晚很安靜。';
+  deepStrictEqual(run({}, text), [['鐘樓鎮', 1], ['賣燈人', 3]]);
+  deepStrictEqual(run({ matchText: false }, text), [['賣燈人', 3]]);
 });
 
 /** Loads an example, after changing the text of some entries. */

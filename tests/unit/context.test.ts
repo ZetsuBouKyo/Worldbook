@@ -62,13 +62,13 @@ test('modes switch their defaults, keep choices and accept overrides', () => {
   const task = wide({
     position: 'evt_a', instruction: '寫一場重逢', pinned: ['chr_a'], overrides: { depth: 0 },
   });
-  strictEqual(getSettings(task).depth, 0);
+  strictEqual(getSettings(task, config).depth, 0);
   const chapter = switchMode(task, 'new-chapter');
-  strictEqual(getSettings(chapter).depth, 1);
+  strictEqual(getSettings(chapter, config).depth, 1);
   deepStrictEqual([chapter.position, chapter.instruction, chapter.pinned],
     ['evt_a', '寫一場重逢', ['chr_a']]);
   const settings = (['new-character', 'new-chapter', 'free-ideas'] as const)
-    .map((mode) => JSON.stringify(getSettings(createTask(mode))));
+    .map((mode) => JSON.stringify(getSettings(createTask(mode), config)));
   strictEqual(new Set(settings).size, 3);
 
   const index = build({
@@ -94,9 +94,111 @@ test('explains direct references and words found, and ends on circular relations
   deepStrictEqual(reasons, {
     evt_a: [['keyword', '紅色信封', undefined]],
     chr_a: [['alias', '紅信使', undefined]],
-    chr_b: [['reference', 'friends', 'chr_a'], ['backlink', 'friends', 'chr_a']],
+    chr_b: [['reference', 'friends', 'chr_a']],
   });
   strictEqual(new Set(ids(result)).size, result.items.length);
+});
+
+test('a name in the text does not bring in the entries that refer to it', () => {
+  const index = build({
+    cty_a: [spec('港口', 'keywords: [紅磚碼頭]')], chr_a: [spec('水手', 'home: cty_a')],
+    chr_b: [spec('甲', 'home: cty_a')], chr_c: [spec('乙', 'friends: [chr_a]')],
+  });
+  const run = (text: string, task: Partial<ContextTask> = {}, currentPath?: string) =>
+    ids(buildContext(index, wide(task), { text, currentPath })).sort();
+  deepStrictEqual(run('她曾是港口的人'), ['cty_a']);
+  // What the entry itself refers to still comes along.
+  deepStrictEqual(run('她曾是水手'), ['chr_a', 'cty_a']);
+  // A keyword, a link or the author's choice is not a coincidence.
+  const residents = ['chr_a', 'chr_b', 'cty_a'];
+  deepStrictEqual(run('走過紅磚碼頭'), residents);
+  deepStrictEqual(run('回到港口 [[cty_a]]'), residents);
+  deepStrictEqual(run('回到港口', { pinned: ['cty_a'] }), residents);
+  deepStrictEqual(run('回到港口', {}, 'cty_a.md'), residents);
+
+  // Without the text, only the author's choices and the present entry are left.
+  const overrides = { matchText: false };
+  deepStrictEqual(run('港口的水手 [[chr_c]]', { overrides }), []);
+  deepStrictEqual(run('港口的水手', { overrides, pinned: ['chr_c'] }), ['chr_a', 'chr_c']);
+});
+
+test('further layers follow declared fields only, as P3, and end on circles', () => {
+  const layered = parseProjectConfig(`schema_version: 1
+project_id: layers
+language: zh_tw
+name_field: title
+context: {depth: {new-chapter: 2}}
+types:
+  country: {label: 國度, prefix: cty, directory: countries, references: {chapters: {target: chapter, many: true, reading_order: true}, ruler: {target: character}}}
+  chapter: {label: 篇章, prefix: chp, directory: chapters}
+  character: {label: 角色, prefix: chr, directory: characters, references: {home: {target: country}}}
+  relationship: {label: 關係, prefix: rel, directory: relationships, references: {from: {target: character}, to: {target: character}}}
+`);
+  const make = (entries: Record<string, [string, string?]>) => buildProjectIndex('root', layered,
+    Object.entries(entries).map(([id, [fields, body = '內容']]) => parseEntryFile({
+      path: id + '.md',
+      text: `---\nid: ${id}\ntype: ${layered.types.find(({ prefix }) =>
+        id.startsWith(prefix + '_'))!.key}\n${fields}\n---\n\n${body}\n`,
+    }, layered)));
+  const index = make({
+    chr_a: [spec('送信人', 'home: cty_a')],
+    rel_a: [spec('信任', 'from: chr_a\nto: chr_b')],
+    chr_b: [spec('港務長', 'home: cty_b')],
+    cty_a: [spec('霧港', 'chapters: [chp_a]\nruler: chr_ruler'), '[[chr_linked]]'],
+    chr_ruler: [spec('城主', 'home: cty_a')],
+    chr_resident: [spec('居民', 'home: cty_a')],
+    chp_a: [spec('第一章')],
+    chr_linked: [spec('連結')],
+    cty_b: [spec('星港', 'ruler: chr_idea\nother: chr_undeclared')],
+    chr_idea: ['title: 靈感\nstatus: idea'],
+    chr_undeclared: [spec('未宣告')],
+  });
+  const run = (depth?: number, more: Partial<ContextTask> = {}) => buildContext(index, {
+    ...createTask('new-chapter'), pinned: ['chr_a'],
+    overrides: depth === undefined ? {} : { depth }, ...more,
+  }, { text: '' });
+  const list = (result: ContextResult) => Object.fromEntries(result.items.map((item) =>
+    [item.entry.id, [item.distance, item.priority, ...item.via.map(({ id }) => id)]]));
+  const direct = { chr_a: [0, 1], cty_a: [1, 1], rel_a: [1, 3] };
+  deepStrictEqual(list(run(1)), direct);
+  const second = { ...direct, chr_b: [2, 3, 'rel_a'], chr_ruler: [2, 3, 'cty_a'] };
+  // The number comes from the configuration, and the task can replace it.
+  deepStrictEqual(list(run()), second);
+  deepStrictEqual(list(run(0)), { chr_a: [0, 1] });
+  // A country is core background for this mode, but not from this far away.
+  const third = { ...second, cty_b: [3, 3, 'rel_a', 'chr_b'] };
+  deepStrictEqual(list(run(3)), third);
+  const all = run(1e9);
+  deepStrictEqual(list(all), { ...third, chr_idea: [4, 4, 'rel_a', 'chr_b', 'cty_b'] });
+  strictEqual(new Set(ids(all)).size, all.items.length);
+  // Its own reason decides again when the author or the text names the entry.
+  const pinned = run(2, { pinned: ['chr_a', 'chr_b'] }).items
+    .find(({ entry }) => entry.id === 'chr_b')!;
+  deepStrictEqual([pinned.distance, pinned.priority, pinned.via], [0, 1, []]);
+  const named = buildContext(index, { ...createTask('new-chapter'), pinned: ['chr_a'] },
+    { text: '港務長來了' }).items.find(({ entry }) => entry.id === 'chr_b')!;
+  deepStrictEqual([named.distance, named.priority], [0, 2]);
+
+  // Self-references and references in a circle end as well.
+  const circle = make({
+    cty_a: [spec('甲', 'ruler: chr_a')], chr_a: [spec('乙', 'home: cty_a')],
+    rel_a: [spec('自己', 'from: chr_a\nto: chr_a')],
+  });
+  deepStrictEqual(ids(buildContext(circle, {
+    ...createTask(), pinned: ['cty_a'], overrides: { depth: 1e9 },
+  }, { text: '' })).sort(), ['chr_a', 'cty_a']);
+});
+
+test('entries that the viewpoint character does not know lead nowhere', () => {
+  const index = build({
+    chr_a: [spec('送信人')], chr_b: [spec('港務長', 'known_by: [chr_a]')],
+    evt_a: [spec('密會', 'participants: [chr_b]\nknown_by: [chr_b]')],
+  });
+  const run = (viewpoint?: string) =>
+    buildContext(index, wide({ viewpoint }), { text: '密會之後' });
+  deepStrictEqual(ids(run()), ['evt_a', 'chr_b']);
+  deepStrictEqual(ids(run('chr_a')), ['chr_a']);
+  deepStrictEqual(causes(run('chr_a')), { evt_a: 'not-known' });
 });
 
 test('short, nested and shared words do not become certain mentions', () => {
