@@ -52,7 +52,8 @@ export function registerEntryHints(
         return project && token && matches.length
           ? new vscode.Hover(
               matches.map((entry) => describeEntry(project.folder, project.index, entry)),
-              new vscode.Range(document.positionAt(token.start), document.positionAt(token.end)))
+              new vscode.Range(document.positionAt(token.start),
+                document.positionAt(token.section?.end ?? token.end)))
           : undefined;
       },
     }),

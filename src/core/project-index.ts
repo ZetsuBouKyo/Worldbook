@@ -2,6 +2,7 @@ import { isGeneratedId } from './entry';
 import { parseEntry } from './entry-parser';
 import type { EntryDiagnostic, EntryParseResult, ParsedEntry, SourcePosition } from './entry-parser';
 import type { ProjectConfig } from './project-config';
+import { isLinkableId } from './wikilinks';
 
 export interface EntrySource {
   /** Path relative to the project root, with forward slashes. */
@@ -27,7 +28,9 @@ export type ProjectDiagnosticCode =
   /** A link to a generated ID, which only fits a lost entry or a typing error. */
   | 'link-missing'
   /** A link to any other text, which may stand for an entry that is not written yet. */
-  | 'link-unresolved';
+  | 'link-unresolved'
+  /** An ID that works in fields, but contains characters of the link syntax. */
+  | 'id-not-linkable';
 
 export interface ProjectDiagnostic extends Omit<EntryDiagnostic, 'code'> {
   code: ProjectDiagnosticCode;
@@ -77,6 +80,9 @@ function checkRelations(
       ...entry.idPosition,
       related: others.map(({ path, idPosition }) => ({ path, ...idPosition })),
     });
+  }
+  if (!isLinkableId(entry.id)) {
+    diagnostics.push({ code: 'id-not-linkable', field: 'id', id: entry.id, ...entry.idPosition });
   }
   for (const { field, target, values } of entry.references) {
     for (const { id, line, column } of values) {

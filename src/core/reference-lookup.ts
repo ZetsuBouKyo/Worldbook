@@ -2,7 +2,7 @@ import { searchEntries } from './entry-search';
 import { findFrontMatterIds } from './front-matter-ids';
 import type { EntryReference } from './project-config';
 import type { IndexedEntry, ProjectIndex } from './project-index';
-import { findWikilinks } from './wikilinks';
+import { findWikilinks, isLinkableId } from './wikilinks';
 import type { LinkToken } from './wikilinks';
 
 export interface IdToken extends LinkToken {
@@ -88,7 +88,7 @@ export function findIdAt(text: string, offset: number, index: ProjectIndex): IdT
     return id ? { id, start, end, target } : undefined;
   }
   return (field ? findFrontMatterIds(text) : findWikilinks(text))
-    .find(({ start, end }) => offset >= start && offset <= end);
+    .find(({ start, end, section }) => offset >= start && offset <= (section?.end ?? end));
 }
 
 /** Returns every entry the ID can mean. The caller must not pick one of several. */
@@ -130,18 +130,19 @@ export function suggestReferences(
     };
   }
   const line = text.slice(text.lastIndexOf('\n', offset - 1) + 1, offset);
-  const query = /\[\[([^[\]|]*)$/.exec(line)?.[1];
+  const query = /\[\[([^[\]|#]*)$/.exec(line)?.[1];
   if (query === undefined) {
     return undefined;
   }
-  const rest = /^([^[\]|\r\n]*)(\||\]\])/.exec(text.slice(offset));
-  const hasText = rest?.[2] === '|';
+  const rest = /^([^[\]|#\r\n]*)(\||#|\]\])/.exec(text.slice(offset));
+  // A heading or text that the author already wrote stays as it is.
+  const hasMore = rest !== null && rest[2] !== ']]';
   return {
     start: offset - query.length,
-    end: offset + (rest ? rest[1]!.length + (hasText ? 0 : 2) : 0),
-    items: suggest(index, query).map((entry) => {
+    end: offset + (rest ? rest[1]!.length + (hasMore ? 0 : 2) : 0),
+    items: suggest(index, query).filter(({ id }) => isLinkableId(id)).map((entry) => {
       const label = entry.name === entry.id ? '' : '|' + entry.name.replace(/[[\]|\r\n]+/g, ' ');
-      return { entry, insertText: hasText ? entry.id : entry.id + label + ']]' };
+      return { entry, insertText: hasMore ? entry.id : entry.id + label + ']]' };
     }),
   };
 }

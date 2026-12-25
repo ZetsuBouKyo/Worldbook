@@ -106,6 +106,40 @@ async function checkLiveDiagnostics(root: string, actor: CreatedEntry): Promise<
   await expectProblems(root, {});
 }
 
+/** Links with a heading lead to the entry, from the ID as well as from the heading. */
+async function checkSectionLinks(root: string): Promise<void> {
+  const actor = await vscode.commands.executeCommand<CreatedEntry>(
+    'worldbook.createEntry', { type: 'character', name: '引水人' });
+  const uri = vscode.Uri.file(join(root, 'notes/lore/facts/sections.md'));
+  const path = 'notes/lore/facts/sections.md';
+  writeFileSync(uri.fsPath, '---\nid: "npc#1"\ntype: fact\n---\n[[' + actor.id + '#外貌]]\n');
+  await expectProblems(root, { [path]: ['id-not-linkable'] });
+  const [problem] = vscode.languages.getDiagnostics(uri);
+  strictEqual(problem!.severity, vscode.DiagnosticSeverity.Information);
+  match(problem!.message, vscode.env.language === 'zh-tw' ? /^內文無法用/ : /^Links in the text/);
+
+  const document = await vscode.workspace.openTextDocument(uri);
+  const end = 2 + actor.id.length;
+  const hints = await vscode.commands.executeCommand<vscode.InlayHint[]>(
+    'vscode.executeInlayHintProvider', uri, new vscode.Range(0, 0, document.lineCount, 0));
+  deepStrictEqual(hints.map(({ label, position }) => [label, position.character]),
+    [['引水人', end]]);
+  for (const character of [4, end + 2]) {
+    const position = new vscode.Position(4, character);
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+      'vscode.executeHoverProvider', uri, position);
+    match(hovers.flatMap(({ contents }) => contents)
+      .map((item) => (item as vscode.MarkdownString).value).join(), /引水人/);
+    const targets = await vscode.commands.executeCommand<vscode.Location[]>(
+      'vscode.executeDefinitionProvider', uri, position);
+    deepStrictEqual(targets.map((target) => [target.uri.fsPath, target.range.start.line]),
+      [[vscode.Uri.file(actor.path).fsPath, 1]]);
+  }
+  rmSync(uri.fsPath);
+  rmSync(actor.path);
+  await expectProblems(root, {});
+}
+
 // Searches, moves down the list, accepts and returns the entry that was opened.
 async function searchAndOpen(query: string, position = 0): Promise<CreatedEntry | undefined> {
   let isDone = false;
@@ -553,6 +587,7 @@ export async function run(): Promise<void> {
   strictEqual(body.includes('id: ' + actor.id), true);
   strictEqual(readdirSync(join(root, '.worldbook/used-ids')).length, 2);
   await checkLiveDiagnostics(root, actor);
+  await checkSectionLinks(root);
   const rebuild = () => vscode.commands.executeCommand('worldbook.rebuildIndex');
   deepStrictEqual(await rebuild(), { entries: 3, problemFiles: 0 });
   const damaged = join(root, 'notes/lore/facts/damaged.md');

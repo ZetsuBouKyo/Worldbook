@@ -11,6 +11,8 @@ const WARNINGS: readonly ProjectDiagnostic['code'][] = [
   'reference-missing', 'reference-type-mismatch', 'link-missing',
 ];
 
+const NOTES: readonly ProjectDiagnostic['code'][] = ['link-unresolved', 'id-not-linkable'];
+
 function describe(diagnostic: ProjectDiagnostic): string {
   const { l10n } = vscode;
   const { code, field = '', id = '', target = '', yamlCode = '' } = diagnostic;
@@ -46,11 +48,14 @@ function describe(diagnostic: ProjectDiagnostic): string {
     case 'link-unresolved':
       return l10n.t('No entry has the ID "{0}". Links need an entry ID, not a name. ' +
         'If the entry is not written yet, you can leave this for later.', id);
+    case 'id-not-linkable':
+      return l10n.t('Links in the text cannot use the ID "{0}", because "#", "|", "[" and "]" ' +
+        'are part of the link syntax. Reference fields still work.', id);
   }
 }
 
 function getSeverity(code: ProjectDiagnostic['code']): vscode.DiagnosticSeverity {
-  if (code === 'link-unresolved') {
+  if (NOTES.includes(code)) {
     return vscode.DiagnosticSeverity.Information;
   }
   return WARNINGS.includes(code)

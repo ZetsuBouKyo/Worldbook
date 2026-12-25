@@ -221,6 +221,30 @@ test('grades broken links by whether the ID was generated', async (t) => {
   }
 });
 
+test('reads the ID of links to sections and reports IDs that links cannot hold', async (t) => {
+  const [root] = await copies(t, 'fog-harbor') as [string];
+  const indexes = new ProjectIndexes();
+  await indexes.get(root);
+  const path = 'notes/lore/facts/links.md';
+  const write = (fields: string, body: string) => writeFile(join(root, path),
+    '---\n' + fields + '\ntype: fact\n---\n' + body);
+  const update = async () => problems(await indexes.update(root, [path]));
+
+  // The part before the first # decides whether the entry exists, and how a loss is graded.
+  await write('id: fct_links', [
+    '[[' + sharedId + '#外貌]] [[' + sharedId + ' # C# 小調 |她]] [[' + sharedId + '#]]',
+    '[[chr_a1b2c3d4e5f6#外貌]] [[送信人#外貌]] [[#外貌]]',
+  ].join('\n'));
+  deepStrictEqual(await update(),
+    [[path, 'link-missing:6:3', 'link-unresolved:6:27', 'link-unresolved:6:38']]);
+
+  // Such an ID stays valid in reference fields.
+  for (const id of ['npc#1', 'npc|1', 'npc[1]']) {
+    await write('id: "' + id + '"\nknown_by: ["' + id + '"]', '');
+    deepStrictEqual(await update(), [[path, 'id-not-linkable:2:5']], id);
+  }
+});
+
 test('handles moved folders, links, exclusions and configuration changes', async (t) => {
   const [root, outside] = await copies(t, 'fog-harbor', 'star-harbor') as [string, string];
   const indexes = new ProjectIndexes();

@@ -71,6 +71,33 @@ test('completes links in the text and keeps existing link text', async () => {
   strictEqual(accept(fog, '見[[chr_7km2x9qp4n8h|她¦]]'), undefined);
 });
 
+test('separates the heading of a link from its ID', async () => {
+  const fog = await load('fog-harbor');
+  const id = 'chr_7km2x9qp4n8h';
+  const text = '見[[ ' + id + ' # C# 小調 |她]]。';
+  for (const part of [id, '小調']) {
+    const token = findIdAt(text, text.indexOf(part) + 1, fog)!;
+    deepStrictEqual([token.id, token.section?.text, token.text], [id, 'C# 小調', '她']);
+    strictEqual(text.slice(token.start, token.end), id);
+    strictEqual(text.slice(token.section!.start, token.section!.end), 'C# 小調');
+  }
+  const linking = parseEntryFile(
+    { path: 'a.md', text: '---\nid: fct_a\ntype: fact\n---\n[[' + id + '#外貌]]' }, fog.config);
+  const index = buildProjectIndex('root', fog.config, [linking, parseEntryFile(
+    { path: 'b.md', text: '---\nid: ' + id + '\ntype: character\n---\n' }, fog.config)]);
+  deepStrictEqual(index.entries.map((entry) => findRelatedEntries(index, entry)
+    .map((item) => [item.kind, item.entry.path])), [[['link', 'b.md']], [['backlink', 'a.md']]]);
+
+  // Entries are suggested only before the #, and accepting one keeps the heading.
+  strictEqual(accept(fog, '見[[送信人#¦]]'), undefined);
+  deepStrictEqual(accept(fog, '見[[紅信使¦#外貌]]。'), ['見[[' + id + '#外貌]]。']);
+  const custom = buildProjectIndex('root', fog.config, ['"npc#1"', 'npc_2'].map((key) =>
+    parseEntryFile({ path: key, text: '---\nid: ' + key + '\ntype: character\n---\n' }, fog.config)));
+  deepStrictEqual(accept(custom, '[[npc¦]]'), ['[[npc_2]]']);
+  deepStrictEqual(accept(custom, event + 'known_by: [npc¦]\n---\n'),
+    ['npc#1', 'npc_2'].map((key) => event + 'known_by: [' + key + ']\n---\n'));
+});
+
 test('finds the ID under the cursor and never picks one of several entries', async () => {
   const fog = await load('fog-harbor');
   const path = 'notes/content/characters/chr_7km2x9qp4n8h.md';

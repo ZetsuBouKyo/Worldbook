@@ -1,5 +1,6 @@
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { isGuessHeading } from '../core/sourced-draft';
+import { replaceWikilinks } from '../core/wikilinks';
 
 /**
  * Returns the text that may leave the project: without guesses, comments, IDs or local paths.
@@ -39,13 +40,15 @@ export function getShareableText(entry: IndexedEntry, index: ProjectIndex): stri
     .replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/** Replaces project links by their text. IDs without text become the current name. */
+/**
+ * Replaces project links by their text. IDs without text become the current name. Headings are
+ * left out, because they may name a section of guesses.
+ */
 export function toPlainLinks(text: string, index: ProjectIndex): string {
-  return text
-    .replace(/\[\[([^[\]|\r\n]+)(?:\|([^[\]\r\n]*))?\]\]/g, (_, id: string, label?: string) => {
-      const matches = index.entriesById.get(id.trim());
-      return label || (matches?.length === 1 ? matches[0]!.name : id.trim());
-    })
+  return replaceWikilinks(text, ({ id, text: label }) => {
+    const matches = index.entriesById.get(id);
+    return label || (matches?.length === 1 ? matches[0]!.name : id);
+  })
     .replace(/!?\[((?:\\.|[^\]\\])*)\]\((?!https?:)(?:<[^>\n]*>|[^)\n]*)\)/g, '$1')
     .replace(/^ {0,3}\[[^\]\n]+\]:[ \t]*(?!https?:)\S.*$/gm, '');
 }

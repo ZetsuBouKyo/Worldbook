@@ -128,7 +128,7 @@ test('no pin lifts an external limit, and required forbidden entries stop the ha
   for (const choice of ['pinned', 'required'] as const) {
     const task = ['fct_a', 'fct_typo', 'evt_old'].reduce(
       (current, id) => chooseEntry(current, id, choice), wide({ position: 'evt_a' }));
-    const result = buildContext(index, task, { text: '船難真相 [[fct_a]]', currentPath: 'fct_a.md' });
+    const result = buildContext(index, task, { text: '船難真相 [[fct_a#外貌]]', currentPath: 'fct_a.md' });
     deepStrictEqual(ids(result), ['evt_a']);
     deepStrictEqual(causes(result), {
       fct_a: 'external-forbidden', fct_typo: 'external-forbidden', evt_old: 'deprecated',
@@ -166,7 +166,7 @@ test('a character viewpoint keeps out what they do not know', () => {
 
 test('shared text drops guesses, comments, IDs and paths, and warns about secret names', () => {
   const body = [
-    '第一段 [[chr_b|他]] 與 [[chr_b]]。<!-- 作者秘密 -->', '',
+    '第一段 [[chr_b|他]] 與 [[chr_b]]、[[chr_b#猜想]]、[[chr_b#外貌|她]]。<!-- 作者秘密 -->', '',
     '![立繪](../../私人/portrait.png) [日記](../日記.md#L3) [網站](https://example.com)', '',
     '## 猜想（未定案）', '', '- 兇手是他', '', '### 細節', '', '更多猜想', '',
     '## 空白小節', '', '## 外貌', '', '左手戴著手套，聽過船難真相。', '',
@@ -179,7 +179,7 @@ test('shared text drops guesses, comments, IDs and paths, and warns about secret
   const task = wide({ mode: 'free-ideas', pinned: ['chr_a'] });
   const result = buildContext(index, task, { text: '' });
   strictEqual(renderContext(result, task, 'zh_tw'), [
-    '# 背景資料', '## 人物與關係', '### 送信人', '第一段 他 與 港務長。',
+    '# 背景資料', '## 人物與關係', '### 送信人', '第一段 他 與 港務長、港務長、她。',
     '立繪 日記 [網站](https://example.com)', '#### 外貌', '左手戴著手套，聽過船難真相。', '',
   ].join('\n\n').trimEnd() + '\n');
   ok(result.items[0]!.notices.includes('mentions-forbidden'));

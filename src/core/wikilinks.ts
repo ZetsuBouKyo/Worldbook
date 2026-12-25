@@ -3,19 +3,49 @@ export interface LinkToken {
   id: string;
   start: number;
   end: number;
+  /** Heading after the first `#`, with its own offsets. */
+  section?: { text: string; start: number; end: number };
   /** Text shown instead of the ID. */
   text?: string;
 }
 
 const WIKILINK = /\[\[([^[\]|\r\n]+)(\|[^[\]\r\n]*)?\]\]/g;
 
-/** Lists `[[ID]]` and `[[ID|text]]` links with offsets into the given text. */
+/** Whether `[[ ]]` can hold the ID. The link syntax itself uses these characters. */
+export function isLinkableId(id: string): boolean {
+  return !/[#|[\]]/.test(id);
+}
+
+function trimAt(text: string, offset: number): { text: string; start: number; end: number } {
+  const trimmed = text.trim();
+  const start = offset + text.length - text.trimStart().length;
+  return { text: trimmed, start, end: start + trimmed.length };
+}
+
+function readLink(target: string, offset: number, label: string | undefined): LinkToken {
+  // Without an ID in front there is nothing to split, so the whole text is reported as unknown.
+  const hash = target.trimStart().startsWith('#') ? -1 : target.indexOf('#');
+  const id = trimAt(hash === -1 ? target : target.slice(0, hash), offset);
+  const section = hash === -1 ? undefined : trimAt(target.slice(hash + 1), offset + hash + 1);
+  return {
+    id: id.text,
+    start: id.start,
+    end: id.end,
+    ...(section?.text ? { section } : {}),
+    text: label?.slice(1),
+  };
+}
+
+/** Lists `[[ID]]`, `[[ID#heading]]` and `[[ID|text]]` links with offsets into the given text. */
 export function findWikilinks(text: string): LinkToken[] {
-  return [...text.matchAll(WIKILINK)].map((match) => {
-    const start = match.index + 2 + match[1]!.length - match[1]!.trimStart().length;
-    const id = match[1]!.trim();
-    return { id, start, end: start + id.length, text: match[2]?.slice(1) };
-  }).filter(({ id }) => id);
+  return [...text.matchAll(WIKILINK)]
+    .map((match) => readLink(match[1]!, match.index + 2, match[2]))
+    .filter(({ id }) => id);
+}
+
+export function replaceWikilinks(text: string, render: (link: LinkToken) => string): string {
+  return text.replace(WIKILINK, (_, target: string, label: string | undefined, offset: number) =>
+    render(readLink(target, offset + 2, label)));
 }
 
 // Fenced code, HTML comments and inline code, whichever starts first. An unclosed fence or
