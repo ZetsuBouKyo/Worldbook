@@ -39,6 +39,31 @@ async function checkText(
   match(text, /<code>\[\[chr_seller\]\]<\/code>/);
   ok(!/wblink|data-line|picture_key/.test(text));
 
+  // Each heading leads to its own line, also when two have the same text.
+  const { headings, properties } = (await preview.refresh())!;
+  const lines = editor.document.getText().split(/\r?\n/);
+  deepStrictEqual(headings.map((line) => lines[line - 1]), ['## 外貌', '### 外貌', '[[chr_seller]]的事']);
+  strictEqual(text.match(/data-heading/g)!.length, headings.length);
+  const cursor = () => editor.selection.active.line + 1;
+  const before = cursor();
+  await preview.goToHeading(1, false);
+  strictEqual(cursor(), before);
+  await preview.goToHeading(9, true);
+  strictEqual(cursor(), before);
+  await preview.goToHeading(1, true);
+  strictEqual(cursor(), headings[1]);
+  const outline = vscode.workspace.getConfiguration('worldbook.preview');
+  await outline.update('outlineScrollsEditor', true, vscode.ConfigurationTarget.Global);
+  await preview.goToHeading(0, false);
+  strictEqual(cursor(), headings[0]);
+  await outline.update('outlineScrollsEditor', undefined, vscode.ConfigurationTarget.Global);
+
+  // Every field is listed as written. Names replace declared IDs, and author text stays text.
+  deepStrictEqual([...properties.matchAll(/<(?:th scope="row"|dt)>(.*?)</g)].map(([, key]) => key),
+    ['id', 'type', 'name', 'known_by', 'stall', '2', '1']);
+  match(properties, /data-entry="chr_seller"[^>]*>賣燈人<\/a><\/li><li><span class="missing"[^>]*>chr_nobody</);
+  match(properties, /&#60;b&#62;二&#60;\/b&#62;/);
+
   // Unsaved text is shown, and links use the current name.
   await editor.edit((edit) => edit.insert(editor.document.positionAt(
     editor.document.getText().length), '\n尚未存檔的句子。\n'));

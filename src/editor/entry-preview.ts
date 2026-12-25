@@ -5,14 +5,15 @@ import type { SourcePosition } from '../core/entry-parser';
 import { findSection } from '../core/headings';
 import { escapeHtml } from '../core/html';
 import { markLinks, placeLinks } from '../core/preview-links';
-import type { MarkedLink } from '../core/preview-links';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { getEntryLabel, getTypeLabel } from './entry-label';
+import { renderEntryLink } from './entry-link';
 import { isGalleryAction, readGallery, renderGallery } from './gallery';
 import type { Gallery, GalleryAction } from './gallery';
 import type { LiveProjects } from './live-projects';
 import { renderPreviewPage } from './preview-page';
 import type { PreviewContent } from './preview-page';
+import { renderProperties } from './properties';
 import { findProject } from './reference-providers';
 
 export interface Preview {
@@ -21,6 +22,10 @@ export interface Preview {
   heading: string;
   /** Rendered text of the entry. */
   text: string;
+  /** Line of the file for each heading of the text, counted from 1. */
+  headings: number[];
+  /** Rendered fields of the front matter. */
+  properties: string;
   gallery: Gallery;
   /** Missing when there is no entry to show. */
   source?: { folder: vscode.WorkspaceFolder; path: string };
@@ -29,42 +34,41 @@ export interface Preview {
 }
 
 const LOAD_ONLINE_IMAGES = 'worldbook.preview.loadOnlineImages';
+const OUTLINE_SCROLLS_EDITOR = 'worldbook.preview.outlineScrollsEditor';
 
-function renderLink(link: MarkedLink, index: ProjectIndex): string {
-  const { id, section, text } = link;
-  const entries = index.entriesById.get(id) ?? [];
-  const [entry] = entries;
-  const label = text?.trim();
-  if (!entry) {
-    const title = vscode.l10n.t('No entry in this project has the ID "{0}".', id);
-    return `<span class="missing" title="${escapeHtml(title)}">` +
-      `${escapeHtml(label || link.written)}</span>`;
-  }
-  const title = [getEntryLabel(entry), section?.text, getTypeLabel(entry, index)]
-    .filter(Boolean).join(' · ');
-  return `<a class="entry" href="#" data-entry="${escapeHtml(id)}" ` +
-    (section ? `data-section="${escapeHtml(section.text)}" ` : '') +
-    `title="${escapeHtml(title)}">${escapeHtml(label || getEntryLabel(entry))}</a>`;
-}
-
-async function renderText(entry: IndexedEntry, index: ProjectIndex): Promise<string> {
+async function renderText(
+  entry: IndexedEntry,
+  index: ProjectIndex,
+): Promise<{ text: string; headings: number[] }> {
   const { l10n } = vscode;
+  const explain = (message: string) =>
+    ({ text: `<p class="empty">${escapeHtml(message)}</p>`, headings: [] });
   if (!entry.body.trim()) {
-    return `<p class="empty">${escapeHtml(l10n.t('This entry has no text yet.'))}</p>`;
+    return explain(l10n.t('This entry has no text yet.'));
   }
   const marked = markLinks(entry.body);
   try {
     const html = await vscode.commands.executeCommand<string>('markdown.api.render', marked.text);
-    // Line numbers would make every block after a new line look changed.
-    return placeLinks(html.replace(/ data-line="\d+"/g, ''), marked,
-      (link) => renderLink(link, index));
+    // The page finds a heading by its position. Line numbers stay here, because in the page they
+    // would make every block after a new line look changed.
+    const headings: number[] = [];
+    const plain = html.replace(/(<h[1-6]\b[^>]*?) data-line="(\d+)"/g,
+      (_, tag: string, line: string) => {
+        headings.push(entry.bodyLine + Number(line));
+        return tag + ' data-heading=""';
+      }).replace(/ data-line="\d+"/g, '');
+    return {
+      headings,
+      text: placeLinks(plain, marked, ({ id, section, text, written }) =>
+        renderEntryLink(id, index, { label: text?.trim(), section: section?.text, written })),
+    };
   } catch {
-    return `<p class="empty">${escapeHtml(l10n.t('Worldbook could not show the text. ' +
-      'Check that the built-in Markdown extension is enabled.'))}</p>`;
+    return explain(l10n.t('Worldbook could not show the text. ' +
+      'Check that the built-in Markdown extension is enabled.'));
   }
 }
 
-/** Shows the text and the images of the entry in the active editor. It never changes a file. */
+/** Shows the text, the properties and the images of the entry in the active editor. It never changes a file. */
 export class EntryPreview {
   private panel?: vscode.WebviewPanel;
   private document = vscode.window.activeTextEditor?.document;
@@ -110,7 +114,8 @@ export class EntryPreview {
     const entry = project?.index.entries.find((item) => item.path === path);
     if (!project || !entry) {
       return {
-        title: l10n.t('Preview'), heading: '', text: '', gallery: { groups: [] },
+        title: l10n.t('Preview'), heading: '', text: '', headings: [], properties: '',
+        gallery: { groups: [] },
         notice: project?.index.problems.some((file) => file.path === path)
           ? l10n.t('This entry cannot be read. See the Problems panel.')
           : l10n.t('Open an entry to preview it.'),
@@ -118,13 +123,14 @@ export class EntryPreview {
     }
     const { folder, index } = project;
     const label = getEntryLabel(entry);
-    const [text, gallery] = await Promise.all([
+    const [{ text, headings }, gallery] = await Promise.all([
       renderText(entry, index), readGallery(folder, entry, index),
     ]);
     return {
       title: l10n.t('Preview: {0}', label),
       heading: [label, getTypeLabel(entry, index)].filter(Boolean).join(' · '),
-      text, gallery, source: { folder, path: entry.path },
+      text, headings, properties: renderProperties(entry, index), gallery,
+      source: { folder, path: entry.path },
     };
   }
 
@@ -161,6 +167,30 @@ export class EntryPreview {
       await this.openFile(vscode.Uri.joinPath(folder.uri, entry.path),
         section && findSection(entry.headings, section) || entry.idPosition);
     }
+  }
+
+  /**
+   * Moves the cursor of the author's editor to a heading, counted from 0. With the text in view,
+   * this only happens when the author's settings ask for it.
+   */
+  async goToHeading(position: number, isTextHidden: boolean): Promise<void> {
+    const { source, headings } = this.shown ?? {};
+    const line = headings?.[position];
+    if (!source || !line ||
+        !isTextHidden && !vscode.workspace.getConfiguration().get(OUTLINE_SCROLLS_EDITOR)) {
+      return;
+    }
+    const uri = vscode.Uri.joinPath(source.folder.uri, source.path);
+    const { window } = vscode;
+    // The focus stays in the outline, so that the author can go on to the next heading.
+    const editor = window.visibleTextEditors.find(({ document }) =>
+      document.uri.toString() === uri.toString()) ??
+      await window.showTextDocument(uri, {
+        viewColumn: this.column ?? vscode.ViewColumn.One, preserveFocus: true,
+      });
+    const start = new vscode.Position(line - 1, 0);
+    editor.selection = new vscode.Selection(start, start);
+    editor.revealRange(new vscode.Range(start, start), vscode.TextEditorRevealType.AtTop);
   }
 
   /** Opens a file of the project that a Markdown link names, relative to the entry. */
@@ -206,7 +236,7 @@ export class EntryPreview {
       return undefined;
     }
     const { webview } = panel;
-    const { source, title, heading, text, gallery, notice } = preview;
+    const { source, title, heading, text, properties, gallery, notice } = preview;
     this.shown = preview;
     // Keep the folder while an entry cannot be read, so that the page is not loaded again.
     if (source && webview.options.localResourceRoots?.join() !== source.folder.uri.toString()) {
@@ -219,7 +249,7 @@ export class EntryPreview {
       : '';
     const content: PreviewContent = {
       path: source ? source.folder.uri.toString() + '/' + source.path : '',
-      heading, text,
+      heading, text, properties,
       notice: notice ?? '',
       images: source ? renderGallery(gallery, source.folder, webview) : '',
       base: toFolder(posix.dirname(source?.path ?? '')),
@@ -269,7 +299,8 @@ export class EntryPreview {
   }
 
   private async receive(message: unknown): Promise<void> {
-    const { action, path, section } = (message ?? {}) as Record<string, unknown>;
+    const { action, path, section, position, isTextHidden } =
+      (message ?? {}) as Record<string, unknown>;
     if (action === 'ready') {
       // The page starts empty again whenever its tab was hidden.
       this.send();
@@ -277,6 +308,11 @@ export class EntryPreview {
       return;
     } else if (action === 'entry') {
       await this.openEntry(path, typeof section === 'string' ? section : undefined);
+    } else if (action === 'heading') {
+      // The author may have opened another entry since the page was updated.
+      if (path === this.content?.path && typeof position === 'number') {
+        await this.goToHeading(position, isTextHidden === true);
+      }
     } else if (action === 'link') {
       await this.openLink(path);
     } else if (isGalleryAction(action)) {

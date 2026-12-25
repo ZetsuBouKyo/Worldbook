@@ -12,6 +12,8 @@ import { findImageOwners, planImageSearch } from '../../src/core/image-rules';
 import { findSection } from '../../src/core/headings';
 import { markLinks } from '../../src/core/preview-links';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
+import { readProperties } from '../../src/core/properties';
+import type { Property } from '../../src/core/properties';
 import { suggestReferences } from '../../src/core/reference-lookup';
 import { hashBody } from '../../src/core/summary-hash';
 import { createEntry, TemplateMissingError } from '../../src/editor/entry-files';
@@ -91,6 +93,16 @@ test('the steps of the example about the preview give the described results', as
   ok(existsSync(join(root, dirname(chapter.path), image!)));
   const [pasted] = /!\[網路圖片\].*/.exec(guide)!;
   deepStrictEqual(labels(pasted), [undefined]);
+
+  const lamps = index.entries.find(({ name }) => name === '收燈的規矩')!;
+  deepStrictEqual(lamps.headings.map(({ text }) => text),
+    ['收燈的規矩', '收燈順序', '第 #12 號燈', 'Night Watch', '收燈順序']);
+  const seller = index.entries.find(({ name }) => name === '賣燈人')!;
+  const properties = readProperties(seller.frontMatter);
+  deepStrictEqual(properties.slice(-3).map(({ key }) => key), ['picture_key', 'looks', 'stall']);
+  const { fields } = properties.at(-1)!.value as { fields: Property[] };
+  deepStrictEqual(fields.map(({ key }) => key), ['place', 'opened', 'goods', 'sign']);
+  strictEqual(index.entriesById.get((fields[0]!.value as { text: string }).text)![0]!.name, '鐘樓鎮');
 });
 
 test('the steps of the example about links to sections give the described results', async () => {

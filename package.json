@@ -191,6 +191,11 @@
           "default": false,
           "scope": "application",
           "markdownDescription": "%loadOnlineImages%"
+        },
+        "worldbook.preview.outlineScrollsEditor": {
+          "type": "boolean",
+          "default": false,
+          "description": "%outlineScrollsEditor%"
         }
       }
     },

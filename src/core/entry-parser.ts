@@ -100,8 +100,12 @@ export interface ParsedEntry {
   headings: EntryHeading[];
   /** Every front matter key, including ones Worldbook does not know. */
   fields: Readonly<Record<string, unknown>>;
+  /** YAML of the front matter, as written. */
+  frontMatter: string;
   /** Markdown after the front matter. */
   body: string;
+  /** Line of the file on which `body` starts. */
+  bodyLine: number;
 }
 
 export interface EntryParseResult {
@@ -300,7 +304,9 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
       })),
       headings: findHeadings(header.body).map(({ text, start }) => ({ text, ...locate(start) })),
       fields,
+      frontMatter: header.source,
       body: header.body,
+      bodyLine: locate(0).line,
     },
     diagnostics: reader.diagnostics,
   };

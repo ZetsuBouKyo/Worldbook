@@ -8,6 +8,13 @@ name_status: temporary
 countries: [cty_4h8mq2w7kx9d]
 picture_key: lamp_seller
 looks: [young, old]
+stall:
+  place: cty_4h8mq2w7kx9d
+  opened: 2019-03-01
+  goods: [燈籠, 燈芯]
+  sign: |
+    已售出
+    請勿詢價
 ---
 
 # 賣燈人

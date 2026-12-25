@@ -6,6 +6,7 @@
   "searchEntries": "Search Entries",
   "previewEntry": "Preview Entry",
   "loadOnlineImages": "Load `https` images in the preview of an entry. Their server can then see your IP address and when you open the entry. Only your user settings can turn this on, not the settings of a project.",
+  "outlineScrollsEditor": "Also move the editor when you choose a heading in the outline of the preview. When the text of the preview is hidden, the editor always moves.",
   "createCharacter": "Create Character from an Idea",
   "createCharacterFromSource": "Create Character from Selection or Page",
   "relatedView": "Related Entries",
