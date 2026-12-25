@@ -7,7 +7,7 @@ import { buildContext } from '../../src/context/build-context';
 import { renderContext } from '../../src/context/render-context';
 import { getParagraphAt } from '../../src/context/scan';
 import { chooseEntry, createTask } from '../../src/context/task';
-import type { ContextSettings } from '../../src/context/task';
+import type { ContextSettings, ContextTask } from '../../src/context/task';
 import { readFrontMatter } from '../../src/core/entry';
 import { searchEntries } from '../../src/core/entry-search';
 import { filterEntries } from '../../src/core/entry-filter';
@@ -28,9 +28,11 @@ import { findTextMentions } from '../../src/core/text-mentions';
 import { findImpact } from '../../src/narrative/impact';
 import { findInformed, getAwareness } from '../../src/narrative/knowledge';
 import { findReadings } from '../../src/narrative/reading-order';
-import { groupRelations } from '../../src/narrative/relations';
+import { listCharacterNumbers } from '../../src/narrative/numbers';
+import { getRelationState, groupRelations } from '../../src/narrative/relations';
 import { checkRequirements, findAppearances, findFirstReveals } from '../../src/narrative/scenes';
 import { checkStory } from '../../src/narrative/story-check';
+import { createTimeline } from '../../src/narrative/story-position';
 import type { PositionSide } from '../../src/narrative/story-position';
 import { findStoryOrder } from '../../src/narrative/story-order';
 import { createEntry, TemplateMissingError } from '../../src/editor/entry-files';
@@ -424,6 +426,59 @@ test('the steps of the example about relations give the described results', asyn
   deepStrictEqual(read('船員落海'), ['船員 → 看守人，信任（成立）', '船員 → 看守人，猜疑（尚未開始）']);
   deepStrictEqual(read('霧再次升起'),
     ['船員 → 看守人，信任（成立，在此結束）', '船員 → 看守人，猜疑（成立）']);
+});
+
+test('the prequel of the example keeps the ending, the mistake and the truth apart', async () => {
+  const { index, get, codes } = await loadStory('snow-line-post');
+  deepStrictEqual(codes, []);
+  const [keeper, chapter, chest] = [get('守站人'), get('藥架上的空位'), get('藥箱的去向')];
+  const run = (change: Partial<ContextTask>) => {
+    const task = { ...createTask('new-chapter'), position: get('封山前夜').id, ...change };
+    const result = buildContext(index, task, { text: '', currentPath: chapter.path });
+    const [background, future] = renderContext(result, task, 'zh_tw').split('# 已定的未來');
+    return { result, background: background!, future: future! };
+  };
+  const pinned = ['雪崩', '驛站關門', '藥箱的去向', '山坡的裂縫'].map((name) => get(name).id);
+  const view = run({ viewpoint: keeper.id, pinned });
+  const truth = /生病的孩子|山下|裂開|藥箱的去向|山坡的裂縫/;
+  ok(view.background.includes('守站人誤信（70／100') && view.background.includes('藥是商隊長帶走的'));
+  strictEqual(truth.test(view.background + view.future), false);
+  strictEqual(/雪崩|埋住|關門|虧欠/.test(view.background), false);
+  ok(view.future.includes('### 雪崩') && view.future.includes('### 驛站關門'));
+  deepStrictEqual(view.result.omitted.filter(({ cause }) => cause === 'not-known')
+    .map(({ entry }) => entry.name), ['山坡的裂縫']);
+  // The author still gets the truth, without the mistake of the character.
+  const author = run({ pinned }).background;
+  ok(author.includes('生病的孩子') && !author.includes('藥是商隊長帶走的'));
+  // The finished chapter gives none of it away.
+  strictEqual(truth.test(chapter.body) || /雪崩|誤會|送藥/.test(chapter.body), false);
+
+  // Who knows what, whether relations hold, and how much affection there is.
+  const at = (position: string) => {
+    const getTime = createTimeline(index, get(position))!;
+    return {
+      knows: ['學徒', '守站人', '商隊長'].map((name) =>
+        getAwareness(index, chest, get(name).id, getTime).state),
+      relations: ['學徒與守站人', '守站人信任商隊長', '守站人懷疑商隊長', '守站人虧欠商隊長'].map((name) => {
+        const { state, endsHere } = getRelationState(index, get(name), getTime)!;
+        return endsHere ? 'ends here' : state;
+      }),
+      affection: listCharacterNumbers(index, keeper, getTime).filter(({ direction }) => direction === 'from')
+        .map(({ other, value }) => [other.name, value]),
+    };
+  };
+  deepStrictEqual(at('學徒來到驛站'), {
+    knows: ['later', 'later', 'unknown'], relations: ['active', 'undecided', 'later', 'later'],
+    affection: [['商隊長', 70], ['學徒', 60]],
+  });
+  deepStrictEqual(at('封山前夜'), {
+    knows: ['known', 'belief', 'unknown'], relations: ['active', 'ends here', 'active', 'later'],
+    affection: [['商隊長', 30], ['學徒', 60]],
+  });
+  deepStrictEqual(at('驛站關門'), {
+    knows: ['known', 'known', 'unknown'], relations: ['ended', 'ended', 'ends here', 'active'],
+    affection: [['商隊長', 30], ['學徒', 95]],
+  });
 });
 
 test('the steps of the prequel tutorial give the described results', async () => {

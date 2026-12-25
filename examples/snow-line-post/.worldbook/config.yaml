@@ -1,0 +1,49 @@
+schema_version: 1
+project_id: example-snow-line-post
+language: zh_tw
+name_field: name_zh_tw
+exclude: [notes/proposals]
+types:
+  novel:
+    label: 小說
+    prefix: nov
+    directory: notes/novels
+    references:
+      chapters: {target: chapter, many: true, reading_order: true}
+  chapter:
+    label: 篇章
+    prefix: chp
+    directory: notes/chapters
+  character:
+    label: 角色
+    prefix: chr
+    directory: notes/characters
+    attitudes:
+      affection: {label: 好感度, min: 0, max: 100}
+  event:
+    label: 事件
+    prefix: evt
+    directory: notes/events
+    references:
+      participants: {target: character, many: true, knows: true}
+      after: {target: event, many: true, story_order: true}
+  relationship:
+    label: 關係
+    prefix: rel
+    directory: notes/relationships
+    references:
+      from: {target: character}
+      to: {target: character}
+      event: {target: event, valid_from: true}
+      ended_by: {target: event, valid_until: true}
+    kinds:
+      - {label: 師徒, from: 徒弟, to: 師父}
+      - 信任
+    shared_values:
+      bond: {label: 羈絆, min: 0, max: 100}
+  fact:
+    label: 事實
+    prefix: fct
+    directory: notes/facts
+    references:
+      event: {target: event, valid_from: true}
