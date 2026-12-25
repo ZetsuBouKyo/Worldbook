@@ -1,6 +1,35 @@
-import type { ReferenceValue } from './entry-parser';
+import type { ParsedEntry, ReferenceValue } from './entry-parser';
+import type { RecordedNumber } from './number-fields';
 import type { ProjectConfig } from './project-config';
 import type { FieldReader } from './story-fields';
+
+/** An ID in a field with a fixed meaning. It is no relation, but it still needs an entry. */
+export interface PlacedId extends ReferenceValue {
+  field: string;
+  /** Empty when the project has no such type. */
+  target: string;
+}
+
+/** Lists the events and characters that knowledge and numbers refer to, except for `who`. */
+export function listRecordIds(
+  { knownBy = [], attitudes = [], sharedNumbers }:
+    Pick<ParsedEntry, 'knownBy' | 'attitudes' | 'sharedNumbers'>,
+  config: ProjectConfig,
+): PlacedId[] {
+  const event = getKnowledgeTarget(config, 'since');
+  const listEvents = (numbers: readonly RecordedNumber[], prefix = '') =>
+    numbers.flatMap(({ key, records }) => records.flatMap(({ since }) =>
+      since ? [{ ...since, field: prefix + key + '.since', target: event }] : []));
+  return [
+    ...knownBy.flatMap(({ since }) =>
+      since ? [{ ...since, field: 'known_by.since', target: event }] : []),
+    ...attitudes.flatMap(({ to, numbers }) => [
+      { ...to, field: 'attitudes.to', target: getKnowledgeTarget(config, 'who') },
+      ...listEvents(numbers, 'attitudes.'),
+    ]),
+    ...listEvents(sharedNumbers),
+  ];
+}
 
 /** What a character makes of an entry. The words are values of `as`. */
 export const KNOWLEDGE_STATES = ['knows', 'suspects', 'mistaken', 'can_infer'] as const;

@@ -43,15 +43,27 @@ export interface Awareness {
 }
 
 /** The entry where a record begins. Undefined when the ID does not stand for a single one. */
-function getStart(index: ProjectIndex, { since }: Knowledge): IndexedEntry | undefined {
+export function getStart(
+  index: ProjectIndex, { since }: Pick<Knowledge, 'since'>,
+): IndexedEntry | undefined {
   const matches = since
     ? resolveId(index, { id: since.id, target: getKnowledgeTarget(index.config, 'since') })
     : [];
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+/** When a record begins, seen from the story position. Without an event it always applied. */
+export function getStartTime(
+  index: ProjectIndex, record: Pick<Knowledge, 'since'>, getTime: Timeline,
+): StoryTime {
+  const start = getStart(index, record);
+  return !record.since ? 'past' : start && getTime(start).time || 'undecided';
+}
+
 /** Finds the one record that no other follows. Records without an event come before the rest. */
-function findLatest(index: ProjectIndex, records: readonly Knowledge[]): Knowledge | undefined {
+export function findLatest<T extends Pick<Knowledge, 'since'>>(
+  index: ProjectIndex, records: readonly T[],
+): T | undefined {
   const dated = records.filter(({ since }) => since);
   if (!dated.length) {
     return records.at(-1);
@@ -79,14 +91,9 @@ export function getAwareness(
   }
   let knowledge = records.at(-1);
   if (getTime) {
-    const timeOf = (record: Knowledge): StoryTime => {
-      if (record.source === 'participant') {
-        return getTime(entry).time ?? 'past';
-      }
-      const start = getStart(index, record);
-      return !record.since ? 'past' : start && getTime(start).time || 'undecided';
-    };
-    const times = records.map(timeOf);
+    const times = records.map((record) => record.source === 'participant'
+      ? getTime(entry).time ?? 'past'
+      : getStartTime(index, record, getTime));
     if (times.includes('undecided')) {
       return { state: 'undecided' };
     }

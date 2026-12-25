@@ -11,6 +11,8 @@ const WARNINGS: readonly ProjectDiagnostic['code'][] = [
   'front-matter-missing', 'field-invalid', 'type-unknown',
   'reference-missing', 'reference-type-mismatch', 'link-missing',
   'requirement-unpresented', 'requirement-uncertain',
+  'number-out-of-range', 'number-undeclared', 'initial-number-repeated', 'attitude-repeated',
+  'shared-number-repeated',
 ];
 
 const NOTES: readonly ProjectDiagnostic['code'][] = [
@@ -37,6 +39,17 @@ function describe(diagnostic: ProjectDiagnostic): string {
       return l10n.t('The field "{0}" is required.', field);
     case 'field-invalid':
       return l10n.t('The value of "{0}" is not valid.', field);
+    case 'number-out-of-range':
+      return l10n.t('The value of "{0}" is outside the range set in .worldbook/config.yaml.', field);
+    case 'number-undeclared':
+      return l10n.t('"{0}" is not declared in .worldbook/config.yaml, so it has no effect.', field);
+    case 'initial-number-repeated':
+      return l10n.t('Only one value of "{0}" can have no "since".', field);
+    case 'attitude-repeated':
+      return l10n.t('This character is already listed. Write all values for one character together.');
+    case 'shared-number-repeated':
+      return l10n.t('"{0}" between "{1}" and "{2}" is recorded in more than one relationship.',
+        field, names[0] ?? '', names[1] ?? '');
     case 'type-unknown':
       return l10n.t('This entry type is not declared in .worldbook/config.yaml.');
     case 'parse-failed':

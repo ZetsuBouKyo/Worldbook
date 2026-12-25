@@ -27,6 +27,8 @@ types:
     label: 角色
     prefix: chr
     directory: notes/characters
+    attitudes:
+      affection: {label: 好感度, min: 0, max: 100}
   relationship:
     label: 關係
     prefix: rel
@@ -40,6 +42,8 @@ types:
       - 信任
       - {label: 收留, from: 落難的人, to: 屋主}
       - {label: 同鄉, mutual: true}
+    shared_values:
+      bond: {label: 羈絆, min: 0, max: 100}
   fact:
     label: 事實
     prefix: fct

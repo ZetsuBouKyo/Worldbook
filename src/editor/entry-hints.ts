@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { readFrontMatter } from '../core/entry';
 import { getEntryExcerpt } from '../core/entry-name';
 import { parseEntry } from '../core/entry-parser';
+import { listRecordIds } from '../core/knowledge-fields';
 import { findFrontMatterIds } from '../core/front-matter-ids';
 import { findIdAt, resolveId } from '../core/reference-lookup';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
@@ -84,7 +85,8 @@ export function registerEntryHints(
         const fields = [
           ...(entry?.references ?? []),
           { target: undefined, values: entry?.knownBy ?? [] },
-          { target: undefined, values: (entry?.knownBy ?? []).flatMap(({ since }) => since ?? []) },
+          ...(entry ? listRecordIds(entry, index.config) : [])
+            .map((value) => ({ target: value.target || undefined, values: [value] })),
         ];
         const listed = new Set<string>();
         for (const { target, values } of fields) {

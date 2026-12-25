@@ -1,5 +1,5 @@
 import type { SourcePosition } from '../core/entry-parser';
-import { getKnowledgeTarget } from '../core/knowledge-fields';
+import { listRecordIds } from '../core/knowledge-fields';
 import { listUndeclaredReferences } from '../core/project-index';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
@@ -61,12 +61,9 @@ function mapDependents(index: ProjectIndex): Dependents {
       add({ from, kind: 'reference', field, line, column }, id);
     }
     // Who knows something is no relation, but moving the event changes when they learn it.
-    for (const { since } of from.knownBy ?? []) {
-      if (since) {
-        add({
-          from, kind: 'reference', field: 'known_by.since', line: since.line, column: since.column,
-        }, since.id, getKnowledgeTarget(index.config, 'since'));
-      }
+    // The same goes for the numbers between characters.
+    for (const { id, field, target, line, column } of listRecordIds(from, index.config)) {
+      add({ from, kind: 'reference', field, line, column }, id, target);
     }
     for (const { id, line, column } of from.links) {
       add({ from, kind: 'link', line, column }, id);

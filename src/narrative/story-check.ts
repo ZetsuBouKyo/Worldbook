@@ -3,6 +3,7 @@ import type {
   FileProblem, IndexedEntry, ProjectDiagnostic, ProjectDiagnosticCode, ProjectIndex,
 } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
+import { listSharedNumbers } from './numbers';
 import { findDeadlocks } from './reading-order';
 import { checkRequirements, getScenePosition } from './scenes';
 import { findOrderCircles, isEarlier } from './story-order';
@@ -60,6 +61,16 @@ export function checkStory(index: ProjectIndex): FileProblem[] {
       names: [...chapters, first!].map(({ name }) => name),
       related: others.map((chapter) => at(chapter, chapter.idPosition)),
     });
+  }
+  for (const { entry, ends, number, repeated } of listSharedNumbers(index)) {
+    if (repeated.length) {
+      report(entry, {
+        code: 'shared-number-repeated', field: number.key,
+        names: ends.map(({ name }) => name), line: number.line, column: number.column,
+        related: repeated.map((other) =>
+          at(other, other.sharedNumbers.find(({ key }) => key === number.key)!)),
+      });
+    }
   }
   for (const entry of index.entries) {
     const reversed = checkValidity(index, entry);

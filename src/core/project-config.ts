@@ -20,6 +20,15 @@ export interface EntryReference {
   isKnown?: true;
 }
 
+/** A number that authors give to a character or a relation, such as affection. */
+export interface NumberField {
+  /** Front matter key. */
+  key: string;
+  label: string;
+  min?: number;
+  max?: number;
+}
+
 export interface RelationKind {
   label: string;
   /** What the entries at the two ends are, such as apprentice and master. */
@@ -39,6 +48,10 @@ export interface EntryType {
   images: ImageRule[];
   /** Common kinds of a relation. Authors may also write any other. */
   kinds: RelationKind[];
+  /** Numbers for what a character makes of another one. */
+  attitudes: NumberField[];
+  /** Numbers that both ends of a relation share. */
+  sharedValues: NumberField[];
 }
 
 // Keys with a fixed meaning cannot be redeclared as name, search or reference fields.
@@ -192,6 +205,49 @@ function kinds(
   });
 }
 
+function numberFields(value: unknown, name: string, taken: readonly string[]): NumberField[] {
+  return Object.entries(value === undefined ? {} : mapping(value, name)).map(([key, item]) => {
+    const field = name + '.' + key;
+    const data = mapping(item, field);
+    if (taken.includes(key) || key.includes('.')) {
+      throw new ConfigError(field);
+    }
+    const limit = (side: 'min' | 'max') => {
+      const number = data[side];
+      if (number !== undefined && (typeof number !== 'number' || !Number.isFinite(number))) {
+        throw new ConfigError(field + '.' + side);
+      }
+      return number as number | undefined;
+    };
+    const [min, max] = [limit('min'), limit('max')];
+    if (min !== undefined && max !== undefined && min > max) {
+      throw new ConfigError(field + '.max');
+    }
+    return {
+      key, label: text(data.label, field + '.label'),
+      ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }),
+    };
+  });
+}
+
+/** Only characters have attitudes, and only something with two ends can be shared. */
+function numbers(
+  item: Record<string, unknown>, owner: string, fields: readonly EntryReference[],
+): Pick<EntryType, 'attitudes' | 'sharedValues'> {
+  const names = fields.map(({ field }) => field);
+  if (item.attitudes !== undefined && (owner !== 'character' || names.includes('attitudes'))) {
+    throw new ConfigError(owner + '.attitudes');
+  }
+  if (item.shared_values !== undefined && !['from', 'to'].every((end) => names.includes(end))) {
+    throw new ConfigError(owner + '.shared_values');
+  }
+  return {
+    attitudes: numberFields(item.attitudes, owner + '.attitudes', ['to', '__proto__']),
+    sharedValues: numberFields(item.shared_values, owner + '.shared_values',
+      [...RESERVED_FIELDS, ...names, 'kind', 'mutual']),
+  };
+}
+
 function contextDepth(value: unknown): ProjectConfig['contextDepth'] {
   const { depth } = value === undefined ? {} : mapping(value, 'context');
   const result: ProjectConfig['contextDepth'] = {};
@@ -255,6 +311,7 @@ export function parseProjectConfig(source: string): ProjectConfig {
       references: declared,
       images: images(item.images, key, declared),
       kinds: kinds(item.kinds, key, declared),
+      ...numbers(item, key, declared),
     };
   });
   const nameField = text(data.name_field, 'name_field');
@@ -280,6 +337,15 @@ export function parseProjectConfig(source: string): ProjectConfig {
     throw new ConfigError('ignore_references');
   }
   for (const type of types) {
+    // The same key cannot hold a name and a number.
+    const names = [nameField, ...searchKeys];
+    if (type.attitudes.length && names.includes('attitudes')) {
+      throw new ConfigError(type.key + '.attitudes');
+    }
+    const taken = type.sharedValues.find(({ key }) => names.includes(key));
+    if (taken) {
+      throw new ConfigError(type.key + '.shared_values.' + taken.key);
+    }
     for (const [key, name] of [
       ['isValidFrom', 'valid_from'], ['isValidUntil', 'valid_until'],
     ] as const) {

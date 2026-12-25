@@ -1,5 +1,8 @@
 import * as vscode from 'vscode';
+import { describeRange } from '../context/number-text';
 import type { ProjectIndex } from '../core/project-index';
+import { listCharacterNumbers } from '../narrative/numbers';
+import type { CharacterNumber } from '../narrative/numbers';
 import { getRelationState, groupRelations } from '../narrative/relations';
 import type { Relationship } from '../narrative/relations';
 import { createTimeline } from '../narrative/story-position';
@@ -45,6 +48,23 @@ function describeTime(
     ...(end ? [l10n.t('until {0}', getEntryLabel(end))] : []),
   ];
   return [...new Set(words)];
+}
+
+/** Shows a number with its other end, for example `affection 20 → harbor master`. */
+function describeNumber({ field, value, other, direction }: CharacterNumber): string {
+  return [
+    field.label, ...(value === undefined ? [] : [value]),
+    { from: '→', to: '←', both: '↔' }[direction], getEntryLabel(other),
+  ].join(' ');
+}
+
+function describeNumberSource({ field, value, since, isRepeated }: CharacterNumber): string {
+  const { l10n } = vscode;
+  return [
+    isRepeated ? l10n.t('Recorded more than once') : value === undefined ? l10n.t('Undecided') : '',
+    describeRange(field, vscode.env.language),
+    since ? l10n.t('since {0}', getEntryLabel(since)) : '',
+  ].filter(Boolean).join(' · ');
 }
 
 /** Lists what the entry in the active editor refers to, and what refers to it. */
@@ -95,11 +115,17 @@ export class RelatedView implements vscode.TreeDataProvider<RelatedNode> {
         folder, index, entry, label: getEntryLabel(entry),
         description: [getTypeLabel(entry, index), field].filter(Boolean).join(' · '),
       }));
+    const when = place && getTime && getEntryLabel(place) + ' · ' + getSideLabel(positionSide);
     return [
       {
-        label: place && getTime
-          ? l10n.t('Relationships at {0}', getEntryLabel(place) + ' · ' + getSideLabel(positionSide))
-          : l10n.t('Relationships'),
+        label: when ? l10n.t('Values at {0}', when) : l10n.t('Values'),
+        items: listCharacterNumbers(index, found.entry, getTime).map((item) => ({
+          folder, index, entry: item.source, label: describeNumber(item),
+          description: describeNumberSource(item),
+        })),
+      },
+      {
+        label: when ? l10n.t('Relationships at {0}', when) : l10n.t('Relationships'),
         items: relationships.map((item) => ({
           folder, index, entry: item.entry, label: describeRelationship(item),
           // A relation that has ended or is only an idea must not look like a present one.

@@ -117,6 +117,12 @@ export async function run(): Promise<void> {
   deepStrictEqual((await relations()).slice(0, 2), ['Relationships',
     '信任 → 看守人 | since 船員落海 · until 霧再次升起 · 船員信任看守人 · draft']);
   await background.setTask(folder, { ...background.getTask(folder), position: FALL_ID });
+  const values = (await related.getChildren())[0]!;
+  deepStrictEqual('items' in values && [values.label,
+    ...values.items.map(({ label, description }) => label + ' | ' + description)], [
+    'Values at 船員落海 · During', '好感度 60 → 看守人 | 0 to 100',
+    '好感度 80 ← 看守人 | 0 to 100', '羈絆 40 ↔ 看守人 | 0 to 100',
+  ]);
   deepStrictEqual(await relations(), [
     'Relationships at 船員落海 · During',
     '信任 → 看守人 | In force · since 船員落海 · until 霧再次升起 · 船員信任看守人 · draft',

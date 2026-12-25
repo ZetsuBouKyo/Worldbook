@@ -61,6 +61,20 @@ function getKnowledgeField(config: ProjectConfig, key?: string): FieldToken['ref
     : undefined;
 }
 
+/** In numbers, `to` holds a character and `since` an event. */
+function getNumberField(
+  config: ProjectConfig, type: string | undefined, field: string, key?: string,
+): FieldToken['reference'] {
+  const { attitudes = [], sharedValues = [] } = config.types.find((item) => item.key === type) ?? {};
+  const isAttitude = field === 'attitudes' && attitudes.length > 0;
+  if (isAttitude && key === 'to') {
+    return { target: getKnowledgeTarget(config, 'who'), isMany: false };
+  }
+  return key === 'since' && (isAttitude || sharedValues.some((item) => item.key === field))
+    ? { target: getKnowledgeTarget(config, 'since'), isMany: false }
+    : undefined;
+}
+
 // Works on lines, because the YAML is often incomplete while the author is typing.
 function readField(text: string, offset: number, index: ProjectIndex): FieldToken | undefined {
   if (!/^\uFEFF?---[ \t]*\r?\n/.test(text)) {
@@ -101,7 +115,7 @@ function readField(text: string, offset: number, index: ProjectIndex): FieldToke
   const reference = field === 'known_by'
     ? getKnowledgeField(index.config, nested?.name)
     : types.find((item) => item.key === type)?.references.find((item) => item.field === field) ??
-      storyField;
+      storyField ?? getNumberField(index.config, type, field, nested?.name);
   const isOnFieldLine = nested ? nested.isOnLine : keyStart === lineStart;
   const beforeStart = nested ? keyStart + nested.end : valueStart;
   return {

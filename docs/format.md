@@ -116,6 +116,43 @@ types:
 - 只有同時宣告 `from` 與 `to` 引用欄位的類型可以使用 `kinds`，否則設定檔無法載入。
 - 雙向關係只建一個條目，在條目填寫 `mutual: true`，兩端的頁面都會列出。是否雙向只看條目，不看設定檔。`mutual` 只能是 `true` 或 `false`。
 
+### 角色之間的數值
+
+先在設定檔宣告數值的名稱與範圍。新專案只內建好感度，既有專案請自行加入。
+
+```yaml
+  character:
+    # 其他設定
+    attitudes:
+      affection: {label: 好感度, min: 0, max: 100}
+  relationship:
+    # 其他設定
+    shared_values:
+      bond: {label: 羈絆, min: 0, max: 100}
+```
+
+| 位置 | 用途 |
+|---|---|
+| `character` 的 `attitudes` | 一個人對另一個人的數值，寫在角色檔。名稱不可為 `to` |
+| 關係類型的 `shared_values` | 兩人共用的數值，寫在關係條目。名稱不可與固定欄位、名稱欄、搜尋欄、引用欄位、`kind` 或 `mutual` 相同 |
+
+`label` 必填，`min` 與 `max` 可省略。接著在角色檔填寫：
+
+```yaml
+attitudes:
+  - to: chr_4h8mq2w7kx9d
+    affection:
+      - {value: 50}
+      - {value: 20, since: evt_6x3dm8w2kq7t}
+```
+
+數值不會改變時，直接寫 `affection: 50`。共用的數值寫在關係條目，寫法相同，例如 `bond: 70`。
+
+- `since` 是數值開始生效的事件。沒有 `since` 的是初始值，最多一筆。
+- 每個對象只寫一筆，把對他的所有數值寫在一起。
+- 共用的數值，同一對角色只能寫在一個關係條目。
+- 超出範圍、對象重複、對象或事件不存在，以及沒有宣告的名稱，「問題」面板都會提示。
+
 ### 故事先後
 
 引用欄位標上 `story_order: true` 後，填在其中的條目都比目前條目早發生。`target` 須與所在類型相同。新專案的事件與篇章已內建 `after`。
@@ -334,13 +371,3 @@ known_by:
 | `mode` | `new-character`、`new-chapter` 或 `free-ideas` |
 | `sources` | 本次採用的條目。`detail` 為 `full` 或 `summary`，`version` 是內文指紋，`reasons` 是入選原因，`notices` 是需要留意的事項。設定故事位置時另有 `time`，為 `past`、`present`、`future`、`undecided` 或 `null`（沒有記錄時間），已結束的條目另有 `ended: true`。只交付角色以為的版本時，不列出該條目 |
 | `attachments` | 圖片在匯出資料夾內的相對路徑 |
-
-## 0.4 預定格式
-
-**以下尚未提供**，現在填寫不會生效。內容可能還會調整。
-
-| 位置 | 欄位 | 說明 |
-|---|---|---|
-| 設定檔的角色類型 | `attitudes` | 宣告好感度等數值的名稱與範圍 |
-| 設定檔的關係類型 | `shared_values` | 宣告羈絆等共用的數值，填寫在關係條目 |
-| 角色條目 | `attitudes` | 對其他角色的數值，每個對象一筆 |

@@ -46,7 +46,8 @@ export function suggestFields(
   const present = new Set(
     [...header.matchAll(/^([^\s#:-][^:\r\n]*):(?=\s|$)/gm)].map(([, key]) => key));
   const type = /^type:[ \t]*["']?([^\s"'#]+)/m.exec(header)?.[1];
-  const declared = config.types.find(({ key }) => key === type)?.references ?? [];
+  const { references: declared = [], attitudes = [], sharedValues = [] } =
+    config.types.find(({ key }) => key === type) ?? {};
   const isRelation = isRelationType({ references: declared });
   const items = new Map<string, FieldSuggestion>();
   const add = (item: FieldSuggestion) => {
@@ -60,6 +61,10 @@ export function suggestFields(
   if (isRelation) {
     add({ field: 'kind', shape: 'kind' });
     add({ field: 'mutual' });
+  }
+  sharedValues.forEach(({ key }) => add({ field: key }));
+  if (attitudes.length) {
+    add({ field: 'attitudes' });
   }
   for (const { path } of listStoryFields(config, type)) {
     // These hold lists of mappings, which the author lays out.

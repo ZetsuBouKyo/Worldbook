@@ -24,6 +24,8 @@ types:
     references:
       countries: {target: country, many: true}
       organizations: {target: organization, many: true}
+    attitudes:
+      affection: {label: 好感度, min: 0, max: 100}
   event:
     template: event.md
     label: 事件

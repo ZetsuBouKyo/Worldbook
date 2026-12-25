@@ -5,11 +5,13 @@ import { findEnds, getNature, getRelationState, sortByStart } from '../narrative
 import type { RelationEnds } from '../narrative/relations';
 import { getAwareness } from '../narrative/knowledge';
 import type { Awareness, Knowledge } from '../narrative/knowledge';
+import { getAttitudes, getSharedNumbers } from '../narrative/numbers';
 import { isRevealedLater } from '../narrative/scenes';
 import { createTimeline } from '../narrative/story-position';
 import type { EntryTime, Timeline } from '../narrative/story-position';
 import { getShareableText, toPlainLinks } from './entry-text';
 import { describeKnowledge } from './knowledge-text';
+import { describeAttitude, describeNumbers } from './number-text';
 import { describeRelation } from './relation-text';
 import { collectCandidates } from './scan';
 import type { Candidate, ScanInput } from './scan';
@@ -40,6 +42,8 @@ export interface ContextItem extends Candidate {
   notices: Notice[];
   /** Direction, kind and state, for an entry that relates two others. */
   relation?: string;
+  /** What a character makes of others, one line for each of them. */
+  attitudes?: string[];
   /** How well the viewpoint character knows it, when that is worth telling. */
   recall?: string;
   /** When it happens, seen from the story position. Missing without a usable position. */
@@ -257,11 +261,15 @@ function findViewpoint(
   return matches.length === 1 && matches[0]!.externalUse !== 'forbidden' ? matches[0] : undefined;
 }
 
-/** Whether the names at both ends may appear. An end that the character does not know may not. */
+/** Whether a name may appear. One that the viewpoint character does not know may not. */
+function canName(entry: IndexedEntry, getAwarenessOf: GetAwareness): boolean {
+  return entry.externalUse !== 'forbidden' &&
+    ['known', 'unrecorded', undefined].includes(getAwarenessOf(entry)?.state);
+}
+
 function canNameEnds({ from, to }: RelationEnds, getAwarenessOf: GetAwareness): boolean {
-  return from.length === 1 && to.length === 1 && [...from, ...to].every((entry) =>
-    entry.externalUse !== 'forbidden' &&
-    ['known', 'unrecorded', undefined].includes(getAwarenessOf(entry)?.state));
+  return from.length === 1 && to.length === 1 &&
+    [...from, ...to].every((entry) => canName(entry, getAwarenessOf));
 }
 
 /** Moves relations between the same two into story order, within the places that they hold. */
@@ -297,6 +305,7 @@ export function buildContext(
   replyFormat = '',
 ): ContextResult {
   const settings = getSettings(task, index.config);
+  const { language } = index.config;
   const blockers: Blocker[] = [];
   const omitted: OmittedEntry[] = [];
   const chosen = [...task.required, ...task.pinned, task.position, task.viewpoint];
@@ -368,10 +377,21 @@ export function buildContext(
     ? index.entries.filter((entry) => getTime(entry).time === 'future')
     : []);
 
+  // Attitudes only matter between characters that the task is about. Missing records of what the
+  // viewpoint character knows or a lack of space do not change what the task is about.
+  const involved = new Set([...allowed, ...omitted.filter(({ cause }) =>
+    cause === 'knowledge-unrecorded' || cause === 'candidate-limit')].map(({ entry }) => entry));
+  const describeAttitudes = (entry: IndexedEntry): string[] =>
+    // What others feel is theirs alone, so a viewpoint character only has their own attitudes.
+    !entry.attitudes?.length || task.viewpoint !== undefined && task.viewpoint !== entry.id
+      ? []
+      : getAttitudes(index, entry, getTime)
+        .filter(({ to }) => involved.has(to) && canName(to, getAwarenessOf))
+        .map(({ to, numbers }) => describeAttitude(entry.name, to.name, numbers, language));
+
   const chapter = findChapter(index, task, scan);
   const items: (ContextItem & Ranked)[] = [];
   const beliefs: ContextBelief[] = [];
-  const { language } = index.config;
   const viewpoint = findViewpoint(index, task);
   let background = 0;
   for (const candidate of allowed) {
@@ -412,11 +432,14 @@ export function buildContext(
       ? describeKnowledge(viewpoint.name, knowledge, entry.name, language)
       : undefined;
     const related = getRelation(entry);
+    const shared = describeNumbers(getSharedNumbers(index, entry, getTime), language);
     const relation = related && canNameEnds(related.ends, getAwarenessOf)
       ? describeRelation(related.ends.from[0]!.name, related.ends.to[0]!.name,
-        getNature(index, entry), related.state, language)
+        getNature(index, entry), related.state, language) +
+        (shared && (/^zh/i.test(language) ? '，' : ', ') + shared)
       : undefined;
-    const extraTokens = [recall, relation]
+    const attitudes = describeAttitudes(entry);
+    const extraTokens = [recall, relation, ...attitudes]
       .reduce((sum, line) => sum + (line ? estimateTokens(line) : 0), 0);
     const versions = listVersions(entry, index, task.summarized.includes(entry.id));
     // Required text is kept whole even when it does not fit; the shortage is reported below.
@@ -459,7 +482,9 @@ export function buildContext(
     }
     items.push({
       ...candidate, ...version, tokens: version.tokens + extraTokens,
-      ...(recall ? { recall } : {}), ...(relation ? { relation } : {}), notices, section: TYPE_SECTIONS[entry.type ?? ''] ?? 'other',
+      ...(recall ? { recall } : {}), ...(relation ? { relation } : {}),
+      ...(attitudes.length ? { attitudes } : {}),
+      notices, section: TYPE_SECTIONS[entry.type ?? ''] ?? 'other',
       ...(when ? { when } : {}),
     });
   }

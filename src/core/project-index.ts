@@ -4,7 +4,7 @@ import type {
   EntryDiagnostic, EntryParseResult, ParsedEntry, SourcePosition, UndeclaredValue,
 } from './entry-parser';
 import { findSection } from './headings';
-import { getKnowledgeTarget } from './knowledge-fields';
+import { listRecordIds } from './knowledge-fields';
 import type { ProjectConfig } from './project-config';
 import { isLinkableId } from './wikilinks';
 
@@ -37,6 +37,8 @@ export type ProjectDiagnosticCode =
   /** Checks of the whole story, which narrative/story-check.ts adds. */
   | 'story-order-cycle'
   | 'validity-reversed'
+  /** Two relations of the same characters record the same shared number. */
+  | 'shared-number-repeated'
   | 'unlock-cycle'
   | 'requirement-unpresented'
   | 'requirement-uncertain'
@@ -164,21 +166,20 @@ function checkRelations(
       }
     }
   }
-  for (const { id, line, column, since } of entry.knownBy ?? []) {
+  for (const { id, line, column } of entry.knownBy ?? []) {
     if (!entriesById.has(id) && !unidentified.has(id)) {
       diagnostics.push({ code: 'reference-missing', field: 'known_by', id, line, column });
     }
-    if (since) {
-      const matches = entriesById.get(since.id);
-      const target = getKnowledgeTarget(config, 'since');
-      const problem = { field: 'known_by.since', ...since, target };
-      if (!matches) {
-        if (!unidentified.has(since.id)) {
-          diagnostics.push({ code: 'reference-missing', ...problem });
-        }
-      } else if (target && matches.every(({ type }) => type !== undefined && type !== target)) {
-        diagnostics.push({ code: 'reference-type-mismatch', ...problem });
+  }
+  for (const problem of listRecordIds(entry, config)) {
+    const { id, target } = problem;
+    const matches = entriesById.get(id);
+    if (!matches) {
+      if (!unidentified.has(id)) {
+        diagnostics.push({ code: 'reference-missing', ...problem });
       }
+    } else if (target && matches.every(({ type }) => type !== undefined && type !== target)) {
+      diagnostics.push({ code: 'reference-type-mismatch', ...problem });
     }
   }
   for (const { id, field, line, column } of entry.undeclared) {

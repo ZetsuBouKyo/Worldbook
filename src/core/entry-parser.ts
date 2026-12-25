@@ -6,6 +6,8 @@ import { listFieldIds } from './front-matter-ids';
 import { findHeadings } from './headings';
 import { readKnowledge } from './knowledge-fields';
 import type { KnowledgeRecord } from './knowledge-fields';
+import { readAttitudes, readSharedNumbers } from './number-fields';
+import type { Attitude, RecordedNumber } from './number-fields';
 import { RESERVED_FIELDS } from './project-config';
 import type { ProjectConfig } from './project-config';
 import { isRelationType } from './relation-kinds';
@@ -32,6 +34,13 @@ export type EntryDiagnosticCode =
   | 'front-matter-not-mapping'
   | 'field-missing'
   | 'field-invalid'
+  | 'number-out-of-range'
+  /** A number whose name the configuration does not declare. */
+  | 'number-undeclared'
+  /** Several numbers without an event, so none of them can be the first. */
+  | 'initial-number-repeated'
+  /** Two items of `attitudes` are about the same character. */
+  | 'attitude-repeated'
   | 'type-unknown'
   | 'parse-failed'
   | 'file-unreadable';
@@ -109,6 +118,10 @@ export interface ParsedEntry {
   externalUse: ExternalUse;
   /** What characters make of this entry. Undefined means that nobody recorded it. */
   knownBy?: KnowledgeRecord[];
+  /** What the character makes of others. Only read when the type declares it. */
+  attitudes?: Attitude[];
+  /** Numbers that both ends of a relation share. */
+  sharedNumbers: RecordedNumber[];
   summary?: string;
   summaryShort?: string;
   /** Fingerprint of the text for which the author confirmed the summary. */
@@ -314,6 +327,8 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
     reader.report('field-invalid', 'mutual');
   }
   const knownBy = readKnowledge(reader);
+  const attitudes = readAttitudes(reader, typeConfig);
+  const sharedNumbers = readSharedNumbers(reader, typeConfig);
   const declared: ParsedReference[] = (typeConfig?.references ?? []).map(({ field, target, isMany }) => ({
     field,
     target,
@@ -321,7 +336,9 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
   }));
   // Fields with another meaning never hold references, whatever their text looks like.
   const known = [...RESERVED_FIELDS, config.nameField, ...config.searchFields,
-    ...declared.map(({ field }) => field)];
+    ...declared.map(({ field }) => field),
+    ...(typeConfig?.attitudes.length ? ['attitudes'] : []),
+    ...(typeConfig?.sharedValues ?? []).map(({ key }) => key)];
   const { references: storyReferences, ...storyFields } = readStoryFields(reader, config, type);
   const storyPaths = listStoryFields(config, type).map(({ path }) => path);
   const undeclared = listFieldIds(doc, header.source, header.offset)
@@ -349,6 +366,8 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
       visibility,
       externalUse,
       knownBy,
+      attitudes,
+      sharedNumbers,
       summary: reader.text('summary'),
       summaryShort: reader.text('summary_short'),
       summaryHash: reader.text('summary_hash'),

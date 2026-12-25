@@ -94,7 +94,8 @@ export function renderContext(
     }
     const [heading, ...rest] = item.text.split('\n');
     parts.push([
-      heading + mark(item), ...(item.relation ? ['', item.relation] : []), ...rest,
+      heading + mark(item), ...(item.relation ? ['', item.relation] : []),
+      ...(item.attitudes ? ['', item.attitudes.map((line) => '- ' + line).join('\n')] : []), ...rest,
     ].join('\n'));
   }
   if (!isFuture) {

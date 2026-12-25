@@ -400,6 +400,19 @@ test('the steps of the example about relations give the described results', asyn
     strictEqual(groupRelations(index, get(name)).relationships
       .filter(({ kind, isMutual }) => kind === '同鄉' && isMutual).length, 1);
   }
+  const describe = (position: string, viewpoint?: string) => {
+    const task = {
+      ...createTask('new-chapter'), position: get(position).id,
+      pinned: ['船員', '看守人', '船員與看守人同鄉'].map((name) => get(name).id),
+      ...(viewpoint ? { viewpoint: get(viewpoint).id } : {}),
+    };
+    return renderContext(buildContext(index, task, { text: '' }), task, 'zh_tw');
+  };
+  const [early, late] = [describe('船員落海'), describe('霧再次升起')];
+  ok(early.includes('- 船員 → 看守人，好感度 60（0～100）') && early.includes('- 看守人 → 船員，好感度 80（0～100）'));
+  ok(late.includes('- 船員 → 看守人，好感度 25（0～100）'));
+  ok(late.includes('船員 ↔ 看守人，同鄉（先後未定），羈絆 40（0～100）'));
+  strictEqual(describe('霧再次升起', '船員').includes('好感度 80'), false);
   const read = (position: string) => {
     const task = {
       ...createTask('new-chapter'), position: get(position).id,

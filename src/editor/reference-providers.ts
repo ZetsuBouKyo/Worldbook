@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { SourcePosition } from '../core/entry-parser';
+import { listRecordIds } from '../core/knowledge-fields';
 import { suggestFields } from '../core/field-suggestions';
 import { findSection } from '../core/headings';
 import { findIdAt, resolveId, suggestReferences } from '../core/reference-lookup';
@@ -222,7 +223,7 @@ export function registerReferenceProviders(
         return index.entries.flatMap((entry) => [
           ...(includeDeclaration && entry.id === id ? [entry.idPosition] : []),
           ...entry.references.flatMap(({ values }) => values).filter((value) => value.id === id),
-          ...(entry.knownBy ?? []).flatMap((record) => [record, ...(record.since ? [record.since] : [])])
+          ...[...(entry.knownBy ?? []), ...listRecordIds(entry, index.config)]
             .filter((value) => value.id === id),
           ...listUndeclaredReferences(index, entry).filter((value) => value.id === id),
           ...entry.links.filter((link) => link.id === id),
