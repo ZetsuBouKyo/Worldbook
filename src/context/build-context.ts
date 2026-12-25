@@ -15,6 +15,8 @@ import { describeAttitude, describeNumbers } from './number-text';
 import { describeRelation } from './relation-text';
 import { collectCandidates } from './scan';
 import type { Candidate, ScanInput } from './scan';
+import { compareFocus, findChapter, findSceneFocus, isInFocus } from './scene-focus';
+import type { SceneFocus } from './scene-focus';
 import { getSettings, MODES, SECTIONS } from './task';
 import type { ContextTask, Section } from './task';
 import { estimateTokens } from './tokens';
@@ -164,7 +166,9 @@ function isUndeclaredOnly({ reasons }: Candidate): boolean {
   return reasons.every(({ isUndeclared }) => isUndeclared);
 }
 
-function getPriority(candidate: Candidate, task: ContextTask): Priority {
+function getPriority(
+  candidate: Candidate, task: ContextTask, focus: SceneFocus | undefined,
+): Priority {
   const { entry, reasons, distance, isAmbiguous } = candidate;
   const has = (...kinds: string[]) => reasons.some(({ kind }) => kinds.includes(kind));
   if (has('required')) {
@@ -175,6 +179,9 @@ function getPriority(candidate: Candidate, task: ContextTask): Priority {
   }
   if (entry.status === 'idea') {
     return 4;
+  }
+  if (!isAmbiguous && isInFocus(focus, entry)) {
+    return 1;
   }
   if (isAmbiguous || isUndeclaredOnly(candidate) || distance > 1) {
     return 3;
@@ -193,8 +200,9 @@ interface Ranked extends Candidate {
   isOver: boolean;
 }
 
-function comparePriority(a: Ranked, b: Ranked): number {
+function comparePriority(a: Ranked, b: Ranked, focus: SceneFocus | undefined): number {
   return a.priority - b.priority || Number(a.isOver) - Number(b.isOver) || b.strength - a.strength ||
+    Number(isHandPicked(b)) - Number(isHandPicked(a)) || compareFocus(focus, a.entry, b.entry) ||
     Number(isUndeclaredOnly(a)) - Number(isUndeclaredOnly(b)) || a.distance - b.distance ||
     b.reasons.length - a.reasons.length ||
     (a.entry.id < b.entry.id ? -1 : a.entry.id > b.entry.id ? 1 : 0) ||
@@ -242,15 +250,6 @@ function createNameFinder(entries: readonly IndexedEntry[]): (text: string) => b
     const source = text.normalize('NFKC').toLowerCase();
     return terms.some((term) => source.includes(term));
   };
-}
-
-/** The chapter at the story position, or else the one being written. */
-function findChapter(
-  index: ProjectIndex, { position }: ContextTask, { currentPath }: ScanInput,
-): IndexedEntry | undefined {
-  const chosen = position === undefined ? [] : resolveId(index, { id: position });
-  return (chosen.length === 1 ? chosen : index.entries.filter(({ path }) => path === currentPath))
-    .find(({ story }) => story);
 }
 
 /** The character whose view is taken, unless their name must not leave the project. */
@@ -331,15 +330,18 @@ export function buildContext(
       : (state === undefined || state === 'known' || state === 'unrecorded') &&
         getTime?.(entry).time !== 'future';
   };
-  const candidates = collectCandidates(index, task, scan, (entry) =>
+  const canExpand = (entry: IndexedEntry) =>
     entry.externalUse !== 'forbidden' && entry.status !== 'deprecated' &&
-    !task.excluded.includes(entry.id) && canLead(entry))
+    !task.excluded.includes(entry.id) && canLead(entry);
+  const chapter = findChapter(index, task, scan.currentPath);
+  const focus = findSceneFocus(index, chapter, canExpand);
+  const candidates = collectCandidates(index, task, scan, canExpand, focus)
     .map((candidate) => ({
-      ...candidate, priority: getPriority(candidate, task),
+      ...candidate, priority: getPriority(candidate, task, focus),
       strength: getStrength(getAwarenessOf(candidate.entry)),
       isOver: getRelation(candidate.entry)?.state?.state === 'ended',
     }))
-    .sort(comparePriority);
+    .sort((a, b) => comparePriority(a, b, focus));
 
   const allowed: typeof candidates = [];
   let automatic = 0;
@@ -389,7 +391,6 @@ export function buildContext(
         .filter(({ to }) => involved.has(to) && canName(to, getAwarenessOf))
         .map(({ to, numbers }) => describeAttitude(entry.name, to.name, numbers, language));
 
-  const chapter = findChapter(index, task, scan);
   const items: (ContextItem & Ranked)[] = [];
   const beliefs: ContextBelief[] = [];
   const viewpoint = findViewpoint(index, task);
@@ -508,7 +509,7 @@ export function buildContext(
   const isFuture = ({ when }: ContextItem) => Number(when?.time === 'future');
   items.sort((a, b) => isFuture(a) - isFuture(b) ||
     order.indexOf(a.section) - order.indexOf(b.section) ||
-    comparePriority(a, b));
+    comparePriority(a, b, focus));
   const output = items.map((item): ContextItem => withoutRank(item));
   sortRelations(index, output);
   return {

@@ -2,12 +2,13 @@ import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
 import { findDeclaredTargets, findRelatedEntries } from '../core/related-entries';
 import { findWikilinks } from '../core/wikilinks';
+import type { SceneFocus } from './scene-focus';
 import type { ContextTask } from './task';
 import { getSettings } from './task';
 
 export type ReasonKind =
   | 'required' | 'pinned' | 'position' | 'viewpoint' | 'current'
-  | 'name' | 'alias' | 'keyword' | 'reference' | 'link' | 'backlink';
+  | 'name' | 'alias' | 'keyword' | 'reference' | 'link' | 'backlink' | 'scene';
 
 export interface Reason {
   kind: ReasonKind;
@@ -110,6 +111,7 @@ export function collectCandidates(
   task: ContextTask,
   scan: ScanInput,
   canExpand: (entry: IndexedEntry) => boolean,
+  focus?: SceneFocus,
 ): Candidate[] {
   const settings = getSettings(task, index.config);
   const text = settings.matchText ? scan.text : '';
@@ -174,6 +176,16 @@ export function collectCandidates(
         // A nearer entry keeps its own reasons, so a longer way never raises its priority.
         if ((candidates.get(entry.path)?.distance ?? distance) === distance) {
           add(entry, { kind, field, from }, distance, false, [...via, from]);
+        }
+      }
+    }
+    if (distance === 1 && focus) {
+      // These can be missing above, because the chapter itself does not have to name them.
+      const { chapter, cast, relations } = focus;
+      for (const entry of [...[...cast.values()].map((member) => member.entry),
+        ...relations.values()]) {
+        if (!candidates.has(entry.path)) {
+          add(entry, { kind: 'scene', from: chapter }, distance);
         }
       }
     }

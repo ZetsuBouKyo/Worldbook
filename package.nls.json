@@ -34,6 +34,7 @@
   "contextImages": "Choose Images",
   "confirmSummary": "Confirm Summary of This Entry",
   "contextPin": "Pin",
+  "contextUnpin": "Unpin",
   "contextRequire": "Require",
   "contextExclude": "Exclude",
   "contextSummarize": "Switch Summary or Full Text",

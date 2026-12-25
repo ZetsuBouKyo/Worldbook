@@ -154,6 +154,12 @@
         "icon": "$(pin)"
       },
       {
+        "command": "worldbook.contextUnpin",
+        "title": "%contextUnpin%",
+        "category": "Worldbook",
+        "icon": "$(pinned)"
+      },
+      {
         "command": "worldbook.contextRequire",
         "title": "%contextRequire%",
         "category": "Worldbook",
@@ -343,6 +349,10 @@
           "when": "false"
         },
         {
+          "command": "worldbook.contextUnpin",
+          "when": "false"
+        },
+        {
           "command": "worldbook.contextRequire",
           "when": "false"
         },
@@ -440,31 +450,41 @@
         {
           "command": "worldbook.contextPin",
           "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
-          "group": "inline"
+          "group": "inline@1"
+        },
+        {
+          "command": "worldbook.contextUnpin",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)Pinned$/",
+          "group": "worldbook"
+        },
+        {
+          "command": "worldbook.contextUnpin",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)Pinned$/",
+          "group": "inline@1"
         },
         {
           "command": "worldbook.contextRequire",
-          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Pinned)?$/",
           "group": "worldbook"
         },
         {
           "command": "worldbook.contextExclude",
-          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Pinned)?$/",
           "group": "worldbook"
         },
         {
           "command": "worldbook.contextExclude",
-          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
-          "group": "inline"
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Pinned)?$/",
+          "group": "inline@2"
         },
         {
           "command": "worldbook.contextSummarize",
-          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Pinned)?$/",
           "group": "worldbook"
         },
         {
           "command": "worldbook.contextClearChoice",
-          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Pinned)?$/",
           "group": "worldbook"
         }
       ]

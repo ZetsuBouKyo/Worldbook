@@ -302,7 +302,8 @@ export function registerContextCommands(
 
   const idOf = (node: unknown) => (node as EntryNode | undefined)?.item?.entry.id;
   const choices: [string, EntryChoice | undefined][] = [
-    ['contextPin', 'pinned'], ['contextRequire', 'required'],
+    ['contextPin', 'pinned'], ['contextUnpin', undefined],
+    ['contextRequire', 'required'],
     ['contextExclude', 'excluded'], ['contextClearChoice', undefined],
   ];
   for (const [name, choice] of choices) {

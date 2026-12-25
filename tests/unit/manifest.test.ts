@@ -1,4 +1,4 @@
-import { ok, strictEqual } from 'node:assert';
+import { deepStrictEqual, ok, strictEqual } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
@@ -18,6 +18,17 @@ test('buttons in view titles have an icon', () => {
     ok(found, command);
     // Without an icon, VS Code writes out the whole title.
     ok(group !== 'navigation' || found.icon, command);
+  }
+});
+
+test('each entry of the background has one button, which pins or unpins it', () => {
+  const listInline = (value: string) => menus['view/item/context']!.filter(({ when, group }) => {
+    const pattern = /^view == worldbook\.context && viewItem =~ \/(.*)\/$/.exec(when!)?.[1];
+    return pattern && group!.startsWith('inline') && new RegExp(pattern).test(value);
+  }).map(({ command }) => command.replace('worldbook.context', ''));
+  for (const state of ['included', 'omitted']) {
+    deepStrictEqual(listInline(state), ['Pin', 'Exclude']);
+    deepStrictEqual(listInline(state + 'Pinned'), ['Unpin', 'Exclude']);
   }
 });
 

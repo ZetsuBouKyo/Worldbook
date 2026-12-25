@@ -409,7 +409,15 @@ async function checkBackground(root: string, { background }: WorldbookViews): Pr
 
   // Pinning a forbidden entry changes nothing. Requiring it is reported as a problem.
   await vscode.commands.executeCommand('worldbook.contextPin', await entryNode('fct_secret'));
-  deepStrictEqual(await states(), { fct_tide: 'included', fct_secret: 'omitted' });
+  deepStrictEqual(await states(), { fct_tide: 'included', fct_secret: 'omittedPinned' });
+  // Every pin stays in one place, so that it can be undone even when it had no effect.
+  await vscode.commands.executeCommand('worldbook.contextPin', await entryNode('fct_tide'));
+  const groups = async () => (await background.getChildren()).flatMap((node) =>
+    node.kind === 'group'
+      ? [node.children.flatMap((child) => child.kind === 'entry' ? [child.item.entry.id] : [])] : []);
+  deepStrictEqual(await groups(), [['fct_tide', 'fct_secret']]);
+  await vscode.commands.executeCommand('worldbook.contextUnpin', await entryNode('fct_tide'));
+  deepStrictEqual(await groups(), [['fct_secret'], ['fct_tide']]);
   await vscode.commands.executeCommand('worldbook.contextRequire', await entryNode('fct_secret'));
   strictEqual((await background.getSnapshot())!.result.blockers[0]!.code, 'required-blocked');
   await vscode.commands.executeCommand('worldbook.previewContext');

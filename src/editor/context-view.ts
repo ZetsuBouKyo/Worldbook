@@ -32,6 +32,7 @@ interface GroupNode {
   kind: 'group';
   label: string;
   children: ContextNode[];
+  icon?: string;
 }
 
 interface MessageNode {
@@ -44,6 +45,7 @@ export interface EntryNode {
   kind: 'entry';
   folder: vscode.WorkspaceFolder;
   item: ContextItem | ContextBelief | OmittedEntry;
+  isPinned: boolean;
 }
 
 export type ContextNode = SettingNode | GroupNode | MessageNode | EntryNode;
@@ -160,7 +162,9 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       return this.getEntryItem(node);
     }
     if (node.kind === 'group') {
-      return new TreeItem(node.label, TreeItemCollapsibleState.Expanded);
+      const item = new TreeItem(node.label, TreeItemCollapsibleState.Expanded);
+      item.iconPath = node.icon ? new ThemeIcon(node.icon) : undefined;
+      return item;
     }
     const item = new TreeItem(node.label);
     if (node.kind === 'message') {
@@ -175,7 +179,7 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
     return item;
   }
 
-  private getEntryItem({ folder, item: selected }: EntryNode): vscode.TreeItem {
+  private getEntryItem({ folder, item: selected, isPinned }: EntryNode): vscode.TreeItem {
     const { l10n, ThemeIcon } = vscode;
     const { entry, reasons, priority, via } = selected;
     const isOmitted = 'cause' in selected;
@@ -191,6 +195,10 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
             ? [describeTime(when)]
             : []),
           ...('detail' in selected && selected.detail === 'summary' ? [l10n.t('Summary')] : []),
+          // Among the pins, no heading says so.
+          ...(isPinned && 'belief' in selected
+            ? [l10n.t('Only what the character believes, without the entry')]
+            : []),
         ].join(' · ');
     const item = new vscode.TreeItem(getEntryLabel(entry));
     item.description = ['P' + priority, outcome,
@@ -207,7 +215,7 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       notice !== 'confirm-external' && notice !== 'learning-unrecorded');
     item.iconPath = new ThemeIcon(isOmitted ? 'circle-slash'
       : needsCare ? 'warning' : 'belief' in selected ? 'comment' : 'check');
-    item.contextValue = isOmitted ? 'omitted' : 'included';
+    item.contextValue = (isOmitted ? 'omitted' : 'included') + (isPinned ? 'Pinned' : '');
     item.command = {
       command: 'vscode.open',
       title: l10n.t('Open source'),
@@ -230,10 +238,13 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       ({ kind: 'setting', label, value, command: 'worldbook.' + command });
     const message = (label: string, isError = false): MessageNode =>
       ({ kind: 'message', label, isError });
-    const group = (label: string, items: EntryNode['item'][]): ContextNode[] =>
-      items.length
-        ? [{ kind: 'group', label, children: items.map((item) => ({ kind: 'entry', folder, item })) }]
-        : [];
+    const isPinned = ({ entry }: EntryNode['item']) => task.pinned.includes(entry.id);
+    const group = (label: string, items: EntryNode['item'][], icon?: string): ContextNode[] => {
+      const children = items.map((item): EntryNode =>
+        ({ kind: 'entry', folder, item, isPinned: isPinned(item) }));
+      return children.length ? [{ kind: 'group', label, children, icon }] : [];
+    };
+    const rest = <T extends EntryNode['item']>(items: T[]) => items.filter((item) => !isPinned(item));
     const { background, available } = result.tokens;
     const images = result.imagesOfUnknownCost;
     return [
@@ -264,9 +275,12 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
         'contextOrder'),
       setting(l10n.t('Follow the cursor'), this.isFrozen ? l10n.t('Paused') : l10n.t('On'),
         'contextFreeze'),
-      ...group(l10n.t('Included, in output order'), result.items),
-      ...group(l10n.t('Only what the character believes, without the entry'), result.beliefs),
-      ...group(l10n.t('Left out, only shown here'), result.omitted),
+      // One place for every pin, also for those that cannot be included, so that each can be undone.
+      ...group(l10n.t('Pinned by you'),
+        [...result.items, ...result.beliefs, ...result.omitted].filter(isPinned), 'pinned'),
+      ...group(l10n.t('Included, in output order'), rest(result.items)),
+      ...group(l10n.t('Only what the character believes, without the entry'), rest(result.beliefs)),
+      ...group(l10n.t('Left out, only shown here'), rest(result.omitted)),
     ];
   }
 

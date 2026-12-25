@@ -83,6 +83,8 @@ export function describeReason({ kind, term = '', field = '', from }: Reason): s
       return from ? l10n.t('Linked from {0}', source) : l10n.t('Linked in the scanned text');
     case 'backlink':
       return l10n.t('Refers to {0}', source);
+    case 'scene':
+      return l10n.t('Appears in the scenes of {0}', source);
   }
 }
 

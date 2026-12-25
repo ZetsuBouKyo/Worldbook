@@ -543,3 +543,17 @@ test('the steps of the prequel tutorial give the described results', async () =>
   const chapters = index.entries.find(({ name }) => name === '退潮信')!.references[0]!.values;
   strictEqual(chapters.at(-2)!.id, 'chp_5m2wt8k4qd9x');
 });
+
+test('the prequel chapter brings in its characters without any pin', async () => {
+  const { index, get } = await loadStory('snow-line-post');
+  const chapter = get('藥架上的空位');
+  const { items } = buildContext(
+    index, createTask('new-chapter'), { text: '', currentPath: chapter.path });
+  const found = items.filter(({ reasons }) => reasons[0]!.kind === 'scene')
+    .map(({ entry }) => entry.name);
+  for (const name of ['守站人', '學徒', '商隊長', '學徒與守站人', '守站人懷疑商隊長']) {
+    ok(found.includes(name), name);
+  }
+  strictEqual(chapter.references.some(({ values }) =>
+    values.some(({ id }) => id.startsWith('chr_'))), false);
+});
