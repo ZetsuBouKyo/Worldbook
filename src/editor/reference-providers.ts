@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { SourcePosition } from '../core/entry-parser';
+import { findSection } from '../core/headings';
 import { findIdAt, resolveId, suggestReferences } from '../core/reference-lookup';
 import type { IdToken } from '../core/reference-lookup';
 import type { ProjectIndex } from '../core/project-index';
@@ -58,26 +59,32 @@ export function registerReferenceProviders(
         const start = document.positionAt(result.start);
         const range = new vscode.Range(start, document.positionAt(result.end));
         const typed = document.getText(new vscode.Range(start, position));
-        const items = result.items.map(({ entry, insertText }, order) => {
+        const items = result.items.map(({ entry, heading, insertText }, order) => {
           const item = new vscode.CompletionItem(
-            { label: getEntryLabel(entry), description: entry.id }, vscode.CompletionItemKind.Reference);
+            { label: heading ?? getEntryLabel(entry), description: entry.id },
+            vscode.CompletionItemKind.Reference);
           item.detail = entry.path;
           item.insertText = insertText;
           item.range = range;
-          // The core already matched names, aliases and IDs, and sorted them.
+          // The core already matched names, aliases, IDs and headings, and sorted them.
           item.filterText = typed || insertText;
           item.sortText = String(order).padStart(6, '0');
           return item;
         });
         return new vscode.CompletionList(items, true);
       },
-    }, '[', ' ', ',', '_'),
+    }, '[', ' ', ',', '_', '#'),
     languages.registerDefinitionProvider(MARKDOWN, {
       async provideDefinition(document, position) {
         const found = await findToken(document, position);
         // Several entries open a list, so the author decides.
-        return found && resolveId(found.index, found.token).map((entry) =>
-          toLocation(found.folder, entry.path, entry.idPosition, entry.id.length));
+        return found && resolveId(found.index, found.token).map((entry) => {
+          const { section } = found.token;
+          const heading = section && findSection(entry.headings, section.text);
+          return heading
+            ? toLocation(found.folder, entry.path, heading, heading.text.length)
+            : toLocation(found.folder, entry.path, entry.idPosition, entry.id.length);
+        });
       },
     }),
     languages.registerReferenceProvider(MARKDOWN, {

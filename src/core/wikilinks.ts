@@ -16,7 +16,8 @@ export function isLinkableId(id: string): boolean {
   return !/[#|[\]]/.test(id);
 }
 
-function trimAt(text: string, offset: number): { text: string; start: number; end: number } {
+/** Trims the text and returns its new offsets. */
+export function trimAt(text: string, offset: number): { text: string; start: number; end: number } {
   const trimmed = text.trim();
   const start = offset + text.length - text.trimStart().length;
   return { text: trimmed, start, end: start + trimmed.length };

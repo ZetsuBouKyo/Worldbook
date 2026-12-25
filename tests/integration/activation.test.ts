@@ -106,15 +106,18 @@ async function checkLiveDiagnostics(root: string, actor: CreatedEntry): Promise<
   await expectProblems(root, {});
 }
 
-/** Links with a heading lead to the entry, from the ID as well as from the heading. */
+/** Links with a heading lead to it, or to the start of the entry when it is missing. */
 async function checkSectionLinks(root: string): Promise<void> {
   const actor = await vscode.commands.executeCommand<CreatedEntry>(
     'worldbook.createEntry', { type: 'character', name: '引水人' });
   const uri = vscode.Uri.file(join(root, 'notes/lore/facts/sections.md'));
   const path = 'notes/lore/facts/sections.md';
+  const source = readFileSync(actor.path, 'utf8');
+  writeFileSync(actor.path, source + '\n## 外貌\n');
+  const line = source.split('\n').length;
   writeFileSync(uri.fsPath, '---\nid: "npc#1"\ntype: fact\n---\n[[' + actor.id + '#外貌]]\n');
   await expectProblems(root, { [path]: ['id-not-linkable'] });
-  const [problem] = vscode.languages.getDiagnostics(uri);
+  let [problem] = vscode.languages.getDiagnostics(uri);
   strictEqual(problem!.severity, vscode.DiagnosticSeverity.Information);
   match(problem!.message, vscode.env.language === 'zh-tw' ? /^內文無法用/ : /^Links in the text/);
 
@@ -124,7 +127,7 @@ async function checkSectionLinks(root: string): Promise<void> {
     'vscode.executeInlayHintProvider', uri, new vscode.Range(0, 0, document.lineCount, 0));
   deepStrictEqual(hints.map(({ label, position }) => [label, position.character]),
     [['引水人', end]]);
-  for (const character of [4, end + 2]) {
+  const checkTargets = async (character: number, expected: number) => {
     const position = new vscode.Position(4, character);
     const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
       'vscode.executeHoverProvider', uri, position);
@@ -133,8 +136,24 @@ async function checkSectionLinks(root: string): Promise<void> {
     const targets = await vscode.commands.executeCommand<vscode.Location[]>(
       'vscode.executeDefinitionProvider', uri, position);
     deepStrictEqual(targets.map((target) => [target.uri.fsPath, target.range.start.line]),
-      [[vscode.Uri.file(actor.path).fsPath, 1]]);
-  }
+      [[vscode.Uri.file(actor.path).fsPath, expected]]);
+  };
+  await checkTargets(4, line);
+  await checkTargets(end + 2, line);
+  const list = await vscode.commands.executeCommand<vscode.CompletionList>(
+    'vscode.executeCompletionItemProvider', uri, new vscode.Position(4, end + 1));
+  const headings = list.items.filter(({ detail }) => detail?.endsWith('.md'))
+    .map(({ insertText }) => insertText);
+  strictEqual(headings.includes('外貌]]'), true, headings.join());
+
+  // Another program renames the heading. The link still opens the entry.
+  writeFileSync(actor.path, source + '\n## 外觀\n');
+  await expectProblems(root, { [path]: ['id-not-linkable', 'section-missing'] });
+  problem = vscode.languages.getDiagnostics(uri).find(({ code }) => code === 'section-missing');
+  strictEqual(problem!.severity, vscode.DiagnosticSeverity.Information);
+  deepStrictEqual(problem!.range, new vscode.Range(4, end + 1, 4, end + 3));
+  match(problem!.message, vscode.env.language === 'zh-tw' ? /章節/ : /has no heading "外貌"/);
+  await checkTargets(end + 2, 1);
   rmSync(uri.fsPath);
   rmSync(actor.path);
   await expectProblems(root, {});

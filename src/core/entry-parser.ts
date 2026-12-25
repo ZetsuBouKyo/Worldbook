@@ -2,6 +2,7 @@ import { isNode, parseDocument, visit } from 'yaml';
 import type { Document } from 'yaml';
 import { readFrontMatter } from './entry';
 import { getEntryName } from './entry-name';
+import { findHeadings } from './headings';
 import type { ProjectConfig } from './project-config';
 import { findWikilinks, maskNonProse } from './wikilinks';
 
@@ -49,6 +50,12 @@ export interface ReferenceValue extends SourcePosition {
 export interface ParsedLink extends ReferenceValue {
   /** Set inside code or an HTML comment, where a link may only be an example or a note. */
   isInactive?: true;
+  /** Heading named after the `#`. */
+  section?: EntryHeading;
+}
+
+export interface EntryHeading extends SourcePosition {
+  text: string;
 }
 
 export interface ParsedReference {
@@ -87,8 +94,10 @@ export interface ParsedEntry {
   /** Fingerprint of the text for which the author confirmed the summary. */
   summaryHash?: string;
   references: ParsedReference[];
-  /** IDs linked from the text as `[[ID]]` or `[[ID|text]]`. */
+  /** IDs linked from the text as `[[ID]]`, `[[ID#heading]]` or `[[ID|text]]`. */
   links: ParsedLink[];
+  /** Headings of the text, in order. */
+  headings: EntryHeading[];
   /** Every front matter key, including ones Worldbook does not know. */
   fields: Readonly<Record<string, unknown>>;
   /** Markdown after the front matter. */
@@ -262,6 +271,8 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
     values: isMany ? reader.list(field) : reader.single(field),
   }));
   const prose = maskNonProse(header.body);
+  const locate = (offset: number) =>
+    positionAt(markdown, markdown.length - header.body.length + offset);
   return {
     entry: {
       id,
@@ -281,11 +292,13 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
       summaryShort: reader.text('summary_short'),
       summaryHash: reader.text('summary_hash'),
       references,
-      links: findWikilinks(header.body).map(({ id: linked, start }) => ({
+      links: findWikilinks(header.body).map(({ id: linked, start, section }) => ({
         id: linked,
-        ...positionAt(markdown, markdown.length - header.body.length + start),
+        ...locate(start),
         ...(prose[start] === ' ' ? { isInactive: true as const } : {}),
+        ...(section ? { section: { text: section.text, ...locate(section.start) } } : {}),
       })),
+      headings: findHeadings(header.body).map(({ text, start }) => ({ text, ...locate(start) })),
       fields,
       body: header.body,
     },

@@ -1,6 +1,7 @@
 import { isGeneratedId } from './entry';
 import { parseEntry } from './entry-parser';
 import type { EntryDiagnostic, EntryParseResult, ParsedEntry, SourcePosition } from './entry-parser';
+import { findSection } from './headings';
 import type { ProjectConfig } from './project-config';
 import { isLinkableId } from './wikilinks';
 
@@ -29,6 +30,8 @@ export type ProjectDiagnosticCode =
   | 'link-missing'
   /** A link to any other text, which may stand for an entry that is not written yet. */
   | 'link-unresolved'
+  /** A link to an entry that exists, naming a heading that it does not have. */
+  | 'section-missing'
   /** An ID that works in fields, but contains characters of the link syntax. */
   | 'id-not-linkable';
 
@@ -36,6 +39,8 @@ export interface ProjectDiagnostic extends Omit<EntryDiagnostic, 'code'> {
   code: ProjectDiagnosticCode;
   /** ID that is duplicated or cannot be resolved. */
   id?: string;
+  /** Heading that was not found. The position points to it instead of the ID. */
+  section?: string;
   /** Entry type required by the reference field. */
   target?: string;
   /** Other entries using the same ID. */
@@ -102,10 +107,21 @@ function checkRelations(
       diagnostics.push({ code: 'reference-missing', field: 'known_by', id, line, column });
     }
   }
-  for (const { id, line, column, isInactive } of entry.links) {
-    if (!isInactive && !entriesById.has(id) && !unidentified.has(id)) {
-      const code = isGeneratedId(id) ? 'link-missing' : 'link-unresolved';
-      diagnostics.push({ code, id, line, column });
+  for (const { id, line, column, isInactive, section } of entry.links) {
+    if (isInactive) {
+      continue;
+    }
+    const matches = entriesById.get(id);
+    if (!matches) {
+      if (!unidentified.has(id)) {
+        const code = isGeneratedId(id) ? 'link-missing' : 'link-unresolved';
+        diagnostics.push({ code, id, line, column });
+      }
+    } else if (section && !matches.some(({ headings }) => findSection(headings, section.text))) {
+      diagnostics.push({
+        code: 'section-missing', id, section: section.text,
+        line: section.line, column: section.column,
+      });
     }
   }
   return diagnostics;

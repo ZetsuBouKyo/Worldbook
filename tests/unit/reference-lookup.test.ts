@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import type { ProjectIndex } from '../../src/core/project-index';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
 import { findFrontMatterIds } from '../../src/core/front-matter-ids';
+import { findHeadings, findSection } from '../../src/core/headings';
 import { findRelatedEntries } from '../../src/core/related-entries';
 import { findIdAt, resolveId, suggestReferences } from '../../src/core/reference-lookup';
 import { ProjectIndexes } from '../../src/editor/project-indexes';
@@ -89,13 +90,40 @@ test('separates the heading of a link from its ID', async () => {
     .map((item) => [item.kind, item.entry.path])), [[['link', 'b.md']], [['backlink', 'a.md']]]);
 
   // Entries are suggested only before the #, and accepting one keeps the heading.
-  strictEqual(accept(fog, '見[[送信人#¦]]'), undefined);
+  deepStrictEqual(accept(fog, '見[[送信人#¦]]'), []);
   deepStrictEqual(accept(fog, '見[[紅信使¦#外貌]]。'), ['見[[' + id + '#外貌]]。']);
   const custom = buildProjectIndex('root', fog.config, ['"npc#1"', 'npc_2'].map((key) =>
     parseEntryFile({ path: key, text: '---\nid: ' + key + '\ntype: character\n---\n' }, fog.config)));
   deepStrictEqual(accept(custom, '[[npc¦]]'), ['[[npc_2]]']);
   deepStrictEqual(accept(custom, event + 'known_by: [npc¦]\n---\n'),
     ['npc#1', 'npc_2'].map((key) => event + 'known_by: [' + key + ']\n---\n'));
+});
+
+test('reads headings as written and completes them after the ID', async () => {
+  const body = [
+    '# 送信人', '## 外貌 ##', '## C# 小調', '## 用 @port@ 命名', '## 舊居 <!-- 待改 -->', '##',
+    '## 草稿 [一]', '### 外貌', '## Old Harbor', '猜想', '## 猜想（未定案）',
+  ].join('\r\n').replaceAll('@', '\x60');
+  const headings = findHeadings(body);
+  deepStrictEqual(headings.map(({ text }) => text), [
+    '送信人', '外貌', 'C# 小調', '用 \x60port\x60 命名', '舊居', '草稿 [一]', '外貌', 'Old Harbor',
+    '猜想（未定案）',
+  ]);
+  headings.forEach(({ text, start, end }) => strictEqual(body.slice(start, end), text));
+  strictEqual(findSection(headings, ' 外貌 '), headings[1]);
+  strictEqual(findSection(headings, 'old harbor'), headings[7]);
+  strictEqual(findSection(headings, '外'), undefined);
+
+  const fog = await load('fog-harbor');
+  const index = buildProjectIndex('root', fog.config, [parseEntryFile(
+    { path: 'a.md', text: '---\nid: chr_a\ntype: character\n---\n' + body }, fog.config)]);
+  // A link cannot hold brackets, and equal headings are listed once.
+  deepStrictEqual(suggestReferences('[[chr_a#', 8, index)!.items.map(({ heading }) => heading), [
+    '送信人', '外貌', 'C# 小調', '用 \x60port\x60 命名', '舊居', 'Old Harbor', '猜想（未定案）']);
+  deepStrictEqual(accept(index, '見[[chr_a#外¦。'), ['見[[chr_a#外貌]]。']);
+  deepStrictEqual(accept(index, '見[[chr_a# 外¦觀]]。'), ['見[[chr_a#外貌]]。']);
+  deepStrictEqual(accept(index, '見[[chr_a#c#¦|歌]]。'), ['見[[chr_a#C# 小調|歌]]。']);
+  deepStrictEqual(accept(index, '見[[chr_b#¦]]。'), []);
 });
 
 test('finds the ID under the cursor and never picks one of several entries', async () => {

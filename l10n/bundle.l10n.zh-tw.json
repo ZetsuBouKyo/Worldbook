@@ -30,6 +30,7 @@
   "The ID \"{0}\" is used by more than one entry.": "有多份條目使用同一個 ID「{0}」。",
   "No entry in this project has the ID \"{0}\".": "此專案沒有 ID 為「{0}」的條目。",
   "No entry has the ID \"{0}\". Links need an entry ID, not a name. If the entry is not written yet, you can leave this for later.": "找不到 ID 為「{0}」的條目。連結須使用條目 ID，不能用名稱。若尚未建檔，可稍後補上。",
+  "The entry \"{0}\" has no heading \"{1}\". The link opens the start of the entry.": "條目「{0}」沒有標題為「{1}」的章節，連結會開啟條目開頭。",
   "Links in the text cannot use the ID \"{0}\", because \"#\", \"|\", \"[\" and \"]\" are part of the link syntax. Reference fields still work.": "內文無法用 [[ ]] 連結 ID「{0}」，因為「#」「|」「[」「]」是連結語法的符號。引用欄位不受影響。",
   "\"{0}\" is not an entry of type \"{1}\", which \"{2}\" requires.": "「{0}」不是「{1}」類型的條目，不符合欄位「{2}」的要求。",
   "Worldbook could not index this project. Check the paths and permissions.": "世界書無法為此專案建立索引，請檢查路徑與權限。",

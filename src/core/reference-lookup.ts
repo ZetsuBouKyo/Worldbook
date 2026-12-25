@@ -12,6 +12,8 @@ export interface IdToken extends LinkToken {
 
 export interface ReferenceSuggestion {
   entry: IndexedEntry;
+  /** Set when a heading of the entry is suggested instead of the entry. */
+  heading?: string;
   insertText: string;
 }
 
@@ -107,7 +109,37 @@ function suggest(index: ProjectIndex, query: string, target?: string): IndexedEn
     .map(({ entry }) => entry);
 }
 
-/** Suggests entries for a reference field, by its target type, or for a `[[` link. */
+/** Suggests the headings of the entry whose ID is already written before the `#`. */
+function suggestSections(
+  text: string,
+  offset: number,
+  index: ProjectIndex,
+  id: string,
+  typed: string,
+): ReferenceSuggestions {
+  const query = typed.trim().toLowerCase();
+  const rest = /^([^[\]|\r\n]*)(\||\]\])/.exec(text.slice(offset));
+  const items = new Map<string, ReferenceSuggestion>();
+  for (const entry of index.entriesById.get(id) ?? []) {
+    for (const { text: heading } of entry.headings) {
+      const key = heading.toLowerCase();
+      // A link leads to the first of several equal headings, so list them once.
+      if (key.includes(query) && !/[|[\]]/.test(heading) && !items.has(key)) {
+        items.set(key, { entry, heading, insertText: heading + (rest?.[2] === '|' ? '' : ']]') });
+      }
+    }
+  }
+  return {
+    start: offset - typed.length,
+    end: offset + (rest ? rest[1]!.length + (rest[2] === '|' ? 0 : 2) : 0),
+    items: [...items.values()],
+  };
+}
+
+/**
+ * Suggests entries for a reference field, by its target type, or for a `[[` link. After the `#`
+ * of a link, it suggests headings.
+ */
 export function suggestReferences(
   text: string,
   offset: number,
@@ -130,9 +162,13 @@ export function suggestReferences(
     };
   }
   const line = text.slice(text.lastIndexOf('\n', offset - 1) + 1, offset);
-  const query = /\[\[([^[\]|#]*)$/.exec(line)?.[1];
-  if (query === undefined) {
+  const link = /\[\[([^[\]|#]*)(?:#([^[\]|]*))?$/.exec(line);
+  if (!link) {
     return undefined;
+  }
+  const query = link[1]!;
+  if (link[2] !== undefined) {
+    return suggestSections(text, offset, index, query.trim(), link[2]);
   }
   const rest = /^([^[\]|#\r\n]*)(\||#|\]\])/.exec(text.slice(offset));
   // A heading or text that the author already wrote stays as it is.

@@ -11,11 +11,13 @@ const WARNINGS: readonly ProjectDiagnostic['code'][] = [
   'reference-missing', 'reference-type-mismatch', 'link-missing',
 ];
 
-const NOTES: readonly ProjectDiagnostic['code'][] = ['link-unresolved', 'id-not-linkable'];
+const NOTES: readonly ProjectDiagnostic['code'][] = [
+  'link-unresolved', 'section-missing', 'id-not-linkable',
+];
 
 function describe(diagnostic: ProjectDiagnostic): string {
   const { l10n } = vscode;
-  const { code, field = '', id = '', target = '', yamlCode = '' } = diagnostic;
+  const { code, field = '', id = '', section = '', target = '', yamlCode = '' } = diagnostic;
   switch (code) {
     case 'front-matter-missing':
       return l10n.t('This file has no YAML front matter, so it is not indexed.');
@@ -48,6 +50,9 @@ function describe(diagnostic: ProjectDiagnostic): string {
     case 'link-unresolved':
       return l10n.t('No entry has the ID "{0}". Links need an entry ID, not a name. ' +
         'If the entry is not written yet, you can leave this for later.', id);
+    case 'section-missing':
+      return l10n.t('The entry "{0}" has no heading "{1}". The link opens the start of the entry.',
+        id, section);
     case 'id-not-linkable':
       return l10n.t('Links in the text cannot use the ID "{0}", because "#", "|", "[" and "]" ' +
         'are part of the link syntax. Reference fields still work.', id);
@@ -66,7 +71,7 @@ function getSeverity(code: ProjectDiagnostic['code']): vscode.DiagnosticSeverity
 function toDiagnostic(root: string, problem: ProjectDiagnostic): vscode.Diagnostic {
   const start = new vscode.Position(problem.line - 1, problem.column - 1);
   const result = new vscode.Diagnostic(
-    new vscode.Range(start, start.translate(0, problem.id?.length ?? 0)),
+    new vscode.Range(start, start.translate(0, (problem.section ?? problem.id)?.length ?? 0)),
     describe(problem),
     getSeverity(problem.code),
   );

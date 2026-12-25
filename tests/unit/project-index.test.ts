@@ -232,7 +232,7 @@ test('reads the ID of links to sections and reports IDs that links cannot hold',
 
   // The part before the first # decides whether the entry exists, and how a loss is graded.
   await write('id: fct_links', [
-    '[[' + sharedId + '#外貌]] [[' + sharedId + ' # C# 小調 |她]] [[' + sharedId + '#]]',
+    '`[[' + sharedId + '#外貌]]` [[' + sharedId + '#]]',
     '[[chr_a1b2c3d4e5f6#外貌]] [[送信人#外貌]] [[#外貌]]',
   ].join('\n'));
   deepStrictEqual(await update(),
@@ -243,6 +243,42 @@ test('reads the ID of links to sections and reports IDs that links cannot hold',
     await write('id: "' + id + '"\nknown_by: ["' + id + '"]', '');
     deepStrictEqual(await update(), [[path, 'id-not-linkable:2:5']], id);
   }
+});
+
+test('reports links to headings that the entry does not have', async (t) => {
+  const [root] = await copies(t, 'fog-harbor') as [string];
+  const indexes = new ProjectIndexes();
+  await indexes.get(root);
+  const path = 'notes/lore/facts/links.md';
+  const target = 'notes/lore/facts/target.md';
+  const write = (file: string, id: string, body: string) => writeFile(join(root, file),
+    '---\nid: ' + id + '\ntype: fact\n---\n' + body);
+  const update = async (...paths: string[]) => problems(await indexes.update(root, paths));
+
+  await write(path, 'fct_links', '[[fct_target#外貌]] [[fct_target# old NAME |她]]');
+  const second = 'section-missing:5:33';
+  for (const newline of ['\n', '\r\n']) {
+    await write(target, 'fct_target', ['# 目標', '## 外貌', '### Old name ##'].join(newline));
+    deepStrictEqual(await update(path, target), []);
+    // Renaming a heading breaks the link until the name returns.
+    await write(target, 'fct_target', ['# 目標', '## 外觀', '### Old name'].join(newline));
+    deepStrictEqual(await update(target), [[path, 'section-missing:5:14']]);
+    // Text that only looks like a heading does not count.
+    await write(target, 'fct_target', [
+      '~~~', '## 外貌', '~~~', '<!--', '## 外貌', '-->', '#外貌', '    ## 外貌', '## Old name',
+    ].join(newline));
+    deepStrictEqual(await update(target), [[path, 'section-missing:5:14']]);
+  }
+  await write(target, 'fct_target', '');
+  deepStrictEqual(await update(target), [[path, 'section-missing:5:14', second]]);
+  // A damaged entry only reports itself, and a lost one is reported once for each link.
+  await writeFile(join(root, target).replace('target.md', 'fct_target.md'), '---\nid: [\n---\n');
+  await rm(join(root, target));
+  const damaged = await update(target, 'notes/lore/facts/fct_target.md');
+  deepStrictEqual(damaged!.map(([file]) => file), ['notes/lore/facts/fct_target.md']);
+  await rm(join(root, 'notes/lore/facts/fct_target.md'));
+  deepStrictEqual(await update('notes/lore/facts/fct_target.md'),
+    [[path, 'link-unresolved:5:3', 'link-unresolved:5:21']]);
 });
 
 test('handles moved folders, links, exclusions and configuration changes', async (t) => {
