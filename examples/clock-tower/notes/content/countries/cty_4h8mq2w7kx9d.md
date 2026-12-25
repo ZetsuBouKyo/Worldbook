@@ -4,6 +4,7 @@ type: country
 name_zh_tw: 鐘樓鎮
 status: spec
 keywords: [鐘樓]
+picture_key: clock_town
 ---
 
 # 鐘樓鎮

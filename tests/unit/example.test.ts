@@ -8,11 +8,13 @@ import { renderContext } from '../../src/context/render-context';
 import { getParagraphAt } from '../../src/context/scan';
 import { chooseEntry, createTask } from '../../src/context/task';
 import { searchEntries } from '../../src/core/entry-search';
+import { findImageOwners, planImageSearch } from '../../src/core/image-rules';
 import { findSection } from '../../src/core/headings';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
 import { suggestReferences } from '../../src/core/reference-lookup';
 import { hashBody } from '../../src/core/summary-hash';
 import { createEntry, TemplateMissingError } from '../../src/editor/entry-files';
+import { findImages } from '../../src/editor/image-files';
 import { readProject } from '../../src/editor/project-files';
 import { ProjectIndexes } from '../../src/editor/project-indexes';
 import { buildHandoff, findLeaks } from '../../src/export/handoff';
@@ -41,6 +43,38 @@ test('the example project is valid and shows what its guide describes', async ()
   const handoff = buildHandoff(index, task, result, []);
   deepStrictEqual(findLeaks(index, handoff), []);
   strictEqual(handoff.task.includes(secret.name), false);
+});
+
+test('the steps of the example about images give the described results', async () => {
+  const root = 'examples/clock-tower';
+  const load = async (name: string, edit = (text: string) => text) => {
+    const { config, entries } = (await new ProjectIndexes().get(root))!;
+    const index = buildProjectIndex(root, config, entries.map((entry) => {
+      const text = readFileSync(join(root, entry.path), 'utf8');
+      return parseEntryFile({ path: entry.path, text: entry.name === name ? edit(text) : text }, config);
+    }));
+    const current = index.entries.find((entry) => entry.name === name)!;
+    return Promise.all(planImageSearch(current, index).map(async ({ searches, missing }) => {
+      const paths = (await findImages(root, searches, config.exclude)).map(({ path }) => path);
+      const owners = findImageOwners(paths, current, index);
+      return missing.length ? missing : paths.map((path, position) =>
+        [path.split('/').slice(2).join('/'), ...owners[position]!.map((owner) => owner.name)]);
+    }));
+  };
+  const stall = 'clock_town/lamp_seller_stall.svg';
+  const meeting = 'clock_town/lamp_seller_meets_clock_mender.svg';
+  const old = ['lamp_seller/old/front.svg'];
+  const young = ['lamp_seller/young/front.svg'];
+  const scenes = [[meeting, '修鐘人', '鐘樓鎮'], [stall, '鐘樓鎮']];
+  deepStrictEqual(await load('賣燈人'), [[old, young], scenes]);
+  deepStrictEqual(await load('修鐘人'),
+    [[['clock_mender/work/front.svg']], [[meeting, '賣燈人', '鐘樓鎮']]]);
+  deepStrictEqual(await load('鐘樓鎮'),
+    [[[meeting, '賣燈人', '修鐘人'], [stall, '賣燈人'], ['clock_town/silent_tower.svg']]]);
+  deepStrictEqual(await load('賣燈人', (text) => text.replace('[young, old]', '[young]')),
+    [[young], scenes]);
+  deepStrictEqual(await load('修鐘人', (text) => text.replace(/picture_key.*/, '')),
+    [['picture_key'], ['picture_key']]);
 });
 
 test('the steps of the example about links to sections give the described results', async () => {
