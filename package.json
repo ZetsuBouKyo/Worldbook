@@ -218,6 +218,12 @@
         "icon": "$(pass)"
       },
       {
+        "command": "worldbook.deleteProposal",
+        "title": "%deleteProposal%",
+        "category": "Worldbook",
+        "icon": "$(close)"
+      },
+      {
         "command": "worldbook.openGuide",
         "title": "%openGuide%",
         "category": "Worldbook"
@@ -329,6 +335,10 @@
           "when": "false"
         },
         {
+          "command": "worldbook.deleteProposal",
+          "when": "false"
+        },
+        {
           "command": "worldbook.contextPin",
           "when": "false"
         },
@@ -400,12 +410,22 @@
         {
           "command": "worldbook.finishProposal",
           "when": "view == worldbook.proposals && viewItem == proposal",
-          "group": "inline"
+          "group": "inline@1"
+        },
+        {
+          "command": "worldbook.deleteProposal",
+          "when": "view == worldbook.proposals && viewItem == proposal",
+          "group": "inline@2"
         },
         {
           "command": "worldbook.finishProposal",
           "when": "view == worldbook.proposals && viewItem == proposal",
-          "group": "worldbook"
+          "group": "worldbook@1"
+        },
+        {
+          "command": "worldbook.deleteProposal",
+          "when": "view == worldbook.proposals && viewItem == proposal",
+          "group": "worldbook@2"
         },
         {
           "command": "worldbook.showImpact",

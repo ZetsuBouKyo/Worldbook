@@ -244,6 +244,39 @@ export class ProposalReview {
     this.view.refresh();
     return isSaved;
   }
+
+  /** Moves a proposal to the recycle bin, where the author can still get it back. */
+  async remove(
+    { file: { uri, name } }: ProposalFileNode, confirm = confirmRemoval, useTrash = true,
+  ): Promise<boolean> {
+    if (!await confirm(name)) {
+      return false;
+    }
+    const { l10n, window, workspace, TabInputText } = vscode;
+    const tabs = window.tabGroups.all.flatMap((group) => group.tabs).filter(({ input }) =>
+      input instanceof TabInputText && input.uri.toString() === uri.toString());
+    // VS Code asks about unsaved changes, and the author can still stop here.
+    if (tabs.length && !await window.tabGroups.close(tabs)) {
+      return false;
+    }
+    const isRemoved = await workspace.fs.delete(uri, { useTrash }).then(() => true, () => false);
+    if (!isRemoved) {
+      void window.showErrorMessage(
+        l10n.t('{0} could not be moved to the recycle bin.', workspace.asRelativePath(uri)));
+    }
+    this.view.refresh();
+    return isRemoved;
+  }
+}
+
+/** The button sits next to others, so a wrong click must not remove anything. */
+async function confirmRemoval(name: string): Promise<boolean> {
+  const { l10n, window } = vscode;
+  const remove = l10n.t('Move to recycle bin');
+  return await window.showWarningMessage(l10n.t('Delete the proposal {0}?', name), {
+    modal: true,
+    detail: l10n.t('Entries that already use it stay as they are.'),
+  }, remove) === remove;
 }
 
 export function registerProposalReview(
@@ -266,5 +299,7 @@ export function registerProposalReview(
         { title: l10n.t('State of the whole proposal') });
       return node && choice ? review.finish(node, choice.status) : false;
     }),
+    commands.registerCommand('worldbook.deleteProposal', (node?: ProposalFileNode) =>
+      node?.kind === 'file' ? review.remove(node) : false),
   );
 }

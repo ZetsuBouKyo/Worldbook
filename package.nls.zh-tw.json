@@ -47,6 +47,7 @@
   "markProposalItem": "標記提案段落",
   "decideProposalItem": "決定",
   "finishProposal": "結束或重啟審閱",
+  "deleteProposal": "刪除提案",
   "proposalView": "待審提案",
   "proposalViewEmpty": "複製 AI 的回覆並存為提案，再逐段決定。\n[將剪貼簿存為待審提案](command:worldbook.saveProposal)",
   "openGuide": "開啟操作指南",

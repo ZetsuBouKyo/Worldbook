@@ -21,6 +21,13 @@ test('buttons in view titles have an icon', () => {
   }
 });
 
+test('a proposal can be deleted at the end of its row', () => {
+  const row = menus['view/item/context']!.filter(({ when, group }) =>
+    when === 'view == worldbook.proposals && viewItem == proposal' && group!.startsWith('inline'));
+  strictEqual(row.sort((a, b) => (a.group! < b.group! ? -1 : 1)).at(-1)!.command,
+    'worldbook.deleteProposal');
+});
+
 test('a proposal can be saved from the list, also when it already has some', () => {
   // The link in the empty list disappears with the first proposal.
   strictEqual(menus['view/title']!.some(({ command, when }) =>

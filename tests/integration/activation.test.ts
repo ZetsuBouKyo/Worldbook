@@ -117,11 +117,14 @@ async function checkTyping(root: string): Promise<void> {
   const line = () => editor.document.lineAt(3).text;
   const write = async (text: string) => {
     await vscode.commands.executeCommand('type', { text });
-    // Nothing asks for the list here. It has to open by itself.
-    await new Promise((done) => setTimeout(done, 1200));
   };
   const accept = async () => {
-    await vscode.commands.executeCommand('acceptSelectedSuggestion');
+    // Nothing asks for the list here. It has to open by itself, and only then this has an effect.
+    const before = line();
+    for (let attempt = 0; attempt < 40 && line() === before; attempt++) {
+      await new Promise((done) => setTimeout(done, 200));
+      await vscode.commands.executeCommand('acceptSelectedSuggestion');
+    }
     await new Promise((done) => setTimeout(done, 300));
   };
   await write('parti');

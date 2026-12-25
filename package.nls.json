@@ -47,6 +47,7 @@
   "markProposalItem": "Mark Proposal Passage",
   "decideProposalItem": "Decide",
   "finishProposal": "Close or Reopen Review",
+  "deleteProposal": "Delete Proposal",
   "proposalView": "Proposals",
   "proposalViewEmpty": "Copy a reply of an AI and save it as a proposal, then decide on one passage at a time.\n[Save Clipboard as Proposal](command:worldbook.saveProposal)",
   "openGuide": "Open Guide",

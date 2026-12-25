@@ -1,5 +1,5 @@
 import { deepStrictEqual, match, ok, strictEqual } from 'node:assert';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import type { WorldbookViews } from '../../src/extension';
@@ -205,6 +205,17 @@ async function checkReview(root: string, views: WorldbookViews): Promise<void> {
   strictEqual(saved.trimEnd().endsWith(reply), true);
   strictEqual(proposals.getTreeItem((await proposals.getChildren())[0]!).description,
     'Reviewed · 0 of 3 not decided');
+
+  // Deleting closes the file as well. The test leaves nothing in the recycle bin.
+  await vscode.window.showTextDocument(vscode.Uri.file(path));
+  const node = { kind: 'file' as const, file: (await items())[0]!.file };
+  strictEqual(await review.remove(node, async () => false, false), false);
+  strictEqual(existsSync(path), true);
+  strictEqual(await review.remove(node, async () => true, false), true);
+  strictEqual(existsSync(path), false);
+  strictEqual(vscode.window.tabGroups.all.some(({ tabs }) =>
+    tabs.some(({ label }) => path.endsWith(label))), false);
+  deepStrictEqual(await proposals.getChildren(), []);
   writeFileSync(event, source);
 }
 
