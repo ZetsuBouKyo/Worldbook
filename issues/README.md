@@ -47,12 +47,6 @@
 |---|---|---|
 | [U9](U09-unique-custom-fields.md) | 自訂識別欄位的重複檢查 | |
 
-### 說明與規劃
-
-| 編號 | 問題 | 優先 |
-|---|---|---|
-| [U11](U11-guide-context-example.md) | 創作背景與手動交付的說明 | |
-
 ### 創作背景
 
 | 編號 | 問題 | 優先 |
@@ -94,6 +88,7 @@
 | [U30](U30-scene-priority.md) | 篇章背景的預設挑選 | `decided` | 場景寫到的條目與出場角色優先，任務為 [H1、H2](../tasks/H.md) |
 | [U5](U05-template-front-matter.md) | 範本包含 front matter 欄位 | `decided` | 欄位與順序照範本，ID、類型與名稱由工具填寫，任務為 [H4](../tasks/H.md) |
 | [U6](U06-default-status.md) | 新條目的預設狀態 | `decided` | 寫在範本的 `status`，任務為 [H4](../tasks/H.md) |
+| [U11](U11-guide-context-example.md) | 創作背景與手動交付的說明 | `decided` | 補上用途與完整例子，任務為 [H5](../tasks/H.md) |
 
 ## 改用 GitHub Issues 時
 

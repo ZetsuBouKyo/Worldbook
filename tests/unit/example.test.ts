@@ -544,6 +544,23 @@ test('the steps of the prequel tutorial give the described results', async () =>
   strictEqual(chapters.at(-2)!.id, 'chp_5m2wt8k4qd9x');
 });
 
+test('the guide shows the text that its example really hands over', async () => {
+  const { index, get } = await loadStory('snow-line-post');
+  const chapter = get('藥架上的空位');
+  const shown = /```text\r?\n(# 背景資料[\s\S]*?)```/.exec(readFileSync('docs/guide.md', 'utf8'))![1]!;
+  const task = {
+    ...createTask('new-chapter'), position: chapter.id, instruction: shown.trim().split(/\r?\n/).at(-1)!,
+  };
+  const output = renderContext(
+    buildContext(index, task, { text: '', currentPath: chapter.path }), task, 'zh_tw');
+  let offset = 0;
+  for (const part of shown.replace(/\r\n/g, '\n').split('……').map((text) => text.trim())) {
+    const start = output.indexOf(part, offset);
+    ok(start !== -1, part);
+    offset = start + part.length;
+  }
+});
+
 test('the prequel chapter brings in its characters without any pin', async () => {
   const { index, get } = await loadStory('snow-line-post');
   const chapter = get('藥架上的空位');
