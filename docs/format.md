@@ -48,6 +48,8 @@ types:
 | `exclude` | 不讀取的資料夾，不分大小寫 |
 | `types` | 條目類型。`prefix` 是新 ID 的前綴，`directory` 是存放位置，`template` 可省略 |
 | `references` | 存放其他條目 ID 的欄位。`target` 須為已宣告的類型，`many: true` 表示清單，省略時只存一個 ID。只能宣告第一層欄位，填寫 `shifts.keeper` 這類路徑會視為設定錯誤 |
+| `story_order` | 可省略，寫在引用欄位的設定中。`true` 表示欄位中的條目發生得比較早，見[故事先後](#故事先後) |
+| `reading_order` | 可省略，寫在引用欄位的設定中，須搭配 `many: true`。`true` 表示清單的排列就是閱讀順序，見[場景與閱讀順序](#場景與閱讀順序) |
 | `ignore_references` | 可省略。不代表關聯的欄位名稱，例如 `[confused_with]`，在任何一層都有效。這些欄位的 ID 仍顯示名稱，但不算引用。不可填寫路徑、固定欄位或 `references` 已宣告的欄位 |
 | `images` | 可省略。尋找條目圖片的路徑，見[圖片路徑](#圖片路徑) |
 
@@ -82,6 +84,93 @@ types:
 類型名稱須為 `organization`，欄位須為 `organizations`，組織頁才會列出成員。
 
 同時宣告 `from` 與 `to` 兩個引用欄位的類型視為關係，側欄會顯示方向與對象。關係條目可另填 `kind`，例如 `kind: 信任`。
+
+### 故事先後
+
+引用欄位標上 `story_order: true` 後，填在其中的條目都比目前條目早發生。`target` 須與所在類型相同。新專案的事件與篇章已內建 `after`。
+
+```yaml
+  event:
+    label: 事件
+    prefix: evt
+    directory: notes/lore/events
+    references:
+      after: {target: event, many: true, story_order: true}
+      after_earlier_cycle: {target: event, many: true}
+```
+
+只需填寫直接相鄰的先後，其餘由工具推算。前後矛盾時，「問題」面板列為錯誤，並列出經過的條目。
+
+`after_earlier_cycle` 是有迴圈的故事自訂的欄位，表示發生在更早的一輪。它沒有標 `story_order`，因此只算一般引用，指回同一個事件也不會報錯。
+
+### 場景與閱讀順序
+
+引用欄位標上 `reading_order: true` 後，清單的排列就是閱讀順序，看過前一篇才看下一篇。清單放在哪種條目由你決定，新專案內建在國度的 `chapters`。
+
+```yaml
+  novel:
+    label: 小說
+    prefix: nov
+    directory: notes/content/novels
+    references:
+      chapters: {target: chapter, many: true, reading_order: true}
+```
+
+- 小說、漫畫、電影把所有篇章放在同一份清單，就是線性。
+- 可選擇地區的遊戲讓每個地區各有一份清單，地區之間沒有先後。
+- 同一個篇章放在多份清單時，分開計算。
+- 篇章不在任何清單時，只看解鎖條件。
+
+被這種清單指向的類型，可以使用下列欄位。其他類型的同名欄位不受影響，也不檢查。
+
+| 欄位 | 說明 |
+|---|---|
+| `scenes` | 場景清單，排列就是呈現的順序，欄位見下表 |
+| `unlock` | 要先看過的篇章，每一項都要符合。`{any: [ID, ID, ID], count: 2}` 表示任選兩個，省略 `count` 時為一個 |
+| `unlock_note` | 次數、道具等其他解鎖條件，只供顯示 |
+| `requires` | 讀者必須先知道的事件或事實，填 ID。也可寫一句話，但無法檢查 |
+
+```yaml
+scenes:
+  - heading: 收燈之前
+    events: [evt_3x7kd9m2vt6p]
+    reveals: [fct_6t3ym9r2wq8c, 賣燈人認得他]
+    plants: [stl_4k7nw3q8pm5x]
+  - heading: 鐘聲
+    mentions: [evt_3x7kd9m2vt6p]
+```
+
+| 場景欄位 | 說明 |
+|---|---|
+| `heading` | 內文小節的標題，用來跳轉。還沒寫內文時可省略 |
+| `events`、`mentions` | 這場戲發生的事件，以及只是提到或回憶的事件 |
+| `reveals` | 讀者在這裡得知的條目，填 ID 或一句話 |
+| `plants`、`hints`、`pays_off` | 鋪陳、暗示或回收的劇情線 |
+| `scope` | 只適用於某些分支或角色版本的說明。填寫後，這場戲最多算可能看過 |
+
+其他欄位可自由增加，例如 `purpose`、頁數或時長。
+
+### 劇情線
+
+類型名稱須為 `storyline`。線索可以寫在三個地方，工具會合併列出：
+
+- 場景的 `plants`、`hints`、`pays_off`。
+- 其他條目的同名欄位，例如卡片。建議在設定檔宣告，才有補全與類型檢查。
+- 劇情線的 `clues`。適合不想在篇章提到劇情線名稱的時候。
+
+```yaml
+progress: planted
+clues:
+  - {in: chp_6d2xr9t4vh8m, heading: 收燈之前, role: plants}
+```
+
+`role` 填 `plants`、`hints` 或 `pays_off`。沒有 `in` 的項目視為你自己的筆記，不檢查。
+
+`progress` 為 `planned`、`planted`、`partial`、`resolved`、`open` 或 `dropped`，依序為規劃中、鋪陳中、部分揭露、已回收、刻意留白、放棄。後兩者不會提示缺少回收。
+
+### 升級既有專案
+
+舊專案不必修改也能照常使用。需要劇情功能時，在設定檔加上 `story_order` 與 `reading_order` 的欄位即可。
 
 ### 圖片路徑
 
