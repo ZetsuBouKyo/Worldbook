@@ -39,8 +39,6 @@
 
 | 編號 | 問題 | 優先 |
 |---|---|---|
-| [U5](U05-template-front-matter.md) | 範本包含 front matter 欄位 | |
-| [U6](U06-default-status.md) | 新條目的預設狀態 | |
 | [U7](U07-change-entry-type.md) | 轉換條目類型 | |
 
 ### 識別與檢查
@@ -94,6 +92,8 @@
 | [U27](U27-common-names.md) | 內文的常用詞帶進無關條目 | `decided` | 名稱命中不帶進引用它的條目，並可關閉內文比對，任務為 [G12](../tasks/G.md) |
 | [U29](U29-stable-release-scope.md) | 1.0 日用穩定版的範圍 | `decided` | 專注穩定性，關係圖與時間線移到 1.1，任務待試用 0.4 後建立 |
 | [U30](U30-scene-priority.md) | 篇章背景的預設挑選 | `decided` | 場景寫到的條目與出場角色優先，任務為 [H1、H2](../tasks/H.md) |
+| [U5](U05-template-front-matter.md) | 範本包含 front matter 欄位 | `decided` | 欄位與順序照範本，ID、類型與名稱由工具填寫，任務為 [H4](../tasks/H.md) |
+| [U6](U06-default-status.md) | 新條目的預設狀態 | `decided` | 寫在範本的 `status`，任務為 [H4](../tasks/H.md) |
 
 ## 改用 GitHub Issues 時
 

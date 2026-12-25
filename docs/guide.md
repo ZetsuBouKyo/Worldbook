@@ -29,7 +29,7 @@
 ## 新增條目
 
 1. 執行「Worldbook: 新增條目」（`Worldbook: Create Entry`），選擇角色、事件或自訂類型。
-2. 輸入暫名或描述後按 Enter，也可以留白建立未命名草稿。按 Esc 取消。新文件會自動開啟，包含 YAML 欄位、一級標題與選用的 Markdown 範本內容。
+2. 輸入暫名或描述後按 Enter，也可以留白建立未命名草稿。按 Esc 取消。新文件會自動開啟，包含 YAML 欄位、一級標題與選用的 Markdown 範本內容。每次都要補的欄位與預設狀態可寫在[條目範本](format.md#條目範本)。
 3. 以角色為例，檔案會存入 `notes/content/characters/`，檔名類似 `chr_7km2x9qp4n8h.md`。改名時編輯名稱欄與標題，定名後可將 `name_status` 改為 `confirmed`。也可以執行[條目改名](#條目改名)，同時找出仍寫著舊名的地方。搬移時保留原檔名與 `id`。廢棄時將 `status` 改為 `deprecated`。
 
 只有一個念頭時，執行「Worldbook: 從一句話建立人物」（`Worldbook: Create Character from an Idea`），寫下「這個人喜歡收集蓋錯日期的郵戳」即可存成未命名角色。之後搜尋「蓋錯日期」就能找回。想好名字再填寫名稱欄，ID 與檔名不變。

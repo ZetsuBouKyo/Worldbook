@@ -1,5 +1,5 @@
 ---
-status: open
+status: decided
 priority: normal
 topic: 建立與整理條目
 source: 實際使用時發現
@@ -23,4 +23,8 @@ source: 實際使用時發現
 
 ## 結論
 
-尚無。
+2026-12-25 決定寫在各類型範本的 `status`，沒寫時為 `draft`。任務為 [H4](../tasks/H.md)。
+
+- 不在設定檔另加欄位，因為 [U5](U05-template-front-matter.md) 的範本已能決定。
+- 「從一句話建立人物」也照角色範本，避免同一類型有兩套規則。
+- 不在建立時詢問，以免每次多一個步驟。

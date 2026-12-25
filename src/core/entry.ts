@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { parseDocument, stringify } from 'yaml';
+import { Document, isMap, parseDocument } from 'yaml';
 import { getEntryName } from './entry-name';
 import type { EntryType } from './project-config';
 
@@ -34,23 +34,66 @@ export async function allocateEntryId(
   throw new IdAllocationError();
 }
 
+export interface EntryTemplate {
+  /** YAML fields that every new entry of the type starts with, as the author wrote them. */
+  fields: string;
+  body: string;
+}
+
+function readFields(source: string): Document | undefined {
+  const doc = parseDocument(source);
+  if (doc.errors.length || doc.contents !== null && !isMap(doc.contents)) {
+    return undefined;
+  }
+  return doc as Document;
+}
+
+/** Separates the fields of a template from its text. Returns undefined when they are not valid. */
+export function readTemplate(markdown: string): EntryTemplate | undefined {
+  const text = markdown.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const header = readFrontMatter(text);
+  if (!header) {
+    return { fields: '', body: text };
+  }
+  return readFields(header.source)
+    ? { fields: header.source, body: header.body.replace(/^\n+/, '') }
+    : undefined;
+}
+
+/**
+ * Writes a new entry. The ID, type and name are always set here. Everything else, also the order
+ * and the comments, comes from `templateFields`.
+ */
 export function renderEntry(
   id: string,
   type: EntryType,
   nameField: string,
   name: string,
   content: string,
+  templateFields = '',
 ): string {
   const title = name.replace(/[\r\n]+/g, ' ').trim();
+  const doc = readFields(templateFields) ?? new Document();
   const fields = {
     id,
     type: type.key,
-    status: 'draft',
+    status: doc.get('status') ?? 'draft',
     [nameField]: title,
     name_status: title ? 'temporary' : 'unnamed',
   };
+  doc.contents ??= doc.createNode({});
+  const { contents } = doc;
+  // The author's fields stay in place, and what the template leaves out goes in front of them.
+  const missing = new Document({});
+  for (const [key, value] of Object.entries(fields)) {
+    (doc.has(key) ? doc : missing).set(key, value);
+  }
+  if (isMap(contents) && isMap(missing.contents)) {
+    contents.items.unshift(...missing.contents.items);
+  }
   const heading = getEntryName(id, fields, nameField);
-  return '---\n' + stringify(fields) + '---\n\n# ' + heading + '\n\n' + content;
+  const header = doc.toString({ lineWidth: 0, flowCollectionPadding: false });
+  return '---\n' + header + '---\n\n# ' + heading + '\n\n' + content;
 }
 
 export interface FrontMatter {

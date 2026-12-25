@@ -5,11 +5,13 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { parse } from 'yaml';
-import { allocateEntryId, IdAllocationError, readExistingId, renderEntry } from '../../src/core/entry';
+import {
+  allocateEntryId, IdAllocationError, readExistingId, readTemplate, renderEntry,
+} from '../../src/core/entry';
 import { getEntryExcerpt } from '../../src/core/entry-name';
 import { searchEntries } from '../../src/core/entry-search';
 import { ConfigError, parseProjectConfig } from '../../src/core/project-config';
-import { createEntry, TemplateMissingError } from '../../src/editor/entry-files';
+import { createEntry, TemplateFieldsError, TemplateMissingError } from '../../src/editor/entry-files';
 import { ProjectIndexes } from '../../src/editor/project-indexes';
 import { initializeProject, ProjectPathError, readProject } from '../../src/editor/project-files';
 
@@ -35,7 +37,49 @@ test('uses a configured name field and writes a plain Markdown template without 
     id, type: 'planet', status: 'draft', title: name, name_status: 'temporary',
   });
   strictEqual(text.endsWith('# ' + name + '\n\n' + body), true);
-  match(renderEntry(id, type, 'title', '', ''), /name_status: unnamed/);
+  strictEqual(renderEntry(id, type, 'title', '', ''),
+    '---\nid: ' + id + '\ntype: planet\nstatus: draft\ntitle: ""\nname_status: unnamed\n---\n\n# ' + id + '\n\n');
+});
+
+test('a template decides the fields, their order and the status', async (t) => {
+  const { root, config } = await project(t);
+  const path = join(root, '.worldbook/templates/character.md');
+  const create = async (template: string, name = '送信人') => {
+    await writeFile(path, template);
+    return readFile((await createEntry(root, config, 'character', name)).path, 'utf8');
+  };
+  const template = [
+    '---', '# 建檔後再補', 'status: idea # 想好再改', 'version: 1.0.0', 'id:', 'type:', 'name_zh_tw:',
+    'countries: []', 'scenes: [{events: [a, b]}]', 'note: "' + '很長的說明 '.repeat(30) + '"', '---', '',
+    '## 外觀', '',
+  ];
+  for (const newline of ['\n', '\r\n']) {
+    const text = await create(template.join(newline));
+    const id = readExistingId(text)!;
+    // Only the name status was left out. It goes first, and the comment stays with its field.
+    strictEqual(text, template.join('\n')
+      .replace('---\n', '---\nname_status: temporary\n')
+      .replace('id:', 'id: ' + id).replace('type:', 'type: character')
+      .replace('name_zh_tw:', 'name_zh_tw: 送信人').replace('\n## 外觀', '\n# 送信人\n\n## 外觀'));
+  }
+  // The tool knows these values better than a template can.
+  const fixed = await create('---\nid: chr_x\ntype: event\nname_zh_tw: 甲\nname_status: confirmed\n---\n', '');
+  const fields = parse(fixed.split('---')[1]!);
+  deepStrictEqual([fields.type, fields.status, fields.name_zh_tw, fields.name_status],
+    ['character', 'draft', '', 'unnamed']);
+  match(fields.id, /^chr_[a-z0-9]{12}$/);
+  match(await create('---\nstatus:\n---\n'), /^status: draft$/m);
+  match(await create('---\n---\n## 外觀\n'), /^status: draft$[\s\S]*## 外觀/m);
+});
+
+test('a template with broken fields creates nothing and uses no ID', async (t) => {
+  const { root, config } = await project(t);
+  for (const fields of ['a: [', '- a', 'a: 1\na: 2']) {
+    strictEqual(readTemplate('---\n' + fields + '\n---\n'), undefined);
+    await writeFile(join(root, '.worldbook/templates/character.md'), '---\n' + fields + '\n---\n');
+    await rejects(createEntry(root, config, 'character', ''), TemplateFieldsError);
+  }
+  strictEqual((await readdir(join(root, '.worldbook'))).includes('used-ids'), false);
 });
 
 test('IDs survive title edits, manual moves, deprecation and removal across reloads', async (t) => {

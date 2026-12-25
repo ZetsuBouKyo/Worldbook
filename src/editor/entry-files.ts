@@ -1,6 +1,9 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { allocateEntryId, isGeneratedId, readExistingId, renderEntry } from '../core/entry';
+import {
+  allocateEntryId, isGeneratedId, readExistingId, readTemplate, renderEntry,
+} from '../core/entry';
+import type { EntryTemplate } from '../core/entry';
 import { ConfigError } from '../core/project-config';
 import type { ProjectConfig } from '../core/project-config';
 import { createMissing, ensureDirectory, inspect, listEntryFiles } from './project-files';
@@ -12,14 +15,21 @@ export class TemplateMissingError extends Error {
   }
 }
 
+/** The fields at the start of a template are not valid YAML, or not a list of fields. */
+export class TemplateFieldsError extends Error {
+  constructor(readonly template: string) {
+    super(template);
+  }
+}
+
 export interface CreatedEntry {
   id: string;
   path: string;
 }
 
-async function readTemplate(root: string, template?: string): Promise<string> {
+async function loadTemplate(root: string, template?: string): Promise<EntryTemplate> {
   if (!template) {
-    return '';
+    return { fields: '', body: '' };
   }
   let path = root;
   const parts = ['.worldbook', 'templates', ...template.split('/')];
@@ -29,7 +39,11 @@ async function readTemplate(root: string, template?: string): Promise<string> {
       throw new TemplateMissingError(template);
     }
   }
-  return readFile(path, 'utf8');
+  const read = readTemplate(await readFile(path, 'utf8'));
+  if (!read) {
+    throw new TemplateFieldsError(template);
+  }
+  return read;
 }
 
 // Read the disk instead of a cached index, which could miss IDs added by other programs.
@@ -65,8 +79,8 @@ export async function createEntry(
   if (!type) {
     throw new ConfigError('types');
   }
-  const template = await readTemplate(root, type.template);
-  const content = [idea.trim(), template].filter(Boolean).join('\n\n');
+  const { fields, body } = await loadTemplate(root, type.template);
+  const content = [idea.trim(), body].filter(Boolean).join('\n\n');
   const registry = await ensureDirectory(root, '.worldbook/used-ids');
   await rememberExisting(root, config, registry);
   const directory = await ensureDirectory(root, type.directory);
@@ -75,7 +89,7 @@ export async function createEntry(
     if (!await createMissing(join(registry, candidate), '')) {
       return false;
     }
-    const markdown = renderEntry(candidate, type, config.nameField, name, content);
+    const markdown = renderEntry(candidate, type, config.nameField, name, content, fields);
     return createMissing(join(directory, candidate + '.md'), markdown);
   }, nextCode);
   return { id, path: join(directory, id + '.md') };

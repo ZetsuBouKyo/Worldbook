@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { IdAllocationError } from '../core/entry';
 import { ConfigError } from '../core/project-config';
 import type { ProjectConfig } from '../core/project-config';
-import { createEntry, TemplateMissingError } from './entry-files';
+import { createEntry, TemplateFieldsError, TemplateMissingError } from './entry-files';
 import type { EntryFilter } from '../core/entry-filter';
 import { chooseFilter, pickEntry } from './entry-picker';
 import type { LiveProjects } from './live-projects';
@@ -41,6 +41,10 @@ export async function withFolder<T>(
     } else if (error instanceof TemplateMissingError) {
       void window.showErrorMessage(l10n.t(
         'Nothing was created: .worldbook/templates/{0} is missing. Run "Worldbook: Initialize Project" to restore the built-in templates.',
+        error.template));
+    } else if (error instanceof TemplateFieldsError) {
+      void window.showErrorMessage(l10n.t(
+        'Nothing was created: the fields at the start of .worldbook/templates/{0} are not valid. Check the YAML between the --- lines.',
         error.template));
     } else if (error instanceof ConfigError) {
       void window.showErrorMessage(
