@@ -49,6 +49,10 @@ test('show the images of the entry in the active editor', () =>
               rule('場景', 'pictures/scenes/*/{picture_key}_*'),
             ],
           },
+          place: {
+            label: '地點', prefix: 'plc', directory: 'notes/places',
+            images: [rule('場景', 'pictures/scenes/{picture_key}/*')],
+          },
           town: { label: '城鎮', prefix: 'twn', directory: 'notes/towns' },
         },
       }),
@@ -56,6 +60,8 @@ test('show the images of the entry in the active editor', () =>
         'picture_key: lamp_seller\nlooks: [young, old]\n---\n',
       'notes/characters/chr_keeper.md': '---\nid: chr_keeper\ntype: character\nname: 修鐘人\n' +
         'looks: [old]\n---\n',
+      'notes/places/plc_market.md': '---\nid: plc_market\ntype: place\nname: 夜市\n' +
+        'picture_key: market\n---\n',
       'notes/towns/twn_harbor.md': '---\nid: twn_harbor\ntype: town\nname: 燈港\n---\n',
       'pictures/portraits/lamp_seller/old/front.png': PIXEL,
       'pictures/portraits/lamp_seller/young/front.png': PIXEL,

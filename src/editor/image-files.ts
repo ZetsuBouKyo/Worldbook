@@ -1,6 +1,6 @@
 import { lstat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isImageFile } from '../core/image-rules';
+import { isImageFile, removeExtension } from '../core/image-rules';
 import type { PathStep } from '../core/image-rules';
 
 export interface ImageFile {
@@ -54,7 +54,7 @@ export async function findImages(
           await walk(path, rest);
         }
       } else if (item.isFile() && step !== 'any-folders' && !rest.length &&
-          isImageFile(item.name) && step.test(item.name.replace(/\.[^.]+$/, ''))) {
+          isImageFile(item.name) && step.test(removeExtension(item.name))) {
         found.add(path);
       }
     }

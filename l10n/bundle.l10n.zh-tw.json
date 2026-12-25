@@ -3,7 +3,6 @@
   "Images: {0}": "圖片：{0}",
   "No image paths are set for \"{0}\". Add \"images\" to this type in .worldbook/config.yaml.": "尚未設定「{0}」的圖片路徑。請在 .worldbook/config.yaml 的這個類型加入 images。",
   "Copied: {0}": "已複製：{0}",
-  "Worldbook could not open this image.": "世界書無法開啟這張圖片。",
   "Worldbook could not read the image folders. Check their permissions.": "世界書無法讀取圖片資料夾，請檢查權限。",
   "Copy path": "複製路徑",
   "Show in folder": "在檔案總管中顯示",

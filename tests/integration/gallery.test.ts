@@ -60,6 +60,22 @@ export async function run(): Promise<void> {
   await until(isOpen, 'The image did not open beside the gallery.');
   match((await gallery.read()).title, /賣燈人/);
 
+  // The other entries of an image open where the author writes, and link back.
+  const place = 'notes/places/plc_market.md';
+  const seller = 'notes/characters/chr_seller.md';
+  deepStrictEqual(shown.groups[0]!.images.map(({ owners }) => owners), [[], []]);
+  deepStrictEqual(shown.groups[1]!.images[0]!.owners,
+    [{ path: place, label: '夜市', type: '地點' }]);
+  await gallery.run('copy', place);
+  strictEqual(await vscode.env.clipboard.readText(), market);
+  await gallery.run('open', place);
+  await until(() => /夜市/.test(findTabs()[0]!.label), 'The gallery did not follow the link.');
+  strictEqual(vscode.window.activeTextEditor!.viewColumn, vscode.ViewColumn.One);
+  await until(async () => (await gallery.refresh())?.groups[0]!.images[0]!.owners[0]!.path === seller,
+    'The place does not link back.');
+  await gallery.run('open', seller);
+  await until(() => /賣燈人/.test(findTabs()[0]!.label), 'The gallery did not link back.');
+
   // New and deleted images appear without running the command again.
   const added = file('pictures/scenes/market/lamp_seller_02.png').fsPath;
   const count = async () => paths(await gallery.read())[1]!.length;

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { relative } from 'node:path';
 import * as vscode from 'vscode';
-import { describeFolders, planImageSearch } from '../core/image-rules';
+import { describeFolders, findImageOwners, planImageSearch } from '../core/image-rules';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { getEntryLabel, getTypeLabel } from './entry-label';
 import { findImages } from './image-files';
@@ -9,9 +9,15 @@ import type { ImageFile } from './image-files';
 import type { LiveProjects } from './live-projects';
 import { findProject } from './reference-providers';
 
+export interface GalleryImage extends ImageFile {
+  folders: string;
+  /** Other entries that this image also belongs to. */
+  owners: { path: string; label: string; type: string }[];
+}
+
 export interface GalleryGroup {
   label: string;
-  images: (ImageFile & { folders: string })[];
+  images: GalleryImage[];
   /** Fields that must be filled before this group can be searched. */
   missing: string[];
 }
@@ -40,6 +46,7 @@ figcaption { font-size: 0.9em; overflow-wrap: anywhere; padding: 4px 0; }
 .file, .empty { color: var(--vscode-descriptionForeground); }
 .action { padding: 0; margin-right: 12px; border: 0; background: none; cursor: pointer;
   font: inherit; color: var(--vscode-textLink-foreground); }
+.owners { display: flex; flex-wrap: wrap; }
 button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
 `;
 
@@ -110,7 +117,9 @@ export class GalleryView {
   /** Runs a button of the gallery. Only paths that it currently shows are accepted. */
   async run(action: GalleryAction, path: string): Promise<void> {
     const { folder, groups } = this.shown;
-    if (!folder || !groups.some(({ images }) => images.some((image) => image.path === path))) {
+    const isShown = groups.some(({ images }) => images.some((image) => image.path === path ||
+      action === 'open' && image.owners.some((owner) => owner.path === path)));
+    if (!folder || !isShown) {
       return;
     }
     const uri = vscode.Uri.joinPath(folder.uri, path);
@@ -170,7 +179,8 @@ export class GalleryView {
     panel.webview.onDidReceiveMessage((message: { action?: unknown; path?: unknown }) => {
       if (typeof message?.path === 'string' && ACTIONS.includes(message.action as string)) {
         this.run(message.action as GalleryAction, message.path).then(undefined, () =>
-          vscode.window.showErrorMessage(vscode.l10n.t('Worldbook could not open this image.')));
+          vscode.window.showErrorMessage(
+            vscode.l10n.t('Worldbook could not open this file. Check its permissions.')));
       }
     });
     return this.refresh();
@@ -190,10 +200,20 @@ export class GalleryView {
   ): Promise<GalleryGroup[]> {
     return Promise.all(planImageSearch(entry, index).map(async ({ label, searches, missing }) => {
       const files = await findImages(folder.uri.fsPath, searches, index.config.exclude);
-      const folders = describeFolders(files.map(({ path }) => path));
+      const paths = files.map(({ path }) => path);
+      const folders = describeFolders(paths);
+      const owners = findImageOwners(paths, entry, index);
       return {
         label, missing,
-        images: files.map((file, position) => ({ ...file, folders: folders[position]! })),
+        images: files.map((file, position) => ({
+          ...file,
+          folders: folders[position]!,
+          owners: owners[position]!.map((owner) => ({
+            path: owner.path,
+            label: getEntryLabel(owner),
+            type: getTypeLabel(owner, index) ?? '',
+          })),
+        })),
       };
     }));
   }
@@ -204,14 +224,19 @@ export class GalleryView {
       `<button class="action" data-action="${name}" data-path="${escapeHtml(path)}">` +
       `${escapeHtml(label)}</button>`;
     const body = groups.map(({ label, images, missing }) => {
-      const items = images.map(({ path, version, folders }) => {
+      const items = images.map(({ path, version, folders, owners }) => {
         const uri = webview.asWebviewUri(vscode.Uri.joinPath(folder!.uri, path))
           .with({ query: 'v=' + Math.trunc(version) });
         const name = path.slice(path.lastIndexOf('/') + 1);
+        const links = owners.map((owner) =>
+          `<button class="action" data-action="open" data-path="${escapeHtml(owner.path)}" ` +
+          `title="${escapeHtml(owner.type + ' · ' + owner.path)}">` +
+          `${escapeHtml(owner.label)}</button>`).join('');
         return '<figure>' +
           `<button class="open" data-action="open" data-path="${escapeHtml(path)}" ` +
           `title="${escapeHtml(path)}"><img loading="lazy" src="${escapeHtml(uri.toString())}" ` +
           `alt="${escapeHtml(name)}"></button><figcaption>` +
+          (links ? `<div class="owners">${links}</div>` : '') +
           (folders ? `<div>${escapeHtml(folders)}</div>` : '') +
           `<div class="file">${escapeHtml(name)}</div>` +
           action('copy', path, l10n.t('Copy path')) +

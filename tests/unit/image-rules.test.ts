@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
-import { describeFolders, planImageSearch } from '../../src/core/image-rules';
+import { describeFolders, findImageOwners, planImageSearch } from '../../src/core/image-rules';
 import { ConfigError, parseProjectConfig } from '../../src/core/project-config';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
 import { findImages } from '../../src/editor/image-files';
@@ -113,6 +113,42 @@ test('rejects image paths that are unsafe, too broad or misspelled', () => {
   }
   strictEqual(configure().types[0]!.images.length, 0);
   strictEqual(configure(PORTRAITS).types[0]!.images.length, 1);
+});
+
+test('finds the other entries of an image with the rules of their own types', () => {
+  const type = (prefix: string, ...paths: string[]) => ({
+    label: prefix, prefix, directory: 'notes/' + prefix,
+    images: paths.map((path) => ({ label: '圖', path })),
+  });
+  const config = parseProjectConfig(JSON.stringify({
+    schema_version: 1, project_id: 'lamp-street', language: 'zh_tw', name_field: 'name',
+    types: {
+      character: type('chr', 'pictures/scenes/*/*/{picture_key}_*'),
+      place: type('plc', 'pictures/scenes/{picture_key}/**/*', 'pictures/scenes/{picture_key}/**/a*'),
+      note: type('nte'),
+    },
+  }));
+  const add = (id: string, kind: string, key: string) => parseEntryFile({
+    path: 'notes/' + id + '.md',
+    text: `---\nid: ${id}\ntype: ${kind}\n${key && 'picture_key: ' + key}\n---\n`,
+  }, config);
+  const index = buildProjectIndex('root', config, [
+    add('chr_a', 'character', 'lamp_seller'), add('chr_b', 'character', 'clock_keeper'),
+    add('plc_a', 'place', 'market'), add('plc_b', 'place', 'market_hall'),
+    add('plc_c', 'place', ''), add('nte_a', 'note', 'market'),
+  ]);
+  const find = (id: string, ...paths: string[]) =>
+    findImageOwners(paths, index.entriesById.get(id)![0]!, index)
+      .map((owners) => owners.map((owner) => owner.id));
+  deepStrictEqual(find('chr_a',
+    'pictures/scenes/market/north/lamp_seller_01.jpg',
+    'pictures/scenes/Market_Hall/north/lamp_seller_01.jpg',
+    'pictures/scenes/harbor/north/lamp_seller_01.jpg',
+    'pictures/scenes/market/art.jpg',
+  ), [['plc_a'], ['plc_b'], [], ['plc_a']]);
+  deepStrictEqual(find('plc_a', 'pictures/scenes/market/north/lamp_seller_01.jpg',
+    'pictures/scenes/market/north/deep/lamp_seller_01.jpg'), [['chr_a'], []]);
+  deepStrictEqual(find('plc_a'), []);
 });
 
 test('names only the folders that differ within a group', () => {

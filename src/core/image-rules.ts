@@ -25,6 +25,11 @@ export function isImageFile(name: string): boolean {
   return IMAGE_FILE.test(name);
 }
 
+/** Rules match file names without their extension. */
+export function removeExtension(name: string): string {
+  return name.replace(/\.[^.]+$/, '');
+}
+
 /** Splits a rule, or returns undefined when it could leave the project or has a typing error. */
 export function parseImagePath(path: string, referenceFields: readonly string[]):
   string[] | undefined {
@@ -100,6 +105,39 @@ export function planImageSearch(entry: IndexedEntry, index: ProjectIndex): Image
     const searches = missing.length ? [] : combinations.map((values) =>
       segments.map((segment) => toStep(segment, values)));
     return { label, searches, missing };
+  });
+}
+
+function matchesPath(steps: readonly PathStep[], parts: readonly string[]): boolean {
+  const [step, ...rest] = steps;
+  const [part, ...others] = parts;
+  if (step === undefined || part === undefined) {
+    return step === undefined && part === undefined;
+  }
+  if (step === 'any-folders') {
+    // The last part is the file name, which only the last step may match.
+    return matchesPath(rest, parts) || others.length > 0 && matchesPath(steps, others);
+  }
+  return step.test(others.length ? part : removeExtension(part)) && matchesPath(rest, others);
+}
+
+/**
+ * Finds the other entries whose own image rules match each image. The paths must come from an
+ * image search, which has already left out excluded folders.
+ */
+export function findImageOwners(
+  paths: readonly string[],
+  current: IndexedEntry,
+  index: ProjectIndex,
+): IndexedEntry[][] {
+  const others = paths.length ? index.entries.filter((entry) => entry !== current) : [];
+  const plans = others.map((entry) => ({
+    entry, searches: planImageSearch(entry, index).flatMap(({ searches }) => searches),
+  })).filter(({ searches }) => searches.length);
+  return paths.map((path) => {
+    const parts = path.split('/');
+    return plans.filter(({ searches }) => searches.some((steps) => matchesPath(steps, parts)))
+      .map(({ entry }) => entry);
   });
 }
 
