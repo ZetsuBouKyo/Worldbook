@@ -40,7 +40,6 @@
 | 編號 | 問題 | 優先 |
 |---|---|---|
 | [U1](U01-markdown-links.md) | Markdown 連結是否算引用 | |
-| [U3](U03-section-links.md) | 連到條目內的章節 | |
 | [U4](U04-nested-references.md) | 巢狀欄位的引用 | |
 
 ### 建立與整理條目
@@ -76,6 +75,7 @@
 | 編號 | 問題 | 狀態 | 結果 |
 |---|---|---|---|
 | [U2](U02-broken-wikilinks.md) | 內文連結失效時的提示 | `decided` | 依 ID 格式分為警告與資訊，任務為 [B7](../tasks/B.md) |
+| [U3](U03-section-links.md) | 連到條目內的章節 | `decided` | 從第一個 `#` 拆開，章節失效時提示，任務為 [B11、B12](../tasks/B.md) |
 | [U10](U10-id-format.md) | ID 格式是否定案 | `decided` | 類型前綴加 12 位隨機短碼，不另列任務 |
 
 ## 改用 GitHub Issues 時
