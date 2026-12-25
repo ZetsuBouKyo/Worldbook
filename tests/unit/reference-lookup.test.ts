@@ -147,7 +147,7 @@ test('finds the ID under the cursor and never picks one of several entries', asy
   deepStrictEqual(twins.entries[0]!.links, [{ id: 'evt_n7d4k2q9w3xp', line: 15, column: 8 }]);
 });
 
-test('finds undeclared IDs anywhere in the front matter without making them references', async () => {
+test('finds undeclared IDs anywhere in the front matter, whatever the line endings', async () => {
   const fog = await load('fog-harbor');
   const id = 'chr_7km2x9qp4n8h';
   const lines = [

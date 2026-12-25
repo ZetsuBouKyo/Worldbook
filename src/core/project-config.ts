@@ -33,6 +33,8 @@ export interface ProjectConfig {
   /** Further front matter keys whose text can be searched, such as names in other languages. */
   searchFields: string[];
   exclude: string[];
+  /** Front matter keys, at any depth, whose IDs do not express a relation. */
+  ignoredReferences: string[];
   types: EntryType[];
 }
 
@@ -63,7 +65,8 @@ function references(value: unknown, owner: string): EntryReference[] {
   return Object.entries(mapping(value, owner + '.references')).map(([field, item]) => {
     const name = owner + '.references.' + field;
     const data = mapping(item, name);
-    if (RESERVED_FIELDS.includes(field)) {
+    // Only top-level fields can be declared. A path would never match one, so reject it here.
+    if (RESERVED_FIELDS.includes(field) || field.includes('.')) {
       throw new ConfigError(name);
     }
     if (data.many !== undefined && typeof data.many !== 'boolean') {
@@ -155,6 +158,16 @@ export function parseProjectConfig(source: string): ProjectConfig {
   if (searchKeys.some((key) => key === nameField || RESERVED_FIELDS.includes(key))) {
     throw new ConfigError('search_fields');
   }
+  const ignored = data.ignore_references ?? [];
+  if (!Array.isArray(ignored)) {
+    throw new ConfigError('ignore_references');
+  }
+  const ignoredReferences = [...new Set(ignored.map((key) => text(key, 'ignore_references')))];
+  // Declaring and ignoring the same key would contradict each other. Paths are not supported.
+  if (ignoredReferences.some((key) => key.includes('.') || RESERVED_FIELDS.includes(key) ||
+      types.some(({ references: declared }) => declared.some(({ field }) => field === key)))) {
+    throw new ConfigError('ignore_references');
+  }
   for (const type of types) {
     for (const reference of type.references) {
       const field = type.key + '.references.' + reference.field;
@@ -178,6 +191,7 @@ export function parseProjectConfig(source: string): ProjectConfig {
     exclude: [...new Set([
       PROPOSAL_DIRECTORY, ...exclude.map((path) => relativePath(path, 'exclude')),
     ])],
+    ignoredReferences,
     types,
   };
 }

@@ -3,6 +3,7 @@ import type { SourcePosition } from '../core/entry-parser';
 import { findSection } from '../core/headings';
 import { findIdAt, resolveId, suggestReferences } from '../core/reference-lookup';
 import type { IdToken } from '../core/reference-lookup';
+import { listUndeclaredReferences } from '../core/project-index';
 import type { ProjectIndex } from '../core/project-index';
 import { getEntryLabel } from './entry-label';
 import type { LiveProjects } from './live-projects';
@@ -98,6 +99,7 @@ export function registerReferenceProviders(
           ...(includeDeclaration && entry.id === id ? [entry.idPosition] : []),
           ...entry.references.flatMap(({ values }) => values).filter((value) => value.id === id),
           ...(entry.knownBy ?? []).filter((value) => value.id === id),
+          ...listUndeclaredReferences(index, entry).filter((value) => value.id === id),
           ...entry.links.filter((link) => link.id === id),
         ].map((item) => toLocation(folder, entry.path, item, id.length)));
       },

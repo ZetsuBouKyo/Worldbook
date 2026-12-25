@@ -1,6 +1,8 @@
 import { isGeneratedId } from './entry';
 import { parseEntry } from './entry-parser';
-import type { EntryDiagnostic, EntryParseResult, ParsedEntry, SourcePosition } from './entry-parser';
+import type {
+  EntryDiagnostic, EntryParseResult, ParsedEntry, SourcePosition, UndeclaredValue,
+} from './entry-parser';
 import { findSection } from './headings';
 import type { ProjectConfig } from './project-config';
 import { isLinkableId } from './wikilinks';
@@ -26,6 +28,8 @@ export type ProjectDiagnosticCode =
   | 'duplicate-id'
   | 'reference-missing'
   | 'reference-type-mismatch'
+  /** An ID in an undeclared field, with the prefix of a type but without an entry. */
+  | 'field-id-unresolved'
   /** A link to a generated ID, which only fits a lost entry or a typing error. */
   | 'link-missing'
   /** A link to any other text, which may stand for an entry that is not written yet. */
@@ -70,8 +74,17 @@ export function parseEntryFile({ path, text }: EntrySource, config: ProjectConfi
     : { path, ...parseEntry(text, config) };
 }
 
+/** Lists the IDs of undeclared fields that count as references, because an entry uses them. */
+export function listUndeclaredReferences(
+  index: Pick<ProjectIndex, 'entriesById'>,
+  entry: ParsedEntry,
+): UndeclaredValue[] {
+  return entry.undeclared.filter(({ id }) => index.entriesById.has(id));
+}
+
 function checkRelations(
   entry: IndexedEntry,
+  config: ProjectConfig,
   entriesById: ProjectIndex['entriesById'],
   unidentified: ReadonlySet<string>,
 ): ProjectDiagnostic[] {
@@ -105,6 +118,13 @@ function checkRelations(
   for (const { id, line, column } of entry.knownBy ?? []) {
     if (!entriesById.has(id) && !unidentified.has(id)) {
       diagnostics.push({ code: 'reference-missing', field: 'known_by', id, line, column });
+    }
+  }
+  for (const { id, field, line, column } of entry.undeclared) {
+    // Other text can have the same form, so only the prefix of a type suggests a lost entry.
+    if (!entriesById.has(id) && !unidentified.has(id) &&
+        config.types.some(({ prefix }) => id.slice(0, id.lastIndexOf('_')) === prefix)) {
+      diagnostics.push({ code: 'field-id-unresolved', field, id, line, column });
     }
   }
   for (const { id, line, column, isInactive, section } of entry.links) {
@@ -154,7 +174,7 @@ export function buildProjectIndex(
   });
   const problems: FileProblem[] = [];
   for (const { file, entry } of indexed) {
-    const related = entry ? checkRelations(entry, entriesById, unidentified) : [];
+    const related = entry ? checkRelations(entry, config, entriesById, unidentified) : [];
     const diagnostics = [...file.diagnostics, ...related];
     if (diagnostics.length) {
       problems.push({ path: file.path, diagnostics });

@@ -12,7 +12,7 @@ const WARNINGS: readonly ProjectDiagnostic['code'][] = [
 ];
 
 const NOTES: readonly ProjectDiagnostic['code'][] = [
-  'link-unresolved', 'section-missing', 'id-not-linkable',
+  'field-id-unresolved', 'link-unresolved', 'section-missing', 'id-not-linkable',
 ];
 
 function describe(diagnostic: ProjectDiagnostic): string {
@@ -42,6 +42,7 @@ function describe(diagnostic: ProjectDiagnostic): string {
     case 'duplicate-id':
       return l10n.t('The ID "{0}" is used by more than one entry.', id);
     case 'reference-missing':
+    case 'field-id-unresolved':
     case 'link-missing':
       return l10n.t('No entry in this project has the ID "{0}".', id);
     case 'reference-type-mismatch':

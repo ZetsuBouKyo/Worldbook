@@ -2,7 +2,9 @@ import { isNode, parseDocument, visit } from 'yaml';
 import type { Document } from 'yaml';
 import { readFrontMatter } from './entry';
 import { getEntryName } from './entry-name';
+import { listFieldIds } from './front-matter-ids';
 import { findHeadings } from './headings';
+import { RESERVED_FIELDS } from './project-config';
 import type { ProjectConfig } from './project-config';
 import { findWikilinks, maskNonProse } from './wikilinks';
 
@@ -64,6 +66,12 @@ export interface ParsedReference {
   values: ReferenceValue[];
 }
 
+/** An ID in a field that the configuration does not declare. */
+export interface UndeclaredValue extends ReferenceValue {
+  /** Names of the fields around it, such as `shifts.keeper`. */
+  field: string;
+}
+
 export interface SearchName {
   /** Front matter key, as listed in `search_fields`. */
   key: string;
@@ -94,6 +102,11 @@ export interface ParsedEntry {
   /** Fingerprint of the text for which the author confirmed the summary. */
   summaryHash?: string;
   references: ParsedReference[];
+  /**
+   * Values of other fields with the form of a generated ID. They count as references only while an
+   * entry uses the ID; listUndeclaredReferences checks that.
+   */
+  undeclared: UndeclaredValue[];
   /** IDs linked from the text as `[[ID]]`, `[[ID#heading]]` or `[[ID|text]]`. */
   links: ParsedLink[];
   /** Headings of the text, in order. */
@@ -274,6 +287,15 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
     target,
     values: isMany ? reader.list(field) : reader.single(field),
   }));
+  // Fields with another meaning never hold references, whatever their text looks like.
+  const known = [...RESERVED_FIELDS, config.nameField, ...config.searchFields,
+    ...references.map(({ field }) => field)];
+  const undeclared = listFieldIds(doc, header.source, header.offset)
+    .filter(({ path }) => !known.includes(path[0]!) &&
+      // Knowing something is not a relation, even when it is recorded for a part of the entry.
+      !path.some((key) => key === 'known_by' || config.ignoredReferences.includes(key)))
+    .map(({ id: value, start, path }) =>
+      ({ id: value, field: path.join('.'), ...positionAt(markdown, start) }));
   const prose = maskNonProse(header.body);
   const locate = (offset: number) =>
     positionAt(markdown, markdown.length - header.body.length + offset);
@@ -296,6 +318,7 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
       summaryShort: reader.text('summary_short'),
       summaryHash: reader.text('summary_hash'),
       references,
+      undeclared,
       links: findWikilinks(header.body).map(({ id: linked, start, section }) => ({
         id: linked,
         ...locate(start),

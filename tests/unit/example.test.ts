@@ -9,12 +9,14 @@ import { getParagraphAt } from '../../src/context/scan';
 import { chooseEntry, createTask } from '../../src/context/task';
 import { searchEntries } from '../../src/core/entry-search';
 import { findImageOwners, planImageSearch } from '../../src/core/image-rules';
+import { findFrontMatterIds } from '../../src/core/front-matter-ids';
 import { findSection } from '../../src/core/headings';
 import { markLinks } from '../../src/core/preview-links';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
 import { readProperties } from '../../src/core/properties';
 import type { Property } from '../../src/core/properties';
 import { suggestReferences } from '../../src/core/reference-lookup';
+import { findRelatedEntries } from '../../src/core/related-entries';
 import { hashBody } from '../../src/core/summary-hash';
 import { createEntry, TemplateMissingError } from '../../src/editor/entry-files';
 import { findImages } from '../../src/editor/image-files';
@@ -160,4 +162,20 @@ test('every type of a copied example accepts an unnamed entry', async () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('the steps of the example about undeclared references give the described results', async () => {
+  const root = 'examples/clock-tower';
+  const index = (await new ProjectIndexes().get(root))!;
+  const storyline = index.entries.find(({ name }) => name === '沒有賣出的燈')!;
+  deepStrictEqual(findRelatedEntries(index, storyline).map(({ entry, field }) => [entry.name, field]),
+    [['賣燈人', 'clues.keeper']]);
+  strictEqual(findFrontMatterIds(readFileSync(join(root, storyline.path), 'utf8')).length, 2);
+  const text = readFileSync(join(root, storyline.path), 'utf8')
+    .replace('keeper: chr_5w8jm4r7hq2c', 'keeper: chr_0000000000zz');
+  const files = index.entries.map(({ path }) => parseEntryFile({
+    path, text: path === storyline.path ? text : readFileSync(join(root, path), 'utf8'),
+  }, index.config));
+  deepStrictEqual(buildProjectIndex(root, index.config, files).problems.map((file) =>
+    file.diagnostics.map(({ code }) => code)), [['field-id-unresolved']]);
 });

@@ -80,6 +80,11 @@ function findCause(candidate: Candidate, task: ContextTask): OmissionCause | und
   return task.excluded.includes(entry.id) ? 'excluded' : undefined;
 }
 
+/** Whether nothing but undeclared fields led to the entry. Such entries give way first. */
+function isUndeclaredOnly({ reasons }: Candidate): boolean {
+  return reasons.every(({ isUndeclared }) => isUndeclared);
+}
+
 function getPriority(candidate: Candidate, task: ContextTask): Priority {
   const { entry, reasons, distance, isAmbiguous } = candidate;
   const has = (...kinds: string[]) => reasons.some(({ kind }) => kinds.includes(kind));
@@ -92,7 +97,7 @@ function getPriority(candidate: Candidate, task: ContextTask): Priority {
   if (entry.status === 'idea') {
     return 4;
   }
-  if (isAmbiguous) {
+  if (isAmbiguous || isUndeclaredOnly(candidate)) {
     return 3;
   }
   if (entry.type && MODES[task.mode].coreTypes.includes(entry.type)) {
@@ -105,7 +110,8 @@ function comparePriority(
   a: { priority: Priority } & Candidate,
   b: { priority: Priority } & Candidate,
 ): number {
-  return a.priority - b.priority || a.distance - b.distance ||
+  return a.priority - b.priority ||
+    Number(isUndeclaredOnly(a)) - Number(isUndeclaredOnly(b)) || a.distance - b.distance ||
     b.reasons.length - a.reasons.length ||
     (a.entry.id < b.entry.id ? -1 : a.entry.id > b.entry.id ? 1 : 0) ||
     (a.entry.path < b.entry.path ? -1 : 1);

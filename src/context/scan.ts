@@ -16,6 +16,8 @@ export interface Reason {
   field?: string;
   /** Entry whose relation led here. */
   from?: IndexedEntry;
+  /** The relation comes from a field that the configuration does not declare. */
+  isUndeclared?: true;
 }
 
 export interface Candidate {
@@ -141,8 +143,8 @@ export function collectCandidates(
       !expanded.has(entry.path) && !isAmbiguous && canExpand(entry));
     for (const { entry: from } of starts) {
       expanded.add(from.path);
-      for (const { entry, kind, field } of findRelatedEntries(index, from)) {
-        add(entry, { kind, field, from }, distance);
+      for (const { entry, kind, field, isUndeclared } of findRelatedEntries(index, from)) {
+        add(entry, { kind, field, from, ...(isUndeclared ? { isUndeclared } : {}) }, distance);
       }
     }
   }
