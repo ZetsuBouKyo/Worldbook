@@ -20,6 +20,12 @@ test('links of the text become words that Markdown leaves alone, except in code'
     '<p>wblink0e <a>chr_a//</a></p>');
 });
 
+test('a link in a table can escape its separator', () => {
+  const { links } = markLinks('| [[chr_a\\|甲]] | [[chr_b#外貌\\|乙]] | [[chr_c\\|]] |');
+  deepStrictEqual(links.map(({ id, section, text }) => [id, section?.text, text]),
+    [['chr_a', undefined, '甲'], ['chr_b', '外貌', '乙'], ['chr_c', undefined, '']]);
+});
+
 test('links in rendered code, attributes and comments become text again', () => {
   const body = '[[chr_a|<b>]] '.repeat(5);
   const word = (position: number) => 'wblink' + position + 'e';

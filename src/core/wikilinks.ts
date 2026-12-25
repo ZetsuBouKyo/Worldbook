@@ -9,7 +9,8 @@ export interface LinkToken {
   text?: string;
 }
 
-const WIKILINK = /\[\[([^[\]|\r\n]+)(\|[^[\]\r\n]*)?\]\]/g;
+// In a table the author writes `\|`, because a bare `|` would end the cell.
+const WIKILINK = /\[\[([^[\]|\r\n]+?)(\\?\|[^[\]\r\n]*)?\]\]/g;
 
 /** Whether `[[ ]]` can hold the ID. The link syntax itself uses these characters. */
 export function isLinkableId(id: string): boolean {
@@ -33,15 +34,39 @@ function readLink(target: string, offset: number, label: string | undefined): Li
     start: id.start,
     end: id.end,
     ...(section?.text ? { section } : {}),
-    text: label?.slice(1),
+    text: label?.replace(/^\\?\|/, ''),
   };
 }
 
-/** Lists `[[ID]]`, `[[ID#heading]]` and `[[ID|text]]` links with offsets into the given text. */
+/**
+ * Lists `[[ID]]`, `[[ID#heading]]` and `[[ID|text]]` links, also with `\|`, with offsets into the
+ * given text.
+ */
 export function findWikilinks(text: string): LinkToken[] {
   return [...text.matchAll(WIKILINK)]
     .map((match) => readLink(match[1]!, match.index + 2, match[2]))
     .filter(({ id }) => id);
+}
+
+const TABLE_RULE =
+  /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+
+/** Whether the line at the offset belongs to a table, also while its first row is being written. */
+export function isInTable(text: string, offset: number): boolean {
+  const start = text.lastIndexOf('\n', offset - 1) + 1;
+  if (/^[ \t>]*\|/.test(text.slice(start, offset))) {
+    return true;
+  }
+  // Rows may leave out the outer `|`, so look for the rule above them.
+  for (const line of text.slice(0, start).split(/\r?\n/).slice(0, -1).reverse()) {
+    if (!line.includes('|')) {
+      return false;
+    }
+    if (TABLE_RULE.test(line)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** `render` also receives the link as it was written. */

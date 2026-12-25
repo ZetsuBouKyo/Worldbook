@@ -72,6 +72,28 @@ test('completes links in the text and keeps existing link text', async () => {
   strictEqual(accept(fog, '見[[chr_7km2x9qp4n8h|她¦]]'), undefined);
 });
 
+test('writes links in tables so that they stay in their cell', async () => {
+  const fog = await load('fog-harbor');
+  const link = '[[chr_7km2x9qp4n8h\\|送信人]]';
+  const first = (text: string) => accept(fog, text)?.[0];
+  const table = '| 角色 | 地點 |\n|---|:-:|\n';
+  for (const [before, after] of [
+    [table + '| ', ' | 港口 |'], ['> | ', ' |'], [table.replaceAll('\n', '\r\n') + '| 港口 | ', ' |'],
+    ['角色 | 地點\n--- | ---\n甲 | 乙\n', ' | 港口'],
+  ] as const) {
+    strictEqual(first(before + '[[送信人¦]]' + after), before + link + after);
+  }
+  // The text and the headings that are already there keep their own separator.
+  strictEqual(first('| [[紅信使¦\\|她]] |'), '| [[chr_7km2x9qp4n8h\\|她]] |');
+  const index = buildProjectIndex('root', fog.config, [parseEntryFile(
+    { path: 'a.md', text: '---\nid: chr_a\ntype: character\n---\n## 外貌\n' }, fog.config)]);
+  deepStrictEqual(accept(index, '| [[chr_a#外¦\\|她]] |'), ['| [[chr_a#外貌\\|她]] |']);
+  // A paragraph after the table, or one that only contains the sign, is no table.
+  for (const before of [table + '| 甲 | 乙 |\n\n', '甲 | 乙\n', '---\n']) {
+    strictEqual(first(before + '見[[送信人¦]]'), before + '見' + link.replace('\\', ''));
+  }
+});
+
 test('separates the heading of a link from its ID', async () => {
   const fog = await load('fog-harbor');
   const id = 'chr_7km2x9qp4n8h';

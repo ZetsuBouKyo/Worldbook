@@ -74,7 +74,7 @@ test('preview the entry in the active editor', () =>
         'picture_key: lamp_seller\nlooks: [young, old]\n---\n\n# 賣燈人\n\n\n## 攤位\n',
       'notes/characters/chr_writer.md': '---\nid: chr_writer\ntype: character\nname: 抄寫員\n' +
         'known_by: [chr_seller, chr_nobody]\nstall:\n  2: <b>二</b>\n  1: chr_seller\n---\n\n' +
-        '## 外貌\n\n| 甲 | 乙 |\n|---|--:|\n| [[chr_seller]] | [[chr_seller#攤位|他的攤位]] |\n\n' +
+        '## 外貌\n\n| 甲 | 乙 |\n|---|--:|\n| [[chr_seller]] | [[chr_seller#攤位\\|他的攤位]] |\n\n' +
         '[[守夜人]] 與 `[[chr_seller]]`，另見[夜市](../places/plc_market.md#L3)。\n\n' +
         '<script>document.title = "ran"</script><p onclick="alert(1)">段落</p>\n\n' +
         '![圖](../../pictures/scenes/market/lamp_seller_01.png) ![遠端](https://example.com/a.png)\n\n' +

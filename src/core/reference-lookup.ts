@@ -4,7 +4,7 @@ import { listStoryFields } from './story-fields';
 import { findFrontMatterIds } from './front-matter-ids';
 import type { EntryReference, ProjectConfig } from './project-config';
 import type { IndexedEntry, ProjectIndex } from './project-index';
-import { findWikilinks, isLinkableId } from './wikilinks';
+import { findWikilinks, isInTable, isLinkableId } from './wikilinks';
 import type { LinkToken } from './wikilinks';
 
 export interface IdToken extends LinkToken {
@@ -169,20 +169,21 @@ function suggestSections(
   typed: string,
 ): ReferenceSuggestions {
   const query = typed.trim().toLowerCase();
-  const rest = /^([^[\]|\r\n]*)(\||\]\])/.exec(text.slice(offset));
+  const rest = /^([^[\]|\r\n]*?)(\\?\||\]\])/.exec(text.slice(offset));
+  const ending = !rest || rest[2] === ']]' ? ']]' : '';
   const items = new Map<string, ReferenceSuggestion>();
   for (const entry of index.entriesById.get(id) ?? []) {
     for (const { text: heading } of entry.headings) {
       const key = heading.toLowerCase();
       // A link leads to the first of several equal headings, so list them once.
       if (key.includes(query) && !/[|[\]]/.test(heading) && !items.has(key)) {
-        items.set(key, { entry, heading, insertText: heading + (rest?.[2] === '|' ? '' : ']]') });
+        items.set(key, { entry, heading, insertText: heading + ending });
       }
     }
   }
   return {
     start: offset - typed.length,
-    end: offset + (rest ? rest[1]!.length + (rest[2] === '|' ? 0 : 2) : 0),
+    end: offset + (rest ? rest[1]!.length + (rest[2] === ']]' ? 2 : 0) : 0),
     items: [...items.values()],
   };
 }
@@ -221,14 +222,16 @@ export function suggestReferences(
   if (link[2] !== undefined) {
     return suggestSections(text, offset, index, query.trim(), link[2]);
   }
-  const rest = /^([^[\]|#\r\n]*)(\||#|\]\])/.exec(text.slice(offset));
+  const rest = /^([^[\]|#\r\n]*?)(\\?\||#|\]\])/.exec(text.slice(offset));
   // A heading or text that the author already wrote stays as it is.
   const hasMore = rest !== null && rest[2] !== ']]';
+  const separator = isInTable(text, offset) ? '\\|' : '|';
   return {
     start: offset - query.length,
     end: offset + (rest ? rest[1]!.length + (hasMore ? 0 : 2) : 0),
     items: suggest(index, query).filter(({ id }) => isLinkableId(id)).map((entry) => {
-      const label = entry.name === entry.id ? '' : '|' + entry.name.replace(/[[\]|\r\n]+/g, ' ');
+      const name = entry.name.replace(/[[\]|\r\n]+/g, ' ');
+      const label = entry.name === entry.id ? '' : separator + name;
       return { entry, insertText: hasMore ? entry.id : entry.id + label + ']]' };
     }),
   };
