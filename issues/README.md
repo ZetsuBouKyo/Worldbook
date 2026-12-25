@@ -69,7 +69,6 @@
 | 編號 | 問題 | 優先 |
 |---|---|---|
 | [U13](U13-entry-images.md) | 瀏覽條目的圖片 | |
-| [U14](U14-entry-preview.md) | 在同一頁預覽條目 | |
 
 ## 已結案
 
@@ -78,6 +77,7 @@
 | [U2](U02-broken-wikilinks.md) | 內文連結失效時的提示 | `decided` | 依 ID 格式分為警告與資訊，任務為 [B7](../tasks/B.md) |
 | [U3](U03-section-links.md) | 連到條目內的章節 | `decided` | 從第一個 `#` 拆開，章節失效時提示，任務為 [B11、B12](../tasks/B.md) |
 | [U10](U10-id-format.md) | ID 格式是否定案 | `decided` | 類型前綴加 12 位隨機短碼，不另列任務 |
+| [U14](U14-entry-preview.md) | 在同一頁預覽條目 | `decided` | 擴充圖片面板，分成預覽、屬性、圖片三頁，任務為 [B13～B15](../tasks/B.md) |
 
 ## 改用 GitHub Issues 時
 
