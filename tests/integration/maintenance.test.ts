@@ -86,6 +86,24 @@ async function checkImpact(root: string, views: WorldbookViews): Promise<void> {
   ok(editor.selection.active.line > 0);
   strictEqual(editor.document.lineAt(editor.selection.active).text.includes(ACTOR), true);
   strictEqual((await labels()).some((label) => label.startsWith('Direct references (')), true);
+
+  // The fixture does not mark participants, so only the record counts.
+  const event = await open(root, 'notes/lore/events/' + EVENT + '.md');
+  await event.edit((edit) => edit.insert(new vscode.Position(1, 0),
+    `known_by: [{who: ${MASTER}, as: mistaken, strength: 80, since: ${EVENT}, belief: 以為沒事}]\n`));
+  await vscode.commands.executeCommand('worldbook.showImpact');
+  const expected = '港務長 | Recorded · Mistaken 80 · since 燈塔熄滅';
+  const knowledge = async () => (await read(impact) as (string | [string, string[]])[])
+    .find(([label]) => label === 'What characters know (1)')?.[1];
+  for (let attempt = 0; attempt < 50 && !(await knowledge()); attempt++) {
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  deepStrictEqual(await knowledge(), [expected]);
+  const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider',
+    event.document.uri, event.document.positionAt(event.document.getText().indexOf(MASTER) + 2));
+  ok(hovers.length);
+  await vscode.commands.executeCommand('undo');
+  strictEqual(event.document.isDirty, false);
 }
 
 async function checkRename(root: string, { impact }: WorldbookViews): Promise<void> {

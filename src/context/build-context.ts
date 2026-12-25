@@ -1,6 +1,7 @@
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
 import { hashBody } from '../core/summary-hash';
+import { getAwareness } from '../narrative/knowledge';
 import { isRevealedLater } from '../narrative/scenes';
 import { createTimeline } from '../narrative/story-position';
 import type { EntryTime } from '../narrative/story-position';
@@ -66,15 +67,18 @@ function isHandPicked({ reasons }: Candidate): boolean {
     ['required', 'pinned', 'position', 'viewpoint', 'current'].includes(kind));
 }
 
-/** Whether the entry records who knows it, and the viewpoint character is not among them. */
-function isUnknown({ id, knownBy }: IndexedEntry, { viewpoint }: ContextTask): boolean {
-  return viewpoint !== undefined && viewpoint !== id && knownBy !== undefined &&
-    !knownBy.some((character) => character.id === viewpoint);
+/** Whether the viewpoint character knows the entry. Undefined without one, or for themselves. */
+function getViewpointAwareness(
+  index: ProjectIndex, entry: IndexedEntry, { viewpoint }: ContextTask,
+): ReturnType<typeof getAwareness> | undefined {
+  return viewpoint === undefined || viewpoint === entry.id
+    ? undefined
+    : getAwareness(index, entry, viewpoint);
 }
 
 /** Checks the limits that no pin can lift, then the author's own exclusions. */
 function findCause(
-  candidate: Candidate, task: ContextTask, when?: EntryTime,
+  index: ProjectIndex, candidate: Candidate, task: ContextTask, when?: EntryTime,
 ): OmissionCause | undefined {
   const { entry } = candidate;
   if (entry.externalUse === 'forbidden') {
@@ -83,8 +87,9 @@ function findCause(
   if (entry.status === 'deprecated') {
     return 'deprecated';
   }
-  if (task.viewpoint !== undefined && task.viewpoint !== entry.id) {
-    if (isUnknown(entry, task)) {
+  const awareness = getViewpointAwareness(index, entry, task);
+  if (awareness) {
+    if (awareness === 'unknown') {
       return 'not-known';
     }
     // Nobody can know the future. Only the author's own choice adds it, as a limit.
@@ -93,7 +98,8 @@ function findCause(
       return 'not-yet';
     }
     // Nothing says that the character knows this, so only the author can add it.
-    if (!entry.knownBy && !isHandPicked(candidate) && !task.excluded.includes(entry.id)) {
+    if (awareness === 'unrecorded' && !isHandPicked(candidate) &&
+        !task.excluded.includes(entry.id)) {
       return 'knowledge-unrecorded';
     }
   }
@@ -212,7 +218,7 @@ export function buildContext(
   // What the future or a secret leads to would hint at it. The position itself is where to start.
   const candidates = collectCandidates(index, task, scan, (entry) =>
     entry.externalUse !== 'forbidden' && entry.status !== 'deprecated' &&
-    !task.excluded.includes(entry.id) && !isUnknown(entry, task) &&
+    !task.excluded.includes(entry.id) && getViewpointAwareness(index, entry, task) !== 'unknown' &&
     (entry.id === task.position || getTime?.(entry).time !== 'future'))
     .map((candidate) => ({ ...candidate, priority: getPriority(candidate, task) }))
     .sort(comparePriority);
@@ -220,7 +226,7 @@ export function buildContext(
   const allowed: typeof candidates = [];
   let automatic = 0;
   for (const candidate of candidates) {
-    let cause = findCause(candidate, task, getTime?.(candidate.entry));
+    let cause = findCause(index, candidate, task, getTime?.(candidate.entry));
     if (!cause && !isHandPicked(candidate) && ++automatic > settings.candidateLimit) {
       cause = 'candidate-limit';
     }
@@ -276,7 +282,7 @@ export function buildContext(
     if (entry.externalUse === 'confirm') {
       notices.push('confirm-external');
     }
-    if (task.viewpoint !== undefined && task.viewpoint !== entry.id && !entry.knownBy) {
+    if (getViewpointAwareness(index, entry, task) === 'unrecorded') {
       notices.push('knowledge-unrecorded');
     }
     if (mentionsForbidden(version.text)) {

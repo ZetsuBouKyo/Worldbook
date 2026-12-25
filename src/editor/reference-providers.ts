@@ -176,7 +176,8 @@ export function registerReferenceProviders(
         return index.entries.flatMap((entry) => [
           ...(includeDeclaration && entry.id === id ? [entry.idPosition] : []),
           ...entry.references.flatMap(({ values }) => values).filter((value) => value.id === id),
-          ...(entry.knownBy ?? []).filter((value) => value.id === id),
+          ...(entry.knownBy ?? []).flatMap((record) => [record, ...(record.since ? [record.since] : [])])
+            .filter((value) => value.id === id),
           ...listUndeclaredReferences(index, entry).filter((value) => value.id === id),
           ...entry.links.filter((link) => link.id === id),
         ].map((item) => toLocation(folder, entry.path, item, id.length)));

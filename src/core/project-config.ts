@@ -16,6 +16,8 @@ export interface EntryReference {
   isValidFrom?: true;
   /** The entry that holds the field applies until this event. */
   isValidUntil?: true;
+  /** The characters in this field know the entry that holds it. */
+  isKnown?: true;
 }
 
 export interface EntryType {
@@ -98,6 +100,11 @@ function references(value: unknown, owner: string): EntryReference[] {
     const isReadingOrder = flag(data.reading_order, name + '.reading_order');
     const isValidFrom = flag(data.valid_from, name + '.valid_from');
     const isValidUntil = flag(data.valid_until, name + '.valid_until');
+    const isKnown = flag(data.knows, name + '.knows');
+    // Only characters can know something.
+    if (isKnown && target !== 'character') {
+      throw new ConfigError(name + '.knows');
+    }
     // Earlier and later only compare entries of one type.
     if (isStoryOrder && target !== owner) {
       throw new ConfigError(name + '.story_order');
@@ -118,6 +125,7 @@ function references(value: unknown, owner: string): EntryReference[] {
       ...(isReadingOrder ? { isReadingOrder } : {}),
       ...(isValidFrom ? { isValidFrom } : {}),
       ...(isValidUntil ? { isValidUntil } : {}),
+      ...(isKnown ? { isKnown } : {}),
     };
   });
 }

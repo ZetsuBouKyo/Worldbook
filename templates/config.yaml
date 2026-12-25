@@ -30,7 +30,7 @@ types:
     prefix: evt
     directory: notes/lore/events
     references:
-      participants: {target: character, many: true}
+      participants: {target: character, many: true, knows: true}
       after: {target: event, many: true, story_order: true}
   relationship:
     template: relationship.md

@@ -85,7 +85,7 @@ export function listStoryFields(config: ProjectConfig, type: string | undefined)
   ];
 }
 
-interface FieldReader {
+export interface FieldReader {
   readonly fields: Record<string, unknown>;
   locate(path: unknown[]): SourcePosition;
   report(code: EntryDiagnosticCode, field: string, path?: unknown[]): void;

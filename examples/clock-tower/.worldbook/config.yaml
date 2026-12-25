@@ -35,7 +35,7 @@ types:
     prefix: evt
     directory: notes/lore/events
     references:
-      participants: {target: character, many: true}
+      participants: {target: character, many: true, knows: true}
   relationship:
     template: relationship.md
     label: 關係

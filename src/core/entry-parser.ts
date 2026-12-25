@@ -4,6 +4,8 @@ import { readFrontMatter } from './entry';
 import { getEntryName } from './entry-name';
 import { listFieldIds } from './front-matter-ids';
 import { findHeadings } from './headings';
+import { readKnowledge } from './knowledge-fields';
+import type { KnowledgeRecord } from './knowledge-fields';
 import { RESERVED_FIELDS } from './project-config';
 import type { ProjectConfig } from './project-config';
 import { listStoryFields, readStoryFields } from './story-fields';
@@ -104,8 +106,8 @@ export interface ParsedEntry {
   visibility: Visibility;
   /** Unset means `confirm`. An unreadable value means `forbidden`, so a typo cannot leak text. */
   externalUse: ExternalUse;
-  /** Characters who know this entry. Undefined means that nobody recorded it. */
-  knownBy?: ReferenceValue[];
+  /** What characters make of this entry. Undefined means that nobody recorded it. */
+  knownBy?: KnowledgeRecord[];
   summary?: string;
   summaryShort?: string;
   /** Fingerprint of the text for which the author confirmed the summary. */
@@ -305,8 +307,7 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
   const isUseSet = ![undefined, null, ''].includes(fields.external_use as string | undefined);
   const externalUse = reader.choice('external_use', EXTERNAL_USES) ??
     (isUseSet ? 'forbidden' : 'confirm');
-  const isKnowledgeSet = fields.known_by !== undefined && fields.known_by !== null;
-  const knownBy = isKnowledgeSet ? reader.list('known_by') : undefined;
+  const knownBy = readKnowledge(reader);
   const declared: ParsedReference[] = (typeConfig?.references ?? []).map(({ field, target, isMany }) => ({
     field,
     target,

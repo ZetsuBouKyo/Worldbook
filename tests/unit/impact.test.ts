@@ -5,8 +5,9 @@ import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index'
 import type { ProjectIndex } from '../../src/core/project-index';
 import { findTextMentions } from '../../src/core/text-mentions';
 import {
-  expandImpact, findImpact, findInformed, findUnlinkedMentions,
+  expandImpact, findImpact, findUnlinkedMentions,
 } from '../../src/narrative/impact';
+import { findInformed } from '../../src/narrative/knowledge';
 
 const CONFIG = parseProjectConfig(`schema_version: 1
 project_id: impact
@@ -89,7 +90,7 @@ test('informed characters are separate, and names in the text are only for revie
     c: ['c', 'title: 船難之後', '# 船難\r\n\r\n[見此](fct_aaaaaaaaaaa1.md) 與「船難」'],
   });
   const [changed] = index.entries;
-  deepStrictEqual(findInformed(index, changed!).map(({ path }) => path), ['b']);
+  deepStrictEqual(findInformed(index, changed!).map(({ character }) => character.path), ['b']);
   deepStrictEqual(findImpact(index, changed!, 9).map((layer) => layer.map(({ entry }) => entry.path)),
     [['b']]);
   deepStrictEqual(findUnlinkedMentions(index, changed!).map(({ entry, place, term, line, column }) =>

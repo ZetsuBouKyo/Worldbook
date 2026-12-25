@@ -25,7 +25,8 @@ import { findRelatedEntries } from '../../src/core/related-entries';
 import { renameEntry } from '../../src/core/rename';
 import { hashBody } from '../../src/core/summary-hash';
 import { findTextMentions } from '../../src/core/text-mentions';
-import { findImpact, findInformed } from '../../src/narrative/impact';
+import { findImpact } from '../../src/narrative/impact';
+import { findInformed, getAwareness } from '../../src/narrative/knowledge';
 import { findReadings } from '../../src/narrative/reading-order';
 import { groupRelations } from '../../src/narrative/relations';
 import { checkRequirements, findAppearances, findFirstReveals } from '../../src/narrative/scenes';
@@ -207,7 +208,7 @@ test('the steps of the example about maintenance give the described results', as
   strictEqual(layers('守夜會', Infinity).length, 3);
   ok(findImpact(index, find('守夜會'), 1)[0]!.every(({ more }) => more > 0));
   const event = find('停擺之夜');
-  deepStrictEqual(names(findInformed(index, event)), ['修鐘人', '賣燈人']);
+  deepStrictEqual(names(findInformed(index, event).map(({ character }) => character)), ['修鐘人', '賣燈人']);
 
   const text = readFileSync(join('examples/clock-tower', event.path), 'utf8');
   const change = renameEntry(text, {
@@ -246,6 +247,32 @@ test('the steps of the example about layers and common words give the described 
   const text = '鐘樓鎮今晚很安靜。';
   deepStrictEqual(run({}, text), [['鐘樓鎮', 1], ['賣燈人', 3]]);
   deepStrictEqual(run({ matchText: false }, text), [['賣燈人', 3]]);
+});
+
+test('the steps of the example about knowledge give the described results', async () => {
+  const run = async (name: string, edit?: (text: string) => string) => {
+    const { index, get, codes } = await loadStory('clock-tower', edit ? { [name]: edit } : {});
+    return {
+      index, get, codes,
+      list: findInformed(index, get(name)).map(({ character, knowledge }) => [character.name,
+        knowledge.source, knowledge.as, knowledge.strength,
+        ...(knowledge.since ? [index.entriesById.get(knowledge.since.id)![0]!.name] : [])]),
+    };
+  };
+  deepStrictEqual((await run('停擺之夜')).list,
+    [['修鐘人', 'participant', 'knows', 100], ['賣燈人', 'participant', 'knows', 100]]);
+  deepStrictEqual((await run('停鐘的人')).list,
+    [['修鐘人', 'record', 'knows', 100], ['賣燈人', 'record', 'mistaken', 80, '停擺之夜']]);
+  const guide = readFileSync('examples/README.md', 'utf8');
+  const [line] = /known_by: \[\{who.*?\}\]/.exec(guide)!;
+  const forgot = await run('停擺之夜', (text) => text.replace('status: spec', 'status: spec\n' + line));
+  deepStrictEqual(forgot.list,
+    [['修鐘人', 'participant', 'knows', 100], ['賣燈人', 'record', 'knows', 0]]);
+  strictEqual(getAwareness(forgot.index, forgot.get('停擺之夜'), forgot.get('賣燈人').id), 'unknown');
+  deepStrictEqual((await run('停鐘的人', (text) => text.replace(/, belief: [^}]*/, ''))).codes,
+    ['停鐘的人 field-missing']);
+  deepStrictEqual((await run('停鐘的人', (text) => text.replace('strength: 80', 'strength: 800'))).codes,
+    ['停鐘的人 field-invalid']);
 });
 
 /** Loads an example, after changing the text of some entries. */

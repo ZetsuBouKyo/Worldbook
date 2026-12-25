@@ -84,6 +84,7 @@ export function registerEntryHints(
         const fields = [
           ...(entry?.references ?? []),
           { target: undefined, values: entry?.knownBy ?? [] },
+          { target: undefined, values: (entry?.knownBy ?? []).flatMap(({ since }) => since ?? []) },
         ];
         const listed = new Set<string>();
         for (const { target, values } of fields) {

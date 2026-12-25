@@ -3,10 +3,10 @@ import type { SourcePosition } from '../core/entry-parser';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { findTextMentions } from '../core/text-mentions';
 import type { TextMention } from '../core/text-mentions';
-import {
-  expandImpact, findImpact, findInformed, findUnlinkedMentions,
-} from '../narrative/impact';
+import { expandImpact, findImpact, findUnlinkedMentions } from '../narrative/impact';
 import type { Dependence, ImpactItem } from '../narrative/impact';
+import { findInformed } from '../narrative/knowledge';
+import type { Knowledge } from '../narrative/knowledge';
 import type { ProjectEntry } from './active-entry';
 import { getEntryLabel, getTypeLabel } from './entry-label';
 import type { LiveProjects } from './live-projects';
@@ -39,10 +39,11 @@ interface PlaceNode {
   place: Dependence;
 }
 
-interface EntryNode {
-  kind: 'entry';
+interface KnowledgeNode {
+  kind: 'knowledge';
   project: ProjectEntry;
-  entry: IndexedEntry;
+  character: IndexedEntry;
+  knowledge: Knowledge;
 }
 
 interface MentionNode {
@@ -52,7 +53,7 @@ interface MentionNode {
 }
 
 export type ImpactNode =
-  | GroupNode | MessageNode | ItemNode | PlaceNode | EntryNode | MentionNode;
+  | GroupNode | MessageNode | ItemNode | PlaceNode | KnowledgeNode | MentionNode;
 
 interface Target {
   folder: vscode.WorkspaceFolder;
@@ -66,6 +67,25 @@ function describePlace({ kind, field, scene }: Dependence): string {
   return kind === 'link'
     ? vscode.l10n.t('Link in the text')
     : [field, scene].filter(Boolean).join(' · ');
+}
+
+function describeKnowledge(
+  { as, strength, since, source, isInvalid }: Knowledge, index: ProjectIndex,
+): string {
+  const { l10n } = vscode;
+  const origin = source === 'participant' ? l10n.t('Took part') : l10n.t('Recorded');
+  if (isInvalid) {
+    return [origin, l10n.t('Not valid, counts as not knowing')].join(' · ');
+  }
+  const state = {
+    knows: strength ? l10n.t('Knows') : l10n.t('Forgotten'), suspects: l10n.t('Suspects'),
+    mistaken: l10n.t('Mistaken'), can_infer: l10n.t('Can infer'),
+  }[as];
+  const event = since && index.entriesById.get(since.id)?.[0];
+  return [
+    origin, state + ' ' + strength,
+    ...(since ? [l10n.t('since {0}', event ? getEntryLabel(event) : since.id)] : []),
+  ].join(' · ');
 }
 
 function describeMention({ place, field = '' }: TextMention): string {
@@ -173,8 +193,14 @@ export class ImpactView implements vscode.TreeDataProvider<ImpactNode> {
         item.contextValue = undefined;
         return item;
       }
-      case 'entry':
-        return this.getEntryItem(node.project, node.entry);
+      case 'knowledge': {
+        const { character, knowledge, project } = node;
+        const item = this.getEntryItem(project, character);
+        item.description = describeKnowledge(knowledge, project.index);
+        item.tooltip = [character.path, item.description, knowledge.belief]
+          .filter(Boolean).join('\n');
+        return item;
+      }
       case 'mention': {
         const { mention } = node;
         const item = this.getEntryItem(node.project, mention.entry, mention, mention.term.length);
@@ -218,8 +244,8 @@ export class ImpactView implements vscode.TreeDataProvider<ImpactNode> {
         position ? l10n.t('Indirect, layer {0}', position + 1) : l10n.t('Direct references'),
         items.map((item): ItemNode => ({ kind: 'item', project, item, seen })),
         position > 1)),
-      ...group(l10n.t('Characters who know this'), findInformed(index, entry)
-        .map((item): EntryNode => ({ kind: 'entry', project, entry: item }))),
+      ...group(l10n.t('What characters know'), findInformed(index, entry)
+        .map((item): KnowledgeNode => ({ kind: 'knowledge', project, ...item }))),
       ...group(l10n.t('Only named in the text'), findUnlinkedMentions(index, entry).map(mention)),
     ];
     return groups.length

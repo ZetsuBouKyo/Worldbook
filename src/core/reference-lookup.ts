@@ -1,7 +1,8 @@
 import { searchEntries } from './entry-search';
+import { getKnowledgeTarget } from './knowledge-fields';
 import { listStoryFields } from './story-fields';
 import { findFrontMatterIds } from './front-matter-ids';
-import type { EntryReference } from './project-config';
+import type { EntryReference, ProjectConfig } from './project-config';
 import type { IndexedEntry, ProjectIndex } from './project-index';
 import { findWikilinks, isLinkableId } from './wikilinks';
 import type { LinkToken } from './wikilinks';
@@ -37,7 +38,8 @@ function findNestedField(text: string): {
   name: string; end: number; isOnLine: boolean;
 } | undefined {
   const key = [...text.matchAll(/(?<=[\s{,-])([A-Za-z_]+):(?=\s|$)/g)].at(-1);
-  if (!key) {
+  // After a closing brace, the next item of the outer list begins.
+  if (!key || text.includes('}', key.index)) {
     return undefined;
   }
   const isOnLine = !text.slice(key.index).includes('\n');
@@ -46,6 +48,16 @@ function findNestedField(text: string): {
   const item = /(?:^|\n)([ \t]*)-[ \t]*[^\n]*$/.exec(text);
   return isOnLine || !item || item[1]!.length >= column
     ? { name: key[1]!, end: key.index + key[0].length, isOnLine }
+    : undefined;
+}
+
+/** An item of `known_by` is an ID, or a mapping in which only some keys hold one. */
+function getKnowledgeField(config: ProjectConfig, key?: string): FieldToken['reference'] {
+  if (key === undefined) {
+    return { target: getKnowledgeTarget(config, 'who'), isMany: true };
+  }
+  return key === 'who' || key === 'since'
+    ? { target: getKnowledgeTarget(config, key), isMany: false }
     : undefined;
 }
 
@@ -87,7 +99,7 @@ function readField(text: string, offset: number, index: ProjectIndex): FieldToke
     .find(({ path }) => path === [field, ...(nested ? [nested.name] : [])].join('.'));
   // Any entry can record who knows it, without declaring the field for each type.
   const reference = field === 'known_by'
-    ? { target: types.find(({ key }) => key === 'character')?.key ?? '', isMany: true }
+    ? getKnowledgeField(index.config, nested?.name)
     : types.find((item) => item.key === type)?.references.find((item) => item.field === field) ??
       storyField;
   const isOnFieldLine = nested ? nested.isOnLine : keyStart === lineStart;

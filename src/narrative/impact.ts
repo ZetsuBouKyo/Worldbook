@@ -1,4 +1,5 @@
 import type { SourcePosition } from '../core/entry-parser';
+import { getKnowledgeTarget } from '../core/knowledge-fields';
 import { listUndeclaredReferences } from '../core/project-index';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
@@ -58,6 +59,14 @@ function mapDependents(index: ProjectIndex): Dependents {
     }
     for (const { id, field, line, column } of listUndeclaredReferences(index, from)) {
       add({ from, kind: 'reference', field, line, column }, id);
+    }
+    // Who knows something is no relation, but moving the event changes when they learn it.
+    for (const { since } of from.knownBy ?? []) {
+      if (since) {
+        add({
+          from, kind: 'reference', field: 'known_by.since', line: since.line, column: since.column,
+        }, since.id, getKnowledgeTarget(index.config, 'since'));
+      }
     }
     for (const { id, line, column } of from.links) {
       add({ from, kind: 'link', line, column }, id);
@@ -135,11 +144,6 @@ export function expandImpact(
   const items = findLayer(dependents, [entry], listed, distance + 1);
   countMore(dependents, items, listed);
   return items;
-}
-
-/** Characters who are recorded as knowing the entry. */
-export function findInformed(index: ProjectIndex, { knownBy }: IndexedEntry): IndexedEntry[] {
-  return [...new Set((knownBy ?? []).flatMap(({ id }) => resolveId(index, { id })))];
 }
 
 /**
