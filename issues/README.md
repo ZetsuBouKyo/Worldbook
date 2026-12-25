@@ -78,6 +78,13 @@
 | [U17](U17-organizations.md) | 組織與關係的顯示 | `decided` | 成員記在角色，由組織反查，任務為 [E6](../tasks/E.md) |
 | [U18](U18-proposal-review.md) | 提案逐項審閱與回覆格式 | `decided` | 作者逐段決定，格式由使用者設計，任務為 [E7、E8](../tasks/E.md) |
 | [U19](U19-story-management.md) | 0.3 劇情管理的範圍與資料 | `decided` | 0.3 做到劇情線與揭露，其餘延到 0.4，任務為 [F1～F8](../tasks/F.md) |
+| [U20](U20-perspective-and-prequel.md) | 0.4 視角與前傳的範圍與順序 | `decided` | 六項都做，先做故事位置與前傳，任務為 [G1～G11](../tasks/G.md) |
+| [U21](U21-story-position.md) | 故事位置與前傳 | `decided` | 位置分成之前、當下、之後，未來獨立列出，任務為 [G1～G4](../tasks/G.md) |
+| [U22](U22-character-knowledge.md) | 角色視角與認知 | `decided` | 四種狀態加上強度，參與者自動知情，任務為 [G8、G9](../tasks/G.md) |
+| [U23](U23-relationship-changes.md) | 關係的變化 | `decided` | 種類自由填寫，記錄開始與結束的事件，任務為 [G3、G5](../tasks/G.md) |
+| [U24](U24-relation-depth.md) | 創作背景的關聯深度 | `decided` | 第 2 層起只順著宣告的引用走，層數可設定，任務為 [G7](../tasks/G.md) |
+| [U25](U25-relationship-attributes.md) | 關係的自訂數值與好感度 | `decided` | 好感度寫在角色檔，羈絆寫在關係條目，任務為 [G10](../tasks/G.md) |
+| [U26](U26-relationship-kinds.md) | 常用的關係種類 | `decided` | 設定檔列出種類供補全，可標記雙向，任務為 [G6](../tasks/G.md) |
 
 ## 改用 GitHub Issues 時
 

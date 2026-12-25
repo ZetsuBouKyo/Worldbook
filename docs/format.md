@@ -260,3 +260,20 @@ countries: [cty_f3w8ma2k7d9p]
 | `mode` | `new-character`、`new-chapter` 或 `free-ideas` |
 | `sources` | 本次採用的條目。`detail` 為 `full` 或 `summary`，`version` 是內文指紋，`reasons` 是入選原因，`notices` 是需要留意的事項 |
 | `attachments` | 圖片在匯出資料夾內的相對路徑 |
+
+## 0.4 預定格式
+
+**以下尚未提供**，現在填寫不會生效。規則見[企劃書第 05 章](../Worldbook.md#故事位置)，進度見 [0.4 任務](../tasks/G.md)。
+
+| 位置 | 欄位 | 說明 |
+|---|---|---|
+| 設定檔的引用欄位 | `valid_from`、`valid_until` | `true` 表示條目從該事件開始成立，或到該事件為止 |
+| 設定檔的關係類型 | `kinds` | 供 `kind` 補全的種類，可說明兩端的身分或預設為雙向 |
+| 設定檔 | `context.depth` | 各創作模式預設的關聯層數 |
+| 關係條目 | `ended_by` | 結束這段關係的事件，名稱可由設定檔決定 |
+| 關係條目 | `mutual` | `true` 表示雙向關係 |
+| 設定檔的角色類型 | `attitudes` | 宣告好感度等數值的名稱與範圍 |
+| 設定檔的關係類型 | `shared_values` | 宣告羈絆等共用的數值，填寫在關係條目 |
+| 角色條目 | `attitudes` | 對其他角色的數值，每個對象一筆 |
+| 設定檔的引用欄位 | `knows` | `true` 表示欄位中的角色知道這個條目 |
+| 條目 | `known_by` | 除了 ID，也可寫 `{who, as, strength, since, belief}` |
