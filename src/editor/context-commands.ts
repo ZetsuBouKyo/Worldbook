@@ -6,7 +6,9 @@ import type {
 } from '../context/task';
 import { parseEntry } from '../core/entry-parser';
 import { confirmSummary } from '../core/summary-hash';
-import { describeBlocker, getModeLabel, getSectionLabel } from './context-labels';
+import { listPositionTypes, POSITION_SIDES } from '../narrative/story-position';
+import type { PositionSide } from '../narrative/story-position';
+import { describeBlocker, getModeLabel, getSectionLabel, getSideLabel } from './context-labels';
 import type { ContextSnapshot, ContextView, EntryNode } from './context-view';
 import { pickEntry } from './entry-picker';
 import type { LiveProjects } from './live-projects';
@@ -168,6 +170,46 @@ async function pickId(
   return entry && { id: entry.id };
 }
 
+/** Asks for an event or chapter, and whether the text takes place before, during or after it. */
+async function changePosition(
+  { folder, index, task }: ContextSnapshot,
+): Promise<ContextTask | undefined> {
+  const { l10n, window } = vscode;
+  const types = listPositionTypes(index);
+  const hasSide = (id: string) =>
+    types.includes(index.entriesById.get(id)?.[0]?.type ?? '');
+  const change = l10n.t('Choose another entry');
+  const sides = l10n.t('Before, during or after');
+  const clear = l10n.t('Clear the story position');
+  let id = task.position;
+  if (id !== undefined) {
+    const choice = await window.showQuickPick([change, ...(hasSide(id) ? [sides] : []), clear]);
+    if (choice === undefined) {
+      return undefined;
+    }
+    if (choice === clear) {
+      return { ...task, position: undefined, positionSide: undefined };
+    }
+    id = choice === sides ? id : undefined;
+  }
+  // Without any story order, the position only adds the entry to the background.
+  id ??= (await pickEntry(folder.name, index, '', types.length ? types : undefined))?.id;
+  if (id === undefined || !hasSide(id)) {
+    return id === undefined ? undefined : { ...task, position: id, positionSide: undefined };
+  }
+  const details: Record<PositionSide, string> = {
+    before: l10n.t('It has not happened yet, for example in a prequel'),
+    at: l10n.t('It is happening'),
+    after: l10n.t('It is over'),
+  };
+  const side = await window.showQuickPick(
+    // The usual choice comes first, so that Enter accepts it.
+    [...POSITION_SIDES].sort((a, b) => Number(b === 'at') - Number(a === 'at'))
+      .map((value) => ({ label: getSideLabel(value), detail: details[value], value })),
+    { title: l10n.t('When does the text take place?') });
+  return side && { ...task, position: id, positionSide: side.value };
+}
+
 export function registerContextCommands(
   context: vscode.ExtensionContext,
   view: ContextView,
@@ -205,11 +247,7 @@ export function registerContextCommands(
       { title: l10n.t('Changing the mode resets range and budget, and keeps your choices.') });
     return choice && switchMode(task, choice.mode);
   });
-  register('contextPosition', async (snapshot) => {
-    const { task } = snapshot;
-    const choice = await pickId(snapshot, task.position, l10n.t('Clear the story position'));
-    return choice && { ...task, position: choice.id };
-  });
+  register('contextPosition', changePosition);
   register('contextViewpoint', async (snapshot) => {
     const { task } = snapshot;
     const choice = await pickId(

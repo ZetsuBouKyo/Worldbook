@@ -10,9 +10,11 @@ import type { ContextTask } from '../context/task';
 import { readFrontMatter } from '../core/entry';
 import type { ProjectIndex } from '../core/project-index';
 import {
-  describeBlocker, describeCause, describeNotice, describeReason, getModeLabel, getSectionLabel,
+  describeBlocker, describeCause, describeNotice, describeReason, describeTime, getModeLabel,
+  getSectionLabel, getSideLabel,
 } from './context-labels';
 import { getEntryLabel, getTypeLabel } from './entry-label';
+import { listPositionTypes } from '../narrative/story-position';
 import type { LiveProjects } from './live-projects';
 import { readReplyFormat } from './project-files';
 
@@ -178,16 +180,21 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
     const { entry, reasons, priority } = selected;
     const isOmitted = 'cause' in selected;
     const notices = isOmitted ? [] : selected.notices;
+    const when = isOmitted ? undefined : selected.when;
     const outcome = isOmitted
       ? describeCause(selected.cause)
       : [
           l10n.t('about {0} tokens', selected.tokens),
+          ...(when?.isEnded || when?.time === 'future' || when?.time === 'undecided'
+            ? [describeTime(when)]
+            : []),
           ...(selected.detail === 'summary' ? [l10n.t('Summary')] : []),
         ].join(' · ');
     const item = new vscode.TreeItem(getEntryLabel(entry));
     item.description = ['P' + priority, outcome, describeReason(reasons[0]!)].join(' · ');
     item.tooltip = [
-      entry.path, ...new Set(reasons.map(describeReason)), ...notices.map(describeNotice),
+      entry.path, ...new Set(reasons.map(describeReason)),
+      ...(when ? [describeTime(when)] : []), ...notices.map(describeNotice),
     ].join('\n');
     const needsCare = notices.some((notice) => notice !== 'confirm-external');
     item.iconPath = new ThemeIcon(isOmitted ? 'circle-slash' : needsCare ? 'warning' : 'check');
@@ -227,7 +234,10 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
         ? [message(l10n.t('Cost of {0} images is unknown and not included', images))]
         : []),
       setting(l10n.t('Mode'), getModeLabel(task.mode), 'contextMode'),
-      setting(l10n.t('Story position'), nameOf(task.position), 'contextPosition'),
+      setting(l10n.t('Story position'), [
+        nameOf(task.position),
+        ...(this.hasSide(index, task) ? [getSideLabel(task.positionSide)] : []),
+      ].join(' · '), 'contextPosition'),
       setting(l10n.t('Viewpoint'),
         task.viewpoint === undefined ? l10n.t('Author') : nameOf(task.viewpoint),
         'contextViewpoint'),
@@ -245,6 +255,11 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       ...group(l10n.t('Included, in output order'), result.items),
       ...group(l10n.t('Left out, only shown here'), result.omitted),
     ];
+  }
+
+  private hasSide(index: ProjectIndex, { position }: ContextTask): boolean {
+    const entry = position === undefined ? undefined : index.entriesById.get(position)?.[0];
+    return entry !== undefined && listPositionTypes(index).includes(entry.type ?? '');
   }
 
   private keyOf(folder: vscode.WorkspaceFolder): string {

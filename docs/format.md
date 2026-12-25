@@ -49,6 +49,7 @@ types:
 | `types` | 條目類型。`prefix` 是新 ID 的前綴，`directory` 是存放位置，`template` 可省略 |
 | `references` | 存放其他條目 ID 的欄位。`target` 須為已宣告的類型，`many: true` 表示清單，省略時只存一個 ID。只能宣告第一層欄位，填寫 `shifts.keeper` 這類路徑會視為設定錯誤 |
 | `story_order` | 可省略，寫在引用欄位的設定中。`true` 表示欄位中的條目發生得比較早，見[故事先後](#故事先後) |
+| `valid_from`、`valid_until` | 可省略，寫在引用欄位的設定中。`true` 表示條目從該事件開始成立，或到該事件為止，見[開始與結束](#開始與結束) |
 | `reading_order` | 可省略，寫在引用欄位的設定中，須搭配 `many: true`。`true` 表示清單的排列就是閱讀順序，見[場景與閱讀順序](#場景與閱讀順序) |
 | `ignore_references` | 可省略。不代表關聯的欄位名稱，例如 `[confused_with]`，在任何一層都有效。這些欄位的 ID 仍顯示名稱，但不算引用。不可填寫路徑、固定欄位或 `references` 已宣告的欄位 |
 | `images` | 可省略。尋找條目圖片的路徑，見[圖片路徑](#圖片路徑) |
@@ -102,6 +103,24 @@ types:
 只需填寫直接相鄰的先後，其餘由工具推算。前後矛盾時，「問題」面板列為錯誤，並列出經過的條目。
 
 `after_earlier_cycle` 是有迴圈的故事自訂的欄位，表示發生在更早的一輪。它沒有標 `story_order`，因此只算一般引用，指回同一個事件也不會報錯。
+
+### 開始與結束
+
+事實、關係等條目可以記錄從哪個事件開始成立，到哪個事件為止。創作背景會依[故事位置](guide.md#撰寫前傳)判斷它們是否已發生或已結束。
+
+```yaml
+  fact:
+    label: 事實
+    prefix: fct
+    directory: notes/lore/facts
+    references:
+      event: {target: event, valid_from: true}
+      ended_by: {target: event, valid_until: true}
+```
+
+欄位名稱可自訂。每種類型各只能有一個，只存一個 ID，`target` 的類型須有 `story_order` 欄位，否則設定檔無法載入。新專案的事實與關係已將 `event` 標為 `valid_from`。
+
+沒有填寫開始的事件時，表示沒有記錄時間。結束早於開始時，「問題」面板列為錯誤。
 
 ### 場景與閱讀順序
 
@@ -170,7 +189,7 @@ clues:
 
 ### 升級既有專案
 
-舊專案不必修改也能照常使用。需要劇情功能時，在設定檔加上 `story_order` 與 `reading_order` 的欄位即可。
+舊專案不必修改也能照常使用。需要劇情功能時，在設定檔加上 `story_order` 與 `reading_order` 的欄位即可。事實與關係的 `event` 可加上 `valid_from: true`。
 
 ### 圖片路徑
 
@@ -258,19 +277,18 @@ countries: [cty_f3w8ma2k7d9p]
 | 欄位 | 說明 |
 |---|---|
 | `mode` | `new-character`、`new-chapter` 或 `free-ideas` |
-| `sources` | 本次採用的條目。`detail` 為 `full` 或 `summary`，`version` 是內文指紋，`reasons` 是入選原因，`notices` 是需要留意的事項 |
+| `sources` | 本次採用的條目。`detail` 為 `full` 或 `summary`，`version` 是內文指紋，`reasons` 是入選原因，`notices` 是需要留意的事項。設定故事位置時另有 `time`，為 `past`、`present`、`future`、`undecided` 或 `null`（沒有記錄時間），已結束的條目另有 `ended: true` |
 | `attachments` | 圖片在匯出資料夾內的相對路徑 |
 
 ## 0.4 預定格式
 
-**以下尚未提供**，現在填寫不會生效。規則見[企劃書第 05 章](../Worldbook.md#故事位置)，進度見 [0.4 任務](../tasks/G.md)。
+**以下尚未提供**，現在填寫不會生效。內容可能還會調整。
 
 | 位置 | 欄位 | 說明 |
 |---|---|---|
-| 設定檔的引用欄位 | `valid_from`、`valid_until` | `true` 表示條目從該事件開始成立，或到該事件為止 |
 | 設定檔的關係類型 | `kinds` | 供 `kind` 補全的種類，可說明兩端的身分或預設為雙向 |
 | 設定檔 | `context.depth` | 各創作模式預設的關聯層數 |
-| 關係條目 | `ended_by` | 結束這段關係的事件，名稱可由設定檔決定 |
+| 關係條目 | `ended_by` | 新專案內建的結束事件。現在也可自行在設定檔宣告 |
 | 關係條目 | `mutual` | `true` 表示雙向關係 |
 | 設定檔的角色類型 | `attitudes` | 宣告好感度等數值的名稱與範圍 |
 | 設定檔的關係類型 | `shared_values` | 宣告羈絆等共用的數值，填寫在關係條目 |

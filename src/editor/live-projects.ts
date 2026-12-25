@@ -70,6 +70,9 @@ function describe(diagnostic: ProjectDiagnostic): string {
         'The order of the list counts.', section);
     case 'story-order-cycle':
       return l10n.t('These entries would have to happen after themselves: {0}', names.join(' → '));
+    case 'validity-reversed':
+      return l10n.t('This ends at "{0}", which happens before it begins at "{1}".',
+        names[0] ?? id, names[1] ?? '');
     case 'unlock-cycle':
       return l10n.t('Readers can never start these chapters, because each one waits for the ' +
         'next: {0}', names.join(' → '));

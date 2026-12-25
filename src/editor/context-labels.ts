@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { Blocker, Notice, OmissionCause } from '../context/build-context';
 import type { Reason } from '../context/scan';
 import type { ContextMode, Section } from '../context/task';
+import type { EntryTime, PositionSide } from '../narrative/story-position';
 import { getEntryLabel } from './entry-label';
 
 export function getModeLabel(mode: ContextMode): string {
@@ -21,6 +22,30 @@ export function getSectionLabel(section: Section): string {
     people: l10n.t('Characters and relations'),
     other: l10n.t('Other settings'),
   }[section];
+}
+
+export function getSideLabel(side: PositionSide = 'at'): string {
+  const { l10n } = vscode;
+  return { before: l10n.t('Before'), at: l10n.t('During'), after: l10n.t('After') }[side];
+}
+
+export function describeTime({ time, isEnded }: EntryTime): string {
+  const { l10n } = vscode;
+  if (isEnded) {
+    return l10n.t('Ended before the story position');
+  }
+  switch (time) {
+    case 'past':
+      return l10n.t('Already happened');
+    case 'present':
+      return l10n.t('Happens at the story position');
+    case 'future':
+      return l10n.t('Settled future');
+    case 'undecided':
+      return l10n.t('Order not decided');
+    case undefined:
+      return l10n.t('No time recorded');
+  }
 }
 
 export function describeReason({ kind, term = '', field = '', from }: Reason): string {
@@ -59,6 +84,7 @@ export function describeCause(cause: OmissionCause): string {
     deprecated: l10n.t('Deprecated'),
     'not-known': l10n.t('The viewpoint character does not know this'),
     'knowledge-unrecorded': l10n.t('No record that the viewpoint character knows this'),
+    'not-yet': l10n.t('Happens after the story position, so the viewpoint character cannot know it'),
     excluded: l10n.t('Excluded by you'),
     'candidate-limit': l10n.t('Over the entry limit'),
     'over-budget': l10n.t('No room left'),
@@ -77,6 +103,7 @@ export function describeNotice(notice: Notice): string {
     'summary-missing': l10n.t('No summary, so the full text is used'),
     'mentions-forbidden': l10n.t('Mentions an entry that must not leave the project'),
     'revealed-later': l10n.t('Readers learn this only after the present chapter'),
+    'mentions-future': l10n.t('Mentions something that happens after the story position'),
   }[notice];
 }
 

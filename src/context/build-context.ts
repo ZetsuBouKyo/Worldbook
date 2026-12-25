@@ -2,6 +2,8 @@ import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
 import { hashBody } from '../core/summary-hash';
 import { isRevealedLater } from '../narrative/scenes';
+import { createTimeline } from '../narrative/story-position';
+import type { EntryTime } from '../narrative/story-position';
 import { getShareableText, toPlainLinks } from './entry-text';
 import { collectCandidates } from './scan';
 import type { Candidate, ScanInput } from './scan';
@@ -13,13 +15,13 @@ import { estimateTokens } from './tokens';
 export type Priority = 0 | 1 | 2 | 3 | 4;
 
 export type OmissionCause =
-  | 'external-forbidden' | 'deprecated' | 'not-known' | 'knowledge-unrecorded'
+  | 'external-forbidden' | 'deprecated' | 'not-known' | 'knowledge-unrecorded' | 'not-yet'
   | 'excluded' | 'candidate-limit' | 'over-budget';
 
 export type Notice =
   | 'unsettled' | 'ambiguous-name' | 'confirm-external' | 'knowledge-unrecorded'
   | 'summary-stale' | 'summary-unconfirmed' | 'summary-missing' | 'mentions-forbidden'
-  | 'revealed-later';
+  | 'revealed-later' | 'mentions-future';
 
 export interface ContextItem extends Candidate {
   priority: Priority;
@@ -28,6 +30,8 @@ export interface ContextItem extends Candidate {
   text: string;
   tokens: number;
   notices: Notice[];
+  /** When it happens, seen from the story position. Missing without a usable position. */
+  when?: EntryTime;
 }
 
 export interface OmittedEntry extends Candidate {
@@ -63,7 +67,9 @@ function isHandPicked({ reasons }: Candidate): boolean {
 }
 
 /** Checks the limits that no pin can lift, then the author's own exclusions. */
-function findCause(candidate: Candidate, task: ContextTask): OmissionCause | undefined {
+function findCause(
+  candidate: Candidate, task: ContextTask, when?: EntryTime,
+): OmissionCause | undefined {
   const { entry } = candidate;
   if (entry.externalUse === 'forbidden') {
     return 'external-forbidden';
@@ -74,6 +80,11 @@ function findCause(candidate: Candidate, task: ContextTask): OmissionCause | und
   if (task.viewpoint !== undefined && task.viewpoint !== entry.id) {
     if (entry.knownBy && !entry.knownBy.some(({ id }) => id === task.viewpoint)) {
       return 'not-known';
+    }
+    // Nobody can know the future. Only the author's own choice adds it, as a limit.
+    if (when?.time === 'future' && !task.excluded.includes(entry.id) &&
+        !candidate.reasons.some(({ kind }) => kind === 'required' || kind === 'pinned')) {
+      return 'not-yet';
     }
     // Nothing says that the character knows this, so only the author can add it.
     if (!entry.knownBy && !isHandPicked(candidate) && !task.excluded.includes(entry.id)) {
@@ -150,12 +161,17 @@ function listVersions(entry: IndexedEntry, index: ProjectIndex, wantsSummary: bo
   return notices.length ? [full] : [full, ...summaries];
 }
 
-function mentions(text: string, entry: IndexedEntry): boolean {
-  const source = text.normalize('NFKC').toLowerCase();
-  return [entry.id, entry.name, ...entry.aliases, ...entry.formerNames,
-    ...entry.searchNames.map(({ value }) => value)]
-    .map((term) => term.normalize('NFKC').toLowerCase().trim())
-    .some((term) => [...term].length > 1 && source.includes(term));
+/** Prepares the names once, because a long story can have thousands of later entries. */
+function createNameFinder(entries: readonly IndexedEntry[]): (text: string) => boolean {
+  const terms = [...new Set(entries.flatMap((entry) =>
+    [entry.id, entry.name, ...entry.aliases, ...entry.formerNames,
+      ...entry.searchNames.map(({ value }) => value)])
+    .map((term) => term.normalize('NFKC').toLowerCase().trim()))]
+    .filter((term) => [...term].length > 1);
+  return (text) => {
+    const source = text.normalize('NFKC').toLowerCase();
+    return terms.some((term) => source.includes(term));
+  };
 }
 
 /** The chapter at the story position, or else the one being written. */
@@ -183,6 +199,10 @@ export function buildContext(
       blockers.push({ code: 'id-missing', id });
     }
   }
+  const position = task.position === undefined ? [] : resolveId(index, { id: task.position });
+  const getTime = position.length === 1
+    ? createTimeline(index, position[0]!, task.positionSide)
+    : undefined;
   const candidates = collectCandidates(index, task, scan, (entry) =>
     entry.externalUse !== 'forbidden' && entry.status !== 'deprecated' &&
     !task.excluded.includes(entry.id))
@@ -192,7 +212,7 @@ export function buildContext(
   const allowed: typeof candidates = [];
   let automatic = 0;
   for (const candidate of candidates) {
-    let cause = findCause(candidate, task);
+    let cause = findCause(candidate, task, getTime?.(candidate.entry));
     if (!cause && !isHandPicked(candidate) && ++automatic > settings.candidateLimit) {
       cause = 'candidate-limit';
     }
@@ -214,10 +234,15 @@ export function buildContext(
     : Infinity);
   const forbidden = index.entries.filter(({ externalUse }) => externalUse === 'forbidden');
   for (const entry of forbidden) {
-    if (mentions(instructions, entry)) {
+    if (createNameFinder([entry])(instructions)) {
       blockers.push({ code: 'instruction-mentions-forbidden', entry });
     }
   }
+
+  const mentionsForbidden = createNameFinder(forbidden);
+  const mentionsFuture = createNameFinder(getTime
+    ? index.entries.filter((entry) => getTime(entry).time === 'future')
+    : []);
 
   const chapter = findChapter(index, task, scan);
   const items: ContextItem[] = [];
@@ -246,14 +271,21 @@ export function buildContext(
     if (task.viewpoint !== undefined && task.viewpoint !== entry.id && !entry.knownBy) {
       notices.push('knowledge-unrecorded');
     }
-    if (forbidden.some((secret) => mentions(version.text, secret))) {
+    if (mentionsForbidden(version.text)) {
       notices.push('mentions-forbidden');
+    }
+    const when = getTime?.(entry);
+    if (when && when.time !== 'future' && mentionsFuture(version.text)) {
+      notices.push('mentions-future');
     }
     // The author may need it to prepare the reveal, so it is never left out for this.
     if (chapter && isRevealedLater(index, entry, chapter)) {
       notices.push('revealed-later');
     }
-    items.push({ ...candidate, ...version, notices, section: TYPE_SECTIONS[entry.type ?? ''] ?? 'other' });
+    items.push({
+      ...candidate, ...version, notices, section: TYPE_SECTIONS[entry.type ?? ''] ?? 'other',
+      ...(when ? { when } : {}),
+    });
   }
   if (background > available || available < 0) {
     blockers.push({ code: 'required-over-budget', missing: background - available });
@@ -261,7 +293,9 @@ export function buildContext(
 
   // Sorting for output comes last, so it cannot change what was kept.
   const order = [...new Set([...task.sectionOrder, ...SECTIONS])];
-  items.sort((a, b) => order.indexOf(a.section) - order.indexOf(b.section) ||
+  const isFuture = ({ when }: ContextItem) => Number(when?.time === 'future');
+  items.sort((a, b) => isFuture(a) - isFuture(b) ||
+    order.indexOf(a.section) - order.indexOf(b.section) ||
     comparePriority(a, b));
   return {
     items,

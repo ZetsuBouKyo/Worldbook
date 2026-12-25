@@ -12,6 +12,10 @@ export interface EntryReference {
   isStoryOrder?: true;
   /** Readers go through the entries in this field from first to last. */
   isReadingOrder?: true;
+  /** The entry that holds the field applies from this event on. */
+  isValidFrom?: true;
+  /** The entry that holds the field applies until this event. */
+  isValidUntil?: true;
 }
 
 export interface EntryType {
@@ -87,6 +91,8 @@ function references(value: unknown, owner: string): EntryReference[] {
     const isMany = flag(data.many, name + '.many');
     const isStoryOrder = flag(data.story_order, name + '.story_order');
     const isReadingOrder = flag(data.reading_order, name + '.reading_order');
+    const isValidFrom = flag(data.valid_from, name + '.valid_from');
+    const isValidUntil = flag(data.valid_until, name + '.valid_until');
     // Earlier and later only compare entries of one type.
     if (isStoryOrder && target !== owner) {
       throw new ConfigError(name + '.story_order');
@@ -94,10 +100,19 @@ function references(value: unknown, owner: string): EntryReference[] {
     if (isReadingOrder && !isMany) {
       throw new ConfigError(name + '.reading_order');
     }
+    // Several events would not say which of them counts.
+    if (isMany && (isValidFrom || isValidUntil)) {
+      throw new ConfigError(name + (isValidFrom ? '.valid_from' : '.valid_until'));
+    }
+    if (isValidFrom && isValidUntil) {
+      throw new ConfigError(name + '.valid_until');
+    }
     return {
       field, target, isMany,
       ...(isStoryOrder ? { isStoryOrder } : {}),
       ...(isReadingOrder ? { isReadingOrder } : {}),
+      ...(isValidFrom ? { isValidFrom } : {}),
+      ...(isValidUntil ? { isValidUntil } : {}),
     };
   });
 }
@@ -195,6 +210,18 @@ export function parseProjectConfig(source: string): ProjectConfig {
     throw new ConfigError('ignore_references');
   }
   for (const type of types) {
+    for (const [key, name] of [
+      ['isValidFrom', 'valid_from'], ['isValidUntil', 'valid_until'],
+    ] as const) {
+      const [first, second] = type.references.filter((reference) => reference[key]);
+      const target = types.find((candidate) => candidate.key === first?.target);
+      // Without an order of its targets, the field could never say what is earlier.
+      const wrong = second ??
+        (target && !target.references.some(({ isStoryOrder }) => isStoryOrder) ? first : undefined);
+      if (wrong) {
+        throw new ConfigError(type.key + '.references.' + wrong.field + '.' + name);
+      }
+    }
     for (const reference of type.references) {
       const field = type.key + '.references.' + reference.field;
       if (reference.field === nameField || searchKeys.includes(reference.field)) {

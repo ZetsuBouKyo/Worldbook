@@ -49,7 +49,7 @@ export function buildHandoff(
     schema_version: 1,
     mode: task.mode,
     // Omitted entries, local paths and relations to other entries are left out on purpose.
-    sources: result.items.map(({ entry, detail, reasons, notices }) => ({
+    sources: result.items.map(({ entry, detail, reasons, notices, when }) => ({
       id: entry.id,
       name: entry.name,
       type: entry.type ?? null,
@@ -58,6 +58,7 @@ export function buildHandoff(
       version: hashBody(entry.body),
       reasons: [...new Set(reasons.map(({ kind }) => kind))],
       notices: notices.filter((notice) => notice !== 'mentions-forbidden'),
+      ...(when ? { time: when.time ?? null, ...(when.isEnded ? { ended: true } : {}) } : {}),
     })),
     attachments: selected.map(({ target }) => target),
   };

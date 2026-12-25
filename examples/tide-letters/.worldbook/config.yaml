@@ -26,6 +26,9 @@ types:
     label: 事實
     prefix: fct
     directory: notes/facts
+    references:
+      event: {target: event, valid_from: true}
+      ended_by: {target: event, valid_until: true}
   storyline:
     label: 劇情線
     prefix: stl

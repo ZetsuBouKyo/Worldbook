@@ -24,6 +24,7 @@ interface OrderGraph {
 }
 
 const cache = new WeakMap<ProjectIndex, OrderGraph>();
+const levels = new WeakMap<OrderGraph, ReadonlyMap<string, number>>();
 
 function push<T>(map: Map<string, T[]>, key: string, value: T): void {
   const values = map.get(key);
@@ -86,15 +87,73 @@ function follow(
   return found;
 }
 
-/** Compares an entry with all others of its type, using only what the authors wrote down. */
-export function findStoryOrder(index: ProjectIndex, entry: IndexedEntry): StoryOrder {
+/** Lists what certainly happens earlier or later, using only what the authors wrote down. */
+export function compareStoryOrder(
+  index: ProjectIndex, entry: IndexedEntry,
+): Omit<StoryOrder, 'undecided'> {
   const { before, after } = getGraph(index);
   const earlier = follow(before, entry, 'to');
   const later = follow(after, entry, 'from');
   // Inside a circle an entry is both earlier and later, so nothing is certain about it.
   const isSure = (sure: ReadonlyMap<string, IndexedEntry>, other: typeof sure) =>
     [...sure.values()].filter(({ path }) => path !== entry.path && !other.has(path));
-  const result = { earlier: isSure(earlier, later), later: isSure(later, earlier) };
+  return { earlier: isSure(earlier, later), later: isSure(later, earlier) };
+}
+
+/** Counts the longest way back from each entry. Entries that depend on a circle have no level. */
+function getLevels(graph: OrderGraph): ReadonlyMap<string, number> {
+  const known = levels.get(graph);
+  if (known) {
+    return known;
+  }
+  const result = new Map<string, number>();
+  const open = new Map([...graph.before].map(([path, links]) => [path, links.length]));
+  const queue = [...graph.after.keys()].filter((path) => !open.has(path));
+  for (let next = 0; next < queue.length; next++) {
+    const path = queue[next]!;
+    const links = graph.before.get(path) ?? [];
+    result.set(path, links.reduce((level, { to }) => Math.max(level, result.get(to.path)! + 1), 0));
+    for (const { from } of graph.after.get(path) ?? []) {
+      const count = open.get(from.path)! - 1;
+      open.set(from.path, count);
+      if (!count) {
+        queue.push(from.path);
+      }
+    }
+  }
+  levels.set(graph, result);
+  return result;
+}
+
+/** Whether one entry certainly happens before another. Fast enough to ask for every entry. */
+export function isEarlier(index: ProjectIndex, first: IndexedEntry, second: IndexedEntry): boolean {
+  const graph = getGraph(index);
+  const known = getLevels(graph);
+  const level = known.get(first.path);
+  // A circle on the way back has its own message, and nothing after it is reliable.
+  if (level === undefined || !known.has(second.path)) {
+    return false;
+  }
+  const seen = new Set([second.path]);
+  const queue = [second.path];
+  for (let next = 0; next < queue.length; next++) {
+    for (const { to: { path } } of graph.before.get(queue[next]!) ?? []) {
+      if (path === first.path) {
+        return true;
+      }
+      // Only what has a higher level can still lead back to the first entry.
+      if (!seen.has(path) && known.get(path)! > level) {
+        seen.add(path);
+        queue.push(path);
+      }
+    }
+  }
+  return false;
+}
+
+/** Compares an entry with all others of its type. */
+export function findStoryOrder(index: ProjectIndex, entry: IndexedEntry): StoryOrder {
+  const result = compareStoryOrder(index, entry);
   const compared = new Set([...result.earlier, ...result.later, entry]);
   return {
     ...result,

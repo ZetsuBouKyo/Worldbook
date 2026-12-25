@@ -1,3 +1,5 @@
+import type { PositionSide } from '../narrative/story-position';
+
 export type ContextMode = 'new-character' | 'new-chapter' | 'free-ideas';
 export type Section = 'world' | 'time' | 'people' | 'other';
 
@@ -34,6 +36,8 @@ export interface ContextTask {
   instruction: string;
   limits?: CreativeLimits;
   position?: string;
+  /** During the position unless the author chose otherwise. */
+  positionSide?: PositionSide;
   viewpoint?: string;
   pinned: string[];
   required: string[];

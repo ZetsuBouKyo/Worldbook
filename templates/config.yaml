@@ -40,14 +40,14 @@ types:
     references:
       from: {target: character, many: false}
       to: {target: character, many: false}
-      event: {target: event, many: false}
+      event: {target: event, many: false, valid_from: true}
   fact:
     template: fact.md
     label: 事實
     prefix: fct
     directory: notes/lore/facts
     references:
-      event: {target: event, many: false}
+      event: {target: event, many: false, valid_from: true}
   chapter:
     label: 篇章
     prefix: chp

@@ -28,6 +28,7 @@ import { findReadings } from '../../src/narrative/reading-order';
 import { groupRelations } from '../../src/narrative/relations';
 import { checkRequirements, findAppearances, findFirstReveals } from '../../src/narrative/scenes';
 import { checkStory } from '../../src/narrative/story-check';
+import type { PositionSide } from '../../src/narrative/story-position';
 import { findStoryOrder } from '../../src/narrative/story-order';
 import { createEntry, TemplateMissingError } from '../../src/editor/entry-files';
 import { findImages } from '../../src/editor/image-files';
@@ -268,12 +269,39 @@ test('the steps of the example with one reading order give the described results
   });
   deepStrictEqual(moved.codes, ['退潮 requirement-uncertain', '紅色信封的寄件人 storyline-early']);
   const open = await loadStory('tide-letters',
-    { 退潮: (text) => text.replace(/ {4}pays_off.*\n/, '') });
+    { 退潮: (text) => text.replace(/ {4}pays_off.*\r?\n/, '') });
   deepStrictEqual(open.codes, ['紅色信封的寄件人 storyline-unresolved']);
   const circle = await loadStory('tide-letters', {
     弟弟離港: (text) => text.replace('status: draft', 'status: draft\nafter: [evt_6x3dm8w2kq7t]'),
   });
   deepStrictEqual(circle.codes, ['弟弟離港 story-order-cycle']);
+
+  const plan = (side: PositionSide, story = index) => {
+    const task = {
+      ...createTask('new-chapter'), position: get('送信人不再送信').id, positionSide: side,
+    };
+    const { items } = buildContext(story, task, { text: '' });
+    const names = (isFuture: boolean) => items
+      .filter(({ when }) => (when!.time === 'future') === isFuture).map(({ entry }) => entry.name);
+    return [names(false), names(true)];
+  };
+  deepStrictEqual(plan('at'),
+    [['送信人不再送信', '空信箱', '弟弟離港'], ['拆開紅色信封']]);
+  deepStrictEqual(plan('before'),
+    [['弟弟離港'], ['送信人不再送信', '空信箱', '拆開紅色信封']]);
+  const end = (text: string) => text.replace('status: draft', 'status: draft\nended_by: evt_5d9km3x7tw2q');
+  const ended = await loadStory('tide-letters', { 弟弟是自願離開的: end });
+  deepStrictEqual(ended.codes, []);
+  const late = buildContext(ended.index, {
+    ...createTask('new-chapter'), position: get('拆開紅色信封').id,
+    pinned: [get('弟弟是自願離開的').id],
+  }, { text: '' });
+  deepStrictEqual(late.items.filter(({ when }) => when!.isEnded).map(({ entry }) => entry.name),
+    ['弟弟是自願離開的']);
+  const reversed = await loadStory('tide-letters', {
+    弟弟是自願離開的: (text) => end(text).replace('event: evt_2w7tk4q9md6x', 'event: evt_6x3dm8w2kq7t'),
+  });
+  deepStrictEqual(reversed.codes, ['弟弟是自願離開的 validity-reversed']);
 });
 
 test('the steps of the example with free chapters give the described results', async () => {

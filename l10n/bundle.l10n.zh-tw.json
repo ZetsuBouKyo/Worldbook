@@ -296,5 +296,21 @@
   "Shown in scenes": "呈現它的場景",
   "Happens earlier, nearest first": "更早發生（由近到遠）",
   "Happens later, nearest first": "更晚發生（由近到遠）",
-  "Order not decided": "先後未定"
+  "Order not decided": "先後未定",
+  "This ends at \"{0}\", which happens before it begins at \"{1}\".": "結束的「{0}」早於開始的「{1}」。",
+  "Before": "之前",
+  "During": "當下",
+  "After": "之後",
+  "Ended before the story position": "在故事位置之前已結束",
+  "Already happened": "已發生",
+  "Happens at the story position": "在故事位置當下",
+  "Settled future": "已定的未來",
+  "No time recorded": "沒有記錄時間",
+  "Happens after the story position, so the viewpoint character cannot know it": "發生在故事位置之後，視角角色不可能知道",
+  "Mentions something that happens after the story position": "內文提到故事位置之後的事",
+  "Before, during or after": "之前、當下或之後",
+  "It has not happened yet, for example in a prequel": "這件事還沒發生，例如撰寫前傳",
+  "It is happening": "這件事正在發生",
+  "It is over": "這件事已經結束",
+  "When does the text take place?": "這段文字發生在什麼時候？"
 }

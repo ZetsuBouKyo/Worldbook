@@ -3,7 +3,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import * as vscode from 'vscode';
 import { buildHandoff, findLeaks } from '../export/handoff';
 import type { Handoff, Leak } from '../export/handoff';
-import { describeBlocker, describeNotice } from './context-labels';
+import { describeBlocker, describeNotice, describeTime } from './context-labels';
 import type { ContextSnapshot, ContextView } from './context-view';
 import { getEntryLabel } from './entry-label';
 import { inspect } from './project-files';
@@ -59,7 +59,13 @@ function describeLeak({ kind, entry }: Leak): string {
 
 function describeSources({ result }: ContextSnapshot): string {
   return result.items.map((item) => {
-    const notices = item.notices.map(describeNotice).join(', ');
+    const { when } = item;
+    const notices = [
+      ...(when?.isEnded || when?.time === 'future' || when?.time === 'undecided'
+        ? [describeTime(when)]
+        : []),
+      ...item.notices.map(describeNotice),
+    ].join(', ');
     return '• ' + getEntryLabel(item.entry) + (notices ? ' (' + notices + ')' : '');
   }).join('\n');
 }

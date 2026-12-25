@@ -5,7 +5,7 @@ import type {
 import { resolveId } from '../core/reference-lookup';
 import { findDeadlocks } from './reading-order';
 import { checkRequirements, getScenePosition } from './scenes';
-import { findOrderCircles } from './story-order';
+import { findOrderCircles, isEarlier } from './story-order';
 import { describeStoryline, findScene } from './storylines';
 import type { StorylineIssue } from './storylines';
 
@@ -16,6 +16,28 @@ const ISSUE_CODES: Readonly<Record<StorylineIssue, ProjectDiagnosticCode>> = {
 };
 
 const at = ({ path }: IndexedEntry, { line, column }: SourcePosition) => ({ path, line, column });
+
+/** Finds an entry that ends before it begins. */
+function checkValidity(index: ProjectIndex, entry: IndexedEntry): ProjectDiagnostic | undefined {
+  const fields = index.config.types.find(({ key }) => key === entry.type)?.references ?? [];
+  const read = (key: 'isValidFrom' | 'isValidUntil') => {
+    const field = fields.find((reference) => reference[key])?.field;
+    const reference = entry.references.find((item) => item.field === field);
+    const [value] = reference?.values ?? [];
+    const matches = value ? resolveId(index, { id: value.id, target: reference!.target }) : [];
+    return matches.length === 1 ? { ...value!, field: field!, event: matches[0]! } : undefined;
+  };
+  const until = read('isValidUntil');
+  const from = until && read('isValidFrom');
+  if (!from || !isEarlier(index, until.event, from.event)) {
+    return undefined;
+  }
+  return {
+    code: 'validity-reversed', field: until.field, id: until.id,
+    names: [until.event.name, from.event.name], line: until.line, column: until.column,
+    related: [at(entry, from)],
+  };
+}
 
 /** Checks that need the order of the whole story. The index itself only checks references. */
 export function checkStory(index: ProjectIndex): FileProblem[] {
@@ -40,6 +62,10 @@ export function checkStory(index: ProjectIndex): FileProblem[] {
     });
   }
   for (const entry of index.entries) {
+    const reversed = checkValidity(index, entry);
+    if (reversed) {
+      report(entry, reversed);
+    }
     const known = new Set<string>();
     for (const { text: id, entry: needed, isCertain, shown, line, column } of
       checkRequirements(index, entry)) {

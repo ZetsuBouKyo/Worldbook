@@ -8,6 +8,9 @@ const TEXTS = {
     instruction: '# 本次指示', replyFormat: '# 回覆格式',
     free: '可自由發展', propose: '只能提案，不可當成定案', keep: '必須保留，不可改寫',
     draft: '（草稿，尚未定案）', summary: '（摘要）', ambiguous: '（同名條目，未確認所指）',
+    undecided: '（先後未定）', ended: '（已結束）',
+    future: '# 已定的未來',
+    futureRule: '以下的事還沒發生。內容不可與它們矛盾，也不可讓角色得知或在文中透露。',
   },
   en: {
     background: '# Background',
@@ -18,6 +21,10 @@ const TEXTS = {
     instruction: '# Instructions', replyFormat: '# Reply format',
     free: 'Develop freely', propose: 'Propose only, not settled', keep: 'Keep unchanged',
     draft: ' (draft, not settled)', summary: ' (summary)', ambiguous: ' (shared name, unconfirmed)',
+    undecided: ' (order not decided)', ended: ' (ended)',
+    future: '# Settled future',
+    futureRule: 'None of this has happened yet. Do not contradict it, let characters know it, ' +
+      'or give it away in the text.',
   },
 } satisfies Record<string, unknown> & Record<'zh' | 'en', {
   sections: Record<Section, string>; [key: string]: unknown;
@@ -33,17 +40,27 @@ export function renderContext(
   const texts = /^zh/i.test(language) ? TEXTS.zh : TEXTS.en;
   const parts: string[] = [];
   let section: Section | undefined;
-  const mark = ({ notices, detail }: ContextItem) =>
+  let isFuture = false;
+  const mark = ({ notices, detail, when }: ContextItem) =>
     (notices.includes('unsettled') ? texts.draft : '') +
     (detail === 'summary' ? texts.summary : '') +
-    (notices.includes('ambiguous-name') ? texts.ambiguous : '');
+    (notices.includes('ambiguous-name') ? texts.ambiguous : '') +
+    (when?.time === 'undecided' ? texts.undecided : '') + (when?.isEnded ? texts.ended : '');
   for (const item of result.items) {
-    if (!section) {
-      parts.push(texts.background);
-    }
-    if (section !== item.section) {
-      section = item.section;
-      parts.push('## ' + texts.sections[section]);
+    // The future comes last and apart, so that nothing reads it as something that happened.
+    if (item.when?.time === 'future') {
+      if (!isFuture) {
+        isFuture = true;
+        parts.push(texts.future, texts.futureRule);
+      }
+    } else {
+      if (!section) {
+        parts.push(texts.background);
+      }
+      if (section !== item.section) {
+        section = item.section;
+        parts.push('## ' + texts.sections[section]);
+      }
     }
     const [heading, ...rest] = item.text.split('\n');
     parts.push([heading + mark(item), ...rest].join('\n'));

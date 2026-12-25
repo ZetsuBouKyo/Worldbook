@@ -35,6 +35,7 @@ export type ProjectDiagnosticCode =
   | 'scene-order-differs'
   /** Checks of the whole story, which narrative/story-check.ts adds. */
   | 'story-order-cycle'
+  | 'validity-reversed'
   | 'unlock-cycle'
   | 'requirement-unpresented'
   | 'requirement-uncertain'
