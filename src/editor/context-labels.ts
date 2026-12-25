@@ -15,6 +15,19 @@ export function getModeLabel(mode: ContextMode): string {
   }[mode];
 }
 
+/** Says what each mode is for, because the names alone suggest that only new entries are possible. */
+export function getModePurpose(mode: ContextMode): string {
+  const { l10n } = vscode;
+  return {
+    'new-character': l10n.t(
+      'Write or refine a character. Countries come before other related entries.'),
+    'new-chapter': l10n.t(
+      'Write, extend or revise a scene. What its scenes name comes first.'),
+    'free-ideas': l10n.t(
+      'Look for ideas. Uses only what you point at, so that nothing is narrowed too early.'),
+  }[mode];
+}
+
 export function getSectionLabel(section: Section): string {
   const { l10n } = vscode;
   return {

@@ -56,8 +56,7 @@ source: 0.4 完成後規劃 1.0 日用穩定版
 | 安排 | 問題 |
 |---|---|
 | 1.0 | U5、U6、U11，以及表格裡的 `[[ID\|名稱]]` |
-| 試用後決定 | U28 |
-| 1.1 | [U7](U07-change-entry-type.md)、[U9](U09-unique-custom-fields.md)、[U13](U13-entry-images.md) 的其餘部分 |
+| 1.1 | [U28](U28-custom-modes.md)、[U7](U07-change-entry-type.md)、[U9](U09-unique-custom-fields.md)、[U13](U13-entry-images.md) 的其餘部分 |
 | 不處理 | [U8](U08-id-scope.md) |
 
 順序為試用 0.4、確認工作、建立 H 階段任務並實作。任務表等試用後再建。

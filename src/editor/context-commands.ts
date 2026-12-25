@@ -8,7 +8,9 @@ import { parseEntry } from '../core/entry-parser';
 import { confirmSummary } from '../core/summary-hash';
 import { listPositionTypes, POSITION_SIDES } from '../narrative/story-position';
 import type { PositionSide } from '../narrative/story-position';
-import { describeBlocker, getModeLabel, getSectionLabel, getSideLabel } from './context-labels';
+import {
+  describeBlocker, getModeLabel, getModePurpose, getSectionLabel, getSideLabel,
+} from './context-labels';
 import type { ContextSnapshot, ContextView, EntryNode } from './context-view';
 import { pickEntry } from './entry-picker';
 import type { LiveProjects } from './live-projects';
@@ -277,9 +279,19 @@ export function registerContextCommands(
       }));
   }
 
-  register('contextMode', async ({ task }) => {
+  register('contextMode', async ({ index, task }) => {
     const choice = await window.showQuickPick(
-      MODES.map((mode) => ({ label: getModeLabel(mode), mode })),
+      MODES.map((mode) => {
+        const { depth, candidateLimit, backgroundLimit } =
+          getSettings(switchMode(task, mode), index.config);
+        return {
+          mode,
+          label: getModeLabel(mode),
+          description: l10n.t(
+            '{0} layers, {1} entries, {2} tokens', depth, candidateLimit, backgroundLimit),
+          detail: getModePurpose(mode),
+        };
+      }),
       { title: l10n.t('Changing the mode resets range and budget, and keeps your choices.') });
     return choice && switchMode(task, choice.mode);
   });
