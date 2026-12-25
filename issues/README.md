@@ -55,8 +55,6 @@
 | 編號 | 問題 | 優先 |
 |---|---|---|
 | [U11](U11-guide-context-example.md) | 創作背景與手動交付的說明 | |
-| [U12](U12-reveal-timing.md) | 內容的揭露時機 | |
-| [U15](U15-scenes-and-order.md) | 場景與閱讀順序 | |
 
 ### 瀏覽與檢視
 
@@ -73,10 +71,13 @@
 | [U3](U03-section-links.md) | 連到條目內的章節 | `decided` | 從第一個 `#` 拆開，章節失效時提示，任務為 [B11、B12](../tasks/B.md) |
 | [U4](U04-nested-references.md) | 巢狀欄位的引用 | `decided` | 找得到條目就算引用，可排除欄位，任務為 [B8](../tasks/B.md) 與 [E1](../tasks/E.md) |
 | [U10](U10-id-format.md) | ID 格式是否定案 | `decided` | 類型前綴加 12 位隨機短碼，不另列任務 |
+| [U12](U12-reveal-timing.md) | 內容的揭露時機 | `decided` | 由場景反查，不另設欄位，任務為 [F7](../tasks/F.md) |
 | [U14](U14-entry-preview.md) | 在同一頁預覽條目 | `decided` | 擴充圖片面板，分成預覽、屬性、圖片三頁，任務為 [B13～B15](../tasks/B.md) |
+| [U15](U15-scenes-and-order.md) | 場景與閱讀順序 | `decided` | 場景寫在篇章的 `scenes`，閱讀順序由清單決定，任務為 [F3～F5](../tasks/F.md) |
 | [U16](U16-change-impact.md) | 改動影響與改名 | `decided` | 反向追查，預設 2 層且可調整，內文不自動取代，任務為 [E2～E4](../tasks/E.md) |
 | [U17](U17-organizations.md) | 組織與關係的顯示 | `decided` | 成員記在角色，由組織反查，任務為 [E6](../tasks/E.md) |
 | [U18](U18-proposal-review.md) | 提案逐項審閱與回覆格式 | `decided` | 作者逐段決定，格式由使用者設計，任務為 [E7、E8](../tasks/E.md) |
+| [U19](U19-story-management.md) | 0.3 劇情管理的範圍與資料 | `decided` | 0.3 做到劇情線與揭露，其餘延到 0.4，任務為 [F1～F8](../tasks/F.md) |
 
 ## 改用 GitHub Issues 時
 
