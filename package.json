@@ -85,6 +85,16 @@
         "icon": "$(type-hierarchy)"
       },
       {
+        "command": "worldbook.graphBack",
+        "title": "%graphBack%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.graphForward",
+        "title": "%graphForward%",
+        "category": "Worldbook"
+      },
+      {
         "command": "worldbook.createCharacter",
         "title": "%createCharacter%",
         "category": "Worldbook"
@@ -303,6 +313,24 @@
         "category": "Worldbook"
       }
     ],
+    "keybindings": [
+      {
+        "command": "worldbook.graphBack",
+        "key": "alt+left",
+        "win": "alt+left",
+        "mac": "ctrl+-",
+        "linux": "ctrl+alt+-",
+        "when": "activeWebviewPanelId == 'worldbook.relationGraph'"
+      },
+      {
+        "command": "worldbook.graphForward",
+        "key": "alt+right",
+        "win": "alt+right",
+        "mac": "ctrl+shift+-",
+        "linux": "ctrl+shift+-",
+        "when": "activeWebviewPanelId == 'worldbook.relationGraph'"
+      }
+    ],
     "configuration": {
       "title": "Worldbook",
       "properties": {
@@ -395,6 +423,14 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "worldbook.graphBack",
+          "when": "activeWebviewPanelId == 'worldbook.relationGraph'"
+        },
+        {
+          "command": "worldbook.graphForward",
+          "when": "activeWebviewPanelId == 'worldbook.relationGraph'"
+        },
         {
           "command": "worldbook.decideProposalItem",
           "when": "false"

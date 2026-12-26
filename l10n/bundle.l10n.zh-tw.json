@@ -527,6 +527,8 @@
   "This group would belong to itself: {0}": "群組不能屬於自己：{0}",
   "\"{0}\" is not an entry of one of the types that \"{2}\" accepts: {1}": "「{0}」的類型不符。「{2}」只接受以下類型：{1}",
   "\"{0}\" cannot be combined with \"story_order\", \"reading_order\", \"valid_from\", \"valid_until\" or \"knows\".": "「{0}」不可與 story_order、reading_order、valid_from、valid_until 或 knows 並用。",
+  "Previous middle": "上一個中心",
+  "Next middle": "下一個中心",
   "Relationship graph": "關係圖",
   "Worldbook could not update the relationship graph.": "世界書無法更新關係圖。"
 }

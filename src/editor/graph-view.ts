@@ -34,6 +34,12 @@ interface Choice {
   path: string;
 }
 
+/** A middle that was shown. The whole project has no choice. */
+interface Place {
+  mode: GraphMode;
+  choice?: Choice;
+}
+
 /** A card by its path, or a line by its key. */
 export interface GraphSelection {
   path?: string;
@@ -41,6 +47,7 @@ export interface GraphSelection {
 }
 
 const MAX_LABEL = 150;
+const MAX_PLACES = 50;
 
 /** From the most to the least certain. */
 const RANKS: readonly RelationState['state'][] = ['active', 'undecided', 'later', 'ended'];
@@ -173,6 +180,11 @@ export class GraphView {
   private chosen?: Choice;
   private followed?: Choice;
   private position?: Choice;
+  /** The middles in the order in which they were shown, and which of them is shown now. */
+  private places: Place[] = [];
+  private placeAt = -1;
+  /** After going back, the open file waits until the author opens another one. */
+  private isHeld = false;
   private isWide = false;
   private showsAll = false;
   private selection: GraphSelection = {};
@@ -184,10 +196,13 @@ export class GraphView {
     context.subscriptions.push(
       { dispose: () => this.panel?.dispose() },
       vscode.commands.registerCommand('worldbook.showRelationGraph', () => this.open()),
+      vscode.commands.registerCommand('worldbook.graphBack', () => this.go(-1)),
+      vscode.commands.registerCommand('worldbook.graphForward', () => this.go(1)),
       projects.onDidUpdate(() => this.refreshInBackground()),
       vscode.window.onDidChangeActiveTextEditor((editor) => {
         // Keep the last file while the focus is in the graph or another panel.
         if (editor?.document.uri.scheme === 'file') {
+          this.isHeld &&= editor.document.uri.toString() === this.document?.uri.toString();
           this.document = editor.document;
           this.column = editor.viewColumn;
           this.refreshInBackground();
@@ -204,6 +219,26 @@ export class GraphView {
   /** Follows the open file, or shows the whole project. */
   async setMode(mode: Exclude<GraphMode, 'entry'>): Promise<GraphContent | undefined> {
     this.mode = mode;
+    this.isHeld = false;
+    return this.change();
+  }
+
+  /** Shows the middle before or after this one again. Without one, nothing changes. */
+  async go(step: -1 | 1): Promise<GraphContent | undefined> {
+    const index = this.folder && await this.projects.current(this.folder);
+    const at = index && this.findStep(index, step);
+    const place = at === undefined ? undefined : this.places[at];
+    if (at === undefined || !place) {
+      return this.refresh();
+    }
+    this.placeAt = at;
+    this.mode = place.mode;
+    this.isHeld = true;
+    if (place.mode === 'entry') {
+      this.chosen = place.choice;
+    } else if (place.mode === 'follow') {
+      this.followed = place.choice;
+    }
     return this.change();
   }
 
@@ -272,6 +307,7 @@ export class GraphView {
     if (project && project.folder.uri.toString() !== this.folder?.uri.toString()) {
       // Choices belong to one project.
       [this.chosen, this.followed, this.position] = [undefined, undefined, undefined];
+      [this.places, this.placeAt, this.isHeld] = [[], -1, false];
       this.mode = this.mode === 'entry' ? 'follow' : this.mode;
       this.folder = project.folder;
     }
@@ -296,10 +332,10 @@ export class GraphView {
       const index = folder && await this.projects.current(folder).catch(() => undefined);
       return folder && index ? [{ folder, index }] : [];
     };
-    // A chosen middle stays, also when the author looks something up in another project.
+    // A middle that was chosen or gone back to stays, also when the open file is in another project.
     const known = this.folder && folders.find(({ uri }) =>
       uri.toString() === this.folder!.uri.toString());
-    const [first] = await read(this.mode === 'entry' ? known : own);
+    const [first] = await read(this.mode === 'entry' || this.isHeld ? known : own);
     const [project] = first ? [first] : await read(known);
     if (project) {
       return project;
@@ -320,11 +356,47 @@ export class GraphView {
       (isBroken ? 'unreadable' : matches[0]);
   }
 
+  /** What a place shows now, or undefined when its entry is gone or has mistakes. */
+  private findPlace(
+    index: ProjectIndex, { choice }: Place, types: readonly string[],
+  ): IndexedEntry | 'project' | undefined {
+    const entry = choice ? this.find(index, choice, types) : 'project';
+    return entry === 'unreadable' ? undefined : entry;
+  }
+
+  /** The nearest place in one direction that shows something else than now. */
+  private findStep(index: ProjectIndex, step: -1 | 1): number | undefined {
+    const types = listCenterTypes(index);
+    const current = this.places[this.placeAt];
+    const shown = current && this.findPlace(index, current, types);
+    for (let at = this.placeAt + step; this.places[at]; at += step) {
+      const found = this.findPlace(index, this.places[at]!, types);
+      if (found && found !== shown) {
+        return at;
+      }
+    }
+    return undefined;
+  }
+
+  /** Remembers a new middle. Like in a browser, it replaces those that were gone back from. */
+  private remember(index: ProjectIndex, middle: IndexedEntry | undefined): void {
+    const place: Place = {
+      mode: this.mode, ...(middle ? { choice: { id: middle.id, path: middle.path } } : {}),
+    };
+    const current = this.places[this.placeAt];
+    if (current && this.findPlace(index, current, listCenterTypes(index)) === (middle ?? 'project')) {
+      this.places[this.placeAt] = place;
+      return;
+    }
+    this.places = [...this.places.slice(0, this.placeAt + 1), place].slice(-MAX_PLACES);
+    this.placeAt = this.places.length - 1;
+  }
+
   private describe(project: Project | undefined): GraphContent {
     const { l10n } = vscode;
     const empty: GraphContent = {
       notice: '', summary: '', message: '', mode: this.mode, center: '', position: '',
-      hasPositions: false, isWide: this.isWide, showsAll: this.showsAll, middle: '', current: '',
+      canGoBack: false, canGoForward: false, hasPositions: false, isWide: this.isWide, showsAll: this.showsAll, middle: '', current: '',
       cards: [], lines: [], broken: [],
     };
     if (!project) {
@@ -341,7 +413,7 @@ export class GraphView {
     const path = this.document &&
       relative(folder.uri.fsPath, this.document.uri.fsPath).replaceAll('\\', '/');
     const own = index.entries.find((entry) => entry.path === path);
-    if (own && centerTypes.includes(own.type ?? '')) {
+    if (own && !this.isHeld && centerTypes.includes(own.type ?? '')) {
       this.followed = { id: own.id, path: own.path };
     }
 
@@ -357,8 +429,14 @@ export class GraphView {
       this.message = l10n.t('The chosen middle no longer exists. The graph follows the open file again.');
       center = this.find(index, this.followed, centerTypes);
     }
+    const middle = this.mode === 'project' || typeof center !== 'object' ? undefined : center;
+    if (middle || this.mode === 'project') {
+      this.remember(index, middle);
+    }
     const common: GraphContent = {
       ...empty, mode: this.mode, message: this.message, hasPositions: positionTypes.length > 0,
+      canGoBack: this.findStep(index, -1) !== undefined,
+      canGoForward: this.findStep(index, 1) !== undefined,
       position: typeof place === 'object' ? getEntryLabel(place) : '',
       center: this.mode !== 'project' && typeof center === 'object' ? getEntryLabel(center) : '',
     };
@@ -370,7 +448,6 @@ export class GraphView {
     }
 
     const getTime = place && createTimeline(index, place);
-    const middle = this.mode === 'project' || typeof center !== 'object' ? undefined : center;
     const graph = buildRelationGraph(index, {
       ...(middle ? { center: middle } : {}), ...(getTime ? { getTime } : {}),
       isWide: this.isWide, showsAll: this.showsAll,
@@ -472,6 +549,12 @@ export class GraphView {
       case 'mode':
         await (text === 'entry' ? this.pick('center')
           : this.setMode(text === 'project' ? 'project' : 'follow'));
+        break;
+      case 'back':
+        await this.go(-1);
+        break;
+      case 'forward':
+        await this.go(1);
         break;
       case 'pickPosition':
         await this.pick('position');

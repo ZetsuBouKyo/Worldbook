@@ -34,6 +34,9 @@ export interface GraphContent {
   /** Names of the middle and the story position, or empty. */
   center: string;
   position: string;
+  /** Whether another middle was shown before or after this one. */
+  canGoBack: boolean;
+  canGoForward: boolean;
   /** Whether the project has a type that can be a story position. */
   hasPositions: boolean;
   isWide: boolean;
@@ -67,12 +70,19 @@ select { padding: 2px 4px; color: var(--vscode-dropdown-foreground);
   background: var(--vscode-button-secondaryBackground); max-width: 220px; overflow: hidden;
   white-space: nowrap; text-overflow: ellipsis; }
 .button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+.step { display: flex; padding: 3px 5px; }
+.step svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3;
+  stroke-linecap: round; stroke-linejoin: round; }
+.step[aria-disabled=true] { opacity: 0.4; cursor: default; }
 #summary, #message { flex-basis: 100%; margin: 0; }
 #summary, .note, .type { color: var(--vscode-descriptionForeground); }
 #view, #notice { flex: 1; min-height: 0; margin: 0; }
-#view { overflow: auto; }
+#view { overflow: auto; container-type: size; cursor: grab; }
+#view.dragging, #view.dragging * { cursor: grabbing; }
+/* With half a view of free space on each side, any part of the graph can be dragged to the center. */
+#space { width: max-content; padding: 50cqh 50cqw; }
 #notice { padding: 16px; color: var(--vscode-descriptionForeground); }
-#graph { position: relative; }
+#graph { position: relative; user-select: none; }
 #graph svg { position: absolute; inset: 0; }
 .line { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.5; }
 .dashed .line { stroke-dasharray: 6 4; }
@@ -122,7 +132,7 @@ button:focus-visible, select:focus-visible, summary:focus-visible, #view:focus-v
 
 const SCRIPT = `
 const vscode = acquireVsCodeApi();
-const ids = ['mode', 'middle', 'position', 'noPosition', 'wide', 'all', 'allLabel', 'positionGroup',
+const ids = ['back', 'forward', 'mode', 'middle', 'position', 'noPosition', 'wide', 'all', 'allLabel', 'positionGroup',
   'summary', 'message', 'view', 'graph', 'notice', 'pane', 'details', 'list', 'listTitle', 'rows',
   'broken', 'brokenTitle', 'brokenRows', 'smaller', 'larger', 'fit', 'zoom'];
 const page = Object.fromEntries(ids.map((id) => [id, document.getElementById(id)]));
@@ -280,31 +290,38 @@ function mark({ current, details }) {
     row.toggleAttribute('aria-current', row.dataset.line === details?.line && !!details?.line));
 }
 
-function setZoom(zoom) {
-  // Keep the middle of the visible part in place.
+/** Keeps one point in place, given by its distance from the center of the view. */
+function setZoom(zoom, fromX = 0, fromY = 0) {
+  // The free space around the graph makes the scroll position the point at the center of the view.
   const { view, graph } = page;
   const next = Math.min(2, Math.max(0.2, zoom));
-  const x = (view.scrollLeft + view.clientWidth / 2) / saved.zoom;
-  const y = (view.scrollTop + view.clientHeight / 2) / saved.zoom;
+  const x = (view.scrollLeft + fromX) / saved.zoom;
+  const y = (view.scrollTop + fromY) / saved.zoom;
   saved.zoom = next;
   graph.style.zoom = next;
   page.zoom.textContent = Math.round(next * 100) + '%';
-  view.scrollLeft = x * next - view.clientWidth / 2;
-  view.scrollTop = y * next - view.clientHeight / 2;
+  view.scrollLeft = x * next - fromX;
+  view.scrollTop = y * next - fromY;
   save();
 }
 
+/** Shows the whole graph if it fits, or else as much of it as possible around the middle. */
 function showMiddle({ layout, cards, middle }) {
   const place = layout?.cards.find(({ path }) => path === (middle || cards[0].path));
+  const center = (at, size, room) => size <= room
+    ? size / 2 : Math.min(size - room / 2, Math.max(room / 2, at));
   if (place) {
-    page.view.scrollLeft = place.x * saved.zoom - page.view.clientWidth / 2;
-    page.view.scrollTop = place.y * saved.zoom - page.view.clientHeight / 2;
+    const { view } = page;
+    view.scrollLeft = center(place.x * saved.zoom, layout.width * saved.zoom, view.clientWidth);
+    view.scrollTop = center(place.y * saved.zoom, layout.height * saved.zoom, view.clientHeight);
   }
 }
 
 window.addEventListener('message', (event) => {
   data = event.data;
   const { mode, center, position, hasPositions, layout, lines, broken, notice } = data;
+  page.back.setAttribute('aria-disabled', !data.canGoBack);
+  page.forward.setAttribute('aria-disabled', !data.canGoForward);
   page.mode.value = mode;
   page.middle.hidden = mode === 'project';
   page.middle.textContent = center || texts.choose;
@@ -369,6 +386,65 @@ page.view.addEventListener('scroll', () => {
     save();
   }
 });
+page.view.addEventListener('wheel', (event) => {
+  // With Shift or sideways, the wheel still scrolls.
+  if (event.shiftKey || !event.deltaY) {
+    return;
+  }
+  event.preventDefault();
+  const { left, top } = page.view.getBoundingClientRect();
+  const turn = Math.min(100, Math.max(-100, event.deltaY));
+  setZoom(saved.zoom * 1.2 ** (-turn / 100), event.clientX - left - page.view.clientWidth / 2,
+    event.clientY - top - page.view.clientHeight / 2);
+}, { passive: false });
+
+let drag;
+page.view.addEventListener('pointerdown', (event) => {
+  const { view } = page;
+  const { left, top } = view.getBoundingClientRect();
+  // Touch already scrolls, and the scroll bars belong to the view as well.
+  if (event.button || event.pointerType === 'touch' ||
+    event.clientX - left >= view.clientWidth || event.clientY - top >= view.clientHeight) {
+    return;
+  }
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY,
+    left: view.scrollLeft, top: view.scrollTop, isMoving: false };
+});
+page.view.addEventListener('pointermove', (event) => {
+  if (drag?.id !== event.pointerId) {
+    return;
+  }
+  if (!(event.buttons & 1)) {
+    // The button was released outside before the drag began.
+    drag = undefined;
+    return;
+  }
+  const [x, y] = [event.clientX - drag.x, event.clientY - drag.y];
+  if (!drag.isMoving && Math.hypot(x, y) > 4) {
+    drag.isMoving = true;
+    page.view.setPointerCapture(event.pointerId);
+    page.view.classList.add('dragging');
+  }
+  if (drag.isMoving) {
+    page.view.scrollLeft = drag.left - x;
+    page.view.scrollTop = drag.top - y;
+  }
+});
+const endDrag = () => {
+  page.view.classList.remove('dragging');
+  // The click that ends a drag comes right after this.
+  setTimeout(() => { drag = undefined; });
+};
+page.view.addEventListener('pointerup', endDrag);
+page.view.addEventListener('pointercancel', endDrag);
+page.view.addEventListener('click', (event) => {
+  // A drag that starts on a card or line must not select it.
+  if (drag?.isMoving) {
+    event.stopPropagation();
+  }
+}, true);
+page.back.addEventListener('click', () => send('back'));
+page.forward.addEventListener('click', () => send('forward'));
 page.mode.addEventListener('change', () => send('mode', page.mode.value));
 page.middle.addEventListener('click', () => send('mode', 'entry'));
 page.position.addEventListener('click', () => send('pickPosition'));
@@ -381,6 +457,7 @@ page.fit.addEventListener('click', () => {
   if (data?.layout) {
     setZoom(Math.min(1, page.view.clientWidth / data.layout.width,
       page.view.clientHeight / data.layout.height));
+    showMiddle(data);
   }
 });
 page.list.open = saved.isListOpen;
@@ -409,6 +486,10 @@ export function renderGraphPage(nonce: string): string {
     `<button type="button" class="button" id="${id}"` +
     (title ? ` title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"` : '') +
     `>${escapeHtml(text)}</button>`;
+  const step = (id: string, text: string, shape: string) =>
+    `<button type="button" class="button step" id="${id}" aria-disabled="true" ` +
+    `title="${escapeHtml(text)}" aria-label="${escapeHtml(text)}">` +
+    `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${shape}"/></svg></button>`;
   const check = (id: string, text: string) =>
     `<label id="${id}Label"><input type="checkbox" id="${id}">${escapeHtml(text)}</label>`;
   const option = (value: string, text: string) =>
@@ -418,6 +499,8 @@ export function renderGraphPage(nonce: string): string {
   return `<!DOCTYPE html><html lang="${escapeHtml(vscode.env.language)}"><head>` +
     `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">` +
     `<style nonce="${nonce}">${STYLE}</style></head><body ${data}><div id="bar">` +
+    '<span class="group">' + step('back', l10n.t('Previous middle'), 'M13 8H3M7 4L3 8l4 4') +
+    step('forward', l10n.t('Next middle'), 'M3 8h10M9 4l4 4-4 4') + '</span>' +
     `<label>${escapeHtml(l10n.t('Middle'))}<select id="mode">` +
     option('follow', l10n.t('The open file')) + option('entry', l10n.t('Chosen entry')) +
     option('project', l10n.t('Whole project')) + '</select></label>' + button('middle', '') +
@@ -428,7 +511,7 @@ export function renderGraphPage(nonce: string): string {
     '<span class="group">' + button('smaller', '−', l10n.t('Zoom out')) + '<span id="zoom">100%</span>' +
     button('larger', '+', l10n.t('Zoom in')) + button('fit', l10n.t('Fit')) + '</span>' +
     '<p id="message" role="status" hidden></p><p id="summary" role="status"></p></div>' +
-    '<div id="view" tabindex="0" hidden><div id="graph"></div></div><p id="notice" hidden></p>' +
+    '<div id="view" tabindex="0" hidden><div id="space"><div id="graph"></div></div></div><p id="notice" hidden></p>' +
     '<div id="pane" hidden><div id="details"></div>' + fold('list', 'rows') +
     fold('broken', 'brokenRows') + '</div>' +
     `<script nonce="${nonce}">${SCRIPT}</script></body></html>`;

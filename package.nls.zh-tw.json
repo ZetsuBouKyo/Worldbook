@@ -14,6 +14,8 @@
   "previewEntry": "預覽條目",
   "showTimeline": "顯示事件時間線",
   "showRelationGraph": "顯示關係圖",
+  "graphBack": "關係圖的上一個中心",
+  "graphForward": "關係圖的下一個中心",
   "loadOnlineImages": "在條目預覽中載入 `https` 網路圖片。開啟後，圖片所在的伺服器會得知你的 IP 位址與開啟時間。只能在使用者設定開啟，專案設定無效。",
   "outlineScrollsEditor": "在預覽的大綱點選標題時，同時捲動編輯畫面。預覽的內文折疊時，一律捲動編輯畫面。",
   "createCharacter": "從一句話建立人物",

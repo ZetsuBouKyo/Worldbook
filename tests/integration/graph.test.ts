@@ -79,8 +79,32 @@ export async function run(): Promise<void> {
   // An entry that cannot be in the middle changes nothing.
   strictEqual((await graph.setCenter(TRUST))!.middle, GUILD);
 
+  // Going back shows the earlier middles, although another file is open.
+  const show = ({ mode, middle, canGoBack, canGoForward }: GraphContent) =>
+    [mode, middle, canGoBack, canGoForward];
+  deepStrictEqual(show(await until(() => true, 'the graph is closed')), ['entry', GUILD, true, false]);
+  deepStrictEqual(show((await graph.go(-1))!), ['follow', CHAPTER, true, true]);
+  deepStrictEqual(show((await graph.go(-1))!), ['follow', NORTH, true, true]);
+  await vscode.commands.executeCommand('worldbook.graphBack');
+  deepStrictEqual(show(await until(() => true, 'the graph is closed')), ['follow', KEEPER, false, true]);
+  strictEqual((await graph.go(-1))!.middle, KEEPER);
+  for (const path of [NORTH, CHAPTER, GUILD]) {
+    await vscode.commands.executeCommand('worldbook.graphForward');
+    strictEqual((await until(() => true, 'the graph is closed')).middle, path);
+  }
+  // A new middle replaces those that were gone back from, and opening a file is followed again.
+  await graph.go(-1);
+  await open(KEEPER);
+  const again = await until(({ middle }) => middle === KEEPER, 'the graph did not follow after going back');
+  deepStrictEqual(show(again), ['follow', KEEPER, true, false]);
+  strictEqual((await graph.go(-1))!.middle, CHAPTER);
+  await open(SISTER);
+  await until(({ middle }) => middle === SISTER, 'the graph did not follow after going back');
+
   const whole = (await graph.setMode('project'))!;
   deepStrictEqual([count(whole), whole.middle, whole.current], [[9, 10], '', SISTER]);
+  strictEqual((await graph.go(-1))!.middle, SISTER);
+  deepStrictEqual(show((await graph.go(1))!), ['project', '', true, false]);
   match(whole.summary, /^Characters: 9 · Lines: 10 · Characters without a line: 1$/);
 
   // Details follow the selection, and name the state at the story position.
@@ -125,6 +149,8 @@ export async function run(): Promise<void> {
   restore.forEach(([path]) => rmSync(path));
   const dropped = await until(({ mode, position }) => mode === 'follow' && !position, 'the choices were not dropped');
   match(dropped.message, /no longer exists/);
+  // Deleted entries are skipped.
+  strictEqual((await graph.go(-1))!.middle === GUILD, false);
   strictEqual((await graph.setMode('follow'))!.message, '');
   restore.forEach(([path, text]) => writeFileSync(path, text));
 

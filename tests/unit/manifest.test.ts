@@ -5,11 +5,12 @@ import { test } from 'node:test';
 interface Manifest {
   contributes: {
     commands: { command: string; icon?: string }[];
+    keybindings: { command: string; win?: string; linux?: string; when?: string }[];
     menus: Record<string, { command: string; when?: string; group?: string }[]>;
   };
 }
 
-const { commands, menus } =
+const { commands, keybindings, menus } =
   (JSON.parse(readFileSync('package.json', 'utf8')) as Manifest).contributes;
 
 test('buttons in view titles have an icon', () => {
@@ -45,4 +46,14 @@ test('a proposal can be saved from the list, also when it already has some', () 
   // The link in the empty list disappears with the first proposal.
   strictEqual(menus['view/title']!.some(({ command, when }) =>
     command === 'worldbook.saveProposal' && when === 'view == worldbook.proposals'), true);
+});
+
+test('keys for the graph work only there, and are given for Windows as well', () => {
+  deepStrictEqual(keybindings.map(({ command, win }) => [command, win]),
+    [['worldbook.graphBack', 'alt+left'], ['worldbook.graphForward', 'alt+right']]);
+  for (const { command, linux, when } of keybindings) {
+    // Without a key for Windows, VS Code uses the one for Linux there.
+    ok(linux, command);
+    strictEqual(when, "activeWebviewPanelId == 'worldbook.relationGraph'");
+  }
 });
