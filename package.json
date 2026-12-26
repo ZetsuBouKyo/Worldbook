@@ -4,6 +4,7 @@
   "description": "%description%",
   "version": "1.1.0",
   "publisher": "worldbook-local",
+  "license": "MIT",
   "private": true,
   "packageManager": "npm@11.6.2",
   "engines": {
