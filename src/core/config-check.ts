@@ -25,8 +25,9 @@ const NUMBER = ['label', 'min', 'max'];
 const SETTINGS: Readonly<Record<string, readonly string[]>> = {
   '': [
     'schema_version', 'project_id', 'language', 'name_field', 'search_fields', 'exclude',
-    'ignore_references', 'context', 'types',
+    'ignore_references', 'unique_fields', 'context', 'types',
   ],
+  'unique_fields.*': ['field', 'types'],
   context: ['depth', 'modes'],
   'context.modes.*': [
     'label', 'description', 'priority_types', 'depth', 'max_entries', 'max_tokens', 'instruction',

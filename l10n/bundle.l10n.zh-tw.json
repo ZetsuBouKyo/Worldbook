@@ -73,6 +73,7 @@
   "Worldbook could not parse this entry.": "世界書無法解析這份條目。",
   "Worldbook could not open this file. Check its permissions.": "世界書無法開啟這個檔案，請檢查權限。",
   "The ID \"{0}\" is used by more than one entry.": "有多份條目使用同一個 ID「{0}」。",
+  "The value \"{0}\" of \"{1}\" is also used by: {2}": "「{1}」的值「{0}」與其他條目重複：{2}",
   "No entry in this project has the ID \"{0}\".": "此專案沒有 ID 為「{0}」的條目。",
   "No entry has the ID \"{0}\". Links need an entry ID, not a name. If the entry is not written yet, you can leave this for later.": "找不到 ID 為「{0}」的條目。連結須使用條目 ID，不能用名稱。若尚未建檔，可稍後補上。",
   "The entry \"{0}\" has no heading \"{1}\". The link opens the start of the entry.": "條目「{0}」沒有標題為「{1}」的章節，連結會開啟條目開頭。",

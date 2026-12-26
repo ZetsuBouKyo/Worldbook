@@ -82,6 +82,12 @@ export interface CustomMode {
   instruction?: string;
 }
 
+/** A front matter key whose values must differ between all entries of the types. */
+export interface UniqueField {
+  field: string;
+  types: string[];
+}
+
 export interface ProjectConfig {
   projectId: string;
   language: string;
@@ -91,6 +97,7 @@ export interface ProjectConfig {
   exclude: string[];
   /** Front matter keys, at any depth, whose IDs do not express a relation. */
   ignoredReferences: string[];
+  uniqueFields: UniqueField[];
   /** Layers of relations that background follows. Modes left out keep the built-in number. */
   contextDepth: Partial<Record<ContextMode, number>>;
   /** Writing modes of this project, in the order of the file. */
@@ -359,6 +366,30 @@ function contextModes(value: unknown, types: readonly EntryType[]): CustomMode[]
     });
 }
 
+function uniqueFields(value: unknown, types: readonly EntryType[]): UniqueField[] {
+  return list(value, 'unique_fields').map((item, position) => {
+    const name = 'unique_fields[' + position + ']';
+    const data = mapping(item, name);
+    const field = text(data.field, name + '.field');
+    if (field.includes('.') || RESERVED_FIELDS.includes(field)) {
+      throw new ConfigError(name + '.field', field.includes('.') ? 'nested' : 'taken');
+    }
+    const keys = list(data.types, name + '.types').map((type, index) => {
+      const place = name + '.types[' + index + ']';
+      const key = text(type, place);
+      if (!types.some((candidate) => candidate.key === key)) {
+        throw new ConfigError(place, 'target-unknown');
+      }
+      return key;
+    });
+    // Without a type, the rule would silently check nothing.
+    if (!keys.length) {
+      throw new ConfigError(name + '.types');
+    }
+    return { field, types: [...new Set(keys)] };
+  });
+}
+
 // Use portable project-relative paths, including when reading Windows projects elsewhere.
 function relativePath(value: unknown, field: string): string {
   const path = text(value, field);
@@ -498,6 +529,7 @@ function readConfig(doc: Document.Parsed): Omit<ProjectConfig, 'warnings'> {
       PROPOSAL_DIRECTORY, ...exclude.map((path) => relativePath(path, 'exclude')),
     ])],
     ignoredReferences,
+    uniqueFields: uniqueFields(data.unique_fields, types),
     contextDepth: contextDepth(data.context),
     contextModes: contextModes(data.context, types),
     types,

@@ -113,6 +113,50 @@ types:
   deepStrictEqual(buildProjectIndex('root', config, files.reverse()), index);
 });
 
+test('reports equal values only within the types of a rule', () => {
+  const config = parseProjectConfig(`schema_version: 1
+project_id: orbit-test
+language: en
+name_field: title
+unique_fields:
+  - {field: code, types: [star, moon]}
+  - {field: code, types: [star]}
+  - {field: code, types: [ship]}
+types:
+  star: {label: Star, prefix: str, directory: stars}
+  moon: {label: Moon, prefix: mon, directory: moons}
+  ship: {label: Ship, prefix: shp, directory: ships}
+  crew: {label: Crew, prefix: crw, directory: crews}
+`);
+  const build = (files: Record<string, string>) => buildProjectIndex('root', config,
+    Object.entries(files).map(([path, fields]) => {
+      const [type, id] = path.split('/') as [string, string];
+      return parseEntryFile({ path, text: `---\nid: ${id.split('.')[0]}\ntype: ${type}\n${fields}\n---\n` }, config);
+    }));
+  const index = build({
+    'star/s1': 'title: Vega\ncode: vega', 'star/s2': 'title: Copy\ncode: " Vega "',
+    'moon/m1': 'code: VEGA',
+    // Other types, and types without a rule, may use the value again.
+    'ship/h1': 'code: vega', 'crew/c1': 'code: vega', 'crew/c2': 'code: vega',
+    // Empty values and lists are not compared, numbers are.
+    'star/e1': 'code:', 'star/e2': 'code: ""', 'star/e3': 'title: None',
+    'star/l1': 'code: [a]', 'star/l2': 'code: [a]',
+    'ship/n1': 'code: 7', 'ship/n2': 'code: "7"',
+  });
+  deepStrictEqual(problems(index), [
+    ['moon/m1', 'field-repeated:4:7'],
+    ['ship/n1', 'field-repeated:4:7'], ['ship/n2', 'field-repeated:4:7'],
+    ['star/s1', 'field-repeated:5:7'], ['star/s2', 'field-repeated:5:7'],
+  ]);
+  deepStrictEqual(index.problems.find(({ path }) => path === 'star/s1')!.diagnostics, [{
+    code: 'field-repeated', field: 'code', value: 'vega', line: 5, column: 7, names: ['m1', 'Copy'],
+    related: [{ path: 'moon/m1', line: 4, column: 7 }, { path: 'star/s2', line: 5, column: 7 }],
+  }]);
+  // A copied file only reports its ID, because the fields are equal for the same reason.
+  deepStrictEqual(problems(build({ 'star/s1.a': 'code: x', 'star/s1.b': 'code: x' })),
+    [['star/s1.a', 'duplicate-id:2:5'], ['star/s1.b', 'duplicate-id:2:5']]);
+});
+
 test('scans only configured content and does not follow links', async (t) => {
   const [root, outside] = await copies(t, 'fog-harbor', 'star-harbor') as [string, string];
   const config = join(root, '.worldbook/config.yaml');

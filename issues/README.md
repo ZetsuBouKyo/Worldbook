@@ -41,12 +41,6 @@
 |---|---|---|
 | [U7](U07-change-entry-type.md) | 轉換條目類型 | |
 
-### 識別與檢查
-
-| 編號 | 問題 | 優先 |
-|---|---|---|
-| [U9](U09-unique-custom-fields.md) | 自訂識別欄位的重複檢查 | |
-
 ### 瀏覽與檢視
 
 | 編號 | 問題 | 優先 |
@@ -89,6 +83,7 @@
 | [U28](U28-custom-modes.md) | 自訂創作模式 | `decided` | 寫在設定檔的 `context.modes`，內建維持三種，任務為 [K1～K3](../tasks/K.md) |
 | [U34](U34-entry-queries.md) | 用查詢條列條目 | `decided` | 支援 Dataview 查詢語法的子集，顯示在 Markdown 預覽，任務為 [L1～L4](../tasks/L.md) |
 | [U35](U35-multiple-writing-tasks.md) | 管理多個創作任務 | `decided` | 任務屬於檔案，一個檔案可有多個，存在 `.worldbook/`，任務為 [M1～M4](../tasks/M.md) |
+| [U9](U09-unique-custom-fields.md) | 自訂識別欄位的重複檢查 | `decided` | 在設定檔逐條列出欄位與類型，重複時警告，任務為 [N1～N3](../tasks/N.md) |
 
 ## 改用 GitHub Issues 時
 

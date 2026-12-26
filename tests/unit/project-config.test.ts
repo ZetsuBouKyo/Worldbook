@@ -78,6 +78,27 @@ test('reads the modes of the project, and says what is wrong with one', () => {
   reject(withMode('{label: a}', '¦my mode'), 'context.modes.my mode', 'prefix');
 });
 
+test('reads the fields whose values must be unique', () => {
+  const lines = source.replace(/\r\n/g, '\n');
+  const rules = (text: string) => lines + 'unique_fields:\n  - ' + text + '\n';
+  deepStrictEqual(parseProjectConfig(lines).uniqueFields, []);
+  const config = parseProjectConfig(rules('{field: code, types: [event, fact, event]}'));
+  deepStrictEqual(config.uniqueFields, [{ field: 'code', types: ['event', 'fact'] }]);
+  deepStrictEqual(config.warnings, []);
+  deepStrictEqual(parseProjectConfig(rules('{field: code, types: [event], tpes: 1}')).warnings.map(
+    ({ name, other }) => [name, other]), [['tpes', 'types']]);
+
+  const name = 'unique_fields[0]';
+  reject(lines + '¦unique_fields: code\n', 'unique_fields', 'list');
+  reject(rules('¦code'), name, 'mapping');
+  reject(rules('{¦types: [event]}'), name + '.field', 'missing');
+  reject(rules('{¦field: names.code, types: [event]}'), name + '.field', 'nested');
+  reject(rules('{¦field: id, types: [event]}'), name + '.field', 'taken');
+  reject(rules('{¦field: code}'), name + '.types', 'missing');
+  reject(rules('{field: code, ¦types: []}'), name + '.types', 'missing');
+  reject(rules('{field: code, types: [event, ¦planet]}'), name + '.types[1]', 'target-unknown');
+});
+
 /** Marks the place with `¦` before it, and checks that the message points there. */
 function reject(marked: string, field: string, reason: string, others: string[] = []): void {
   const offset = marked.indexOf('¦');

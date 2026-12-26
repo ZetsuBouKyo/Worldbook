@@ -97,6 +97,13 @@ export interface SearchName {
   value: string;
 }
 
+/** Text or number that the configuration wants to be unique. */
+export interface UniqueValue extends SourcePosition {
+  /** Front matter key, as listed in `unique_fields`. */
+  field: string;
+  value: string;
+}
+
 export interface ParsedEntry {
   id: string;
   idPosition: SourcePosition;
@@ -110,6 +117,8 @@ export interface ParsedEntry {
   formerNames: string[];
   /** Filled values of the project's `search_fields`. They never match in text on their own. */
   searchNames: SearchName[];
+  /** Filled values of the `unique_fields` that apply to this type. */
+  uniqueValues: UniqueValue[];
   keywords: string[];
   /** Words for filtering only. They never match in text. */
   tags: string[];
@@ -316,6 +325,13 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
     const value = reader.text(key);
     return value === undefined ? [] : [{ key, value }];
   });
+  const uniqueKeys = new Set(config.uniqueFields
+    .filter(({ types }) => type !== undefined && types.includes(type)).map(({ field }) => field));
+  const uniqueValues = [...uniqueKeys].flatMap((field) => {
+    const value = fields[field];
+    const text = ['string', 'number'].includes(typeof value) ? String(value).trim() : '';
+    return text ? [{ field, value: text, ...reader.locate([field]) }] : [];
+  });
   const keywords = names('keywords');
   const visibility = reader.choice('visibility', VISIBILITIES) ?? 'author';
   const isUseSet = ![undefined, null, ''].includes(fields.external_use as string | undefined);
@@ -361,6 +377,7 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
       aliases,
       formerNames,
       searchNames,
+      uniqueValues,
       keywords,
       tags: reader.tags(),
       visibility,

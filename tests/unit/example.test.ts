@@ -287,6 +287,22 @@ test('the two writing tasks of the example chapter are valid and differ as descr
   ok(!check!.text.includes('重逢寫成') && check!.text.includes('只檢查守夜與收燈的規矩。'));
 });
 
+test('the steps of the example about unique fields give the described results', async () => {
+  const { config, entries } = (await new ProjectIndexes().get('examples/clock-tower'))!;
+  const check = (change: (path: string, text: string) => string) =>
+    buildProjectIndex('root', config, entries.map(({ path }) => parseEntryFile({
+      path, text: change(path, readFileSync(join('examples/clock-tower', path), 'utf8')),
+    }, config))).problems.map(({ path, diagnostics }) =>
+      [entries.find((entry) => entry.path === path)!.name,
+        ...diagnostics.map(({ code, names }) => [code, names])]);
+  deepStrictEqual(check((_, text) => text), []);
+  deepStrictEqual(check((_, text) => text.replace('clock_mender', 'Lamp_Seller')), [
+    ['賣燈人', ['field-repeated', ['修鐘人']]], ['修鐘人', ['field-repeated', ['賣燈人']]],
+  ]);
+  // The rule only names characters, so a country may share the value.
+  deepStrictEqual(check((_, text) => text.replace('clock_town', 'lamp_seller')), []);
+});
+
 test('the steps of the example about its own modes give the described results', async () => {
   const index = (await new ProjectIndexes().get('examples/clock-tower'))!;
   const { path } = index.entries.find(({ name }) => name === '賣燈人')!;

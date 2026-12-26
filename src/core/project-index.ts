@@ -1,7 +1,7 @@
 import { isGeneratedId } from './entry';
 import { parseEntry } from './entry-parser';
 import type {
-  EntryDiagnostic, EntryParseResult, ParsedEntry, SourcePosition, UndeclaredValue,
+  EntryDiagnostic, EntryParseResult, ParsedEntry, SourcePosition, UndeclaredValue, UniqueValue,
 } from './entry-parser';
 import { findSection } from './headings';
 import { listRecordIds } from './knowledge-fields';
@@ -27,6 +27,8 @@ export interface IndexedEntry extends ParsedEntry {
 export type ProjectDiagnosticCode =
   | EntryDiagnostic['code']
   | 'duplicate-id'
+  /** Another entry has the same value in a field listed in `unique_fields`. */
+  | 'field-repeated'
   | 'reference-missing'
   | 'reference-type-mismatch'
   /** A scene names a heading that the text does not have, or has more than once. */
@@ -61,6 +63,8 @@ export interface ProjectDiagnostic extends Omit<EntryDiagnostic, 'code'> {
   code: ProjectDiagnosticCode;
   /** ID that is duplicated or cannot be resolved. */
   id?: string;
+  /** Value that other entries use as well. */
+  value?: string;
   /** Heading that was not found. The position points to it instead of the ID. */
   section?: string;
   /** Names of the entries that the message talks about, in order. */
@@ -210,6 +214,53 @@ function checkRelations(
   return diagnostics;
 }
 
+/** Finds equal values of `unique_fields`. File names on Windows ignore case, so this does too. */
+function findRepeatedValues(
+  entries: readonly IndexedEntry[],
+  config: ProjectConfig,
+): Map<IndexedEntry, ProjectDiagnostic[]> {
+  // Rules may overlap, so collect the other entries before reporting each field once.
+  const found = new Map<IndexedEntry, Map<UniqueValue, Set<IndexedEntry>>>();
+  for (const { field, types } of config.uniqueFields) {
+    const groups = new Map<string, { entry: IndexedEntry; unique: UniqueValue }[]>();
+    for (const entry of entries) {
+      const unique = entry.type !== undefined && types.includes(entry.type)
+        ? entry.uniqueValues.find((candidate) => candidate.field === field)
+        : undefined;
+      if (unique) {
+        const key = unique.value.toLowerCase();
+        const group = groups.get(key);
+        if (group) {
+          group.push({ entry, unique });
+        } else {
+          groups.set(key, [{ entry, unique }]);
+        }
+      }
+    }
+    for (const group of groups.values()) {
+      for (const { entry, unique } of group) {
+        for (const { entry: other } of group) {
+          // A copied file already reports its ID.
+          if (other.id !== entry.id) {
+            const values = found.get(entry) ?? new Map<UniqueValue, Set<IndexedEntry>>();
+            found.set(entry, values);
+            values.set(unique, (values.get(unique) ?? new Set()).add(other));
+          }
+        }
+      }
+    }
+  }
+  return new Map([...found].map(([entry, values]) => [entry, [...values].map(
+    ([{ field, value, line, column }, others]) => ({
+      code: 'field-repeated' as const, field, value, line, column,
+      names: [...others].map(({ name }) => name),
+      related: [...others].map(({ path, uniqueValues }) => {
+        const place = uniqueValues.find((candidate) => candidate.field === field)!;
+        return { path, line: place.line, column: place.column };
+      }),
+    }))]));
+}
+
 export function buildProjectIndex(
   root: string,
   config: ProjectConfig,
@@ -235,10 +286,13 @@ export function buildProjectIndex(
     }
     return { file, entry };
   });
+  const repeated = findRepeatedValues(entries, config);
   const problems: FileProblem[] = [];
   for (const { file, entry } of indexed) {
     const related = entry ? checkRelations(entry, config, entriesById, unidentified) : [];
-    const diagnostics = [...file.diagnostics, ...related];
+    const diagnostics = [
+      ...file.diagnostics, ...related, ...(entry && repeated.get(entry) || []),
+    ];
     if (diagnostics.length) {
       problems.push({ path: file.path, diagnostics });
     }

@@ -14,7 +14,7 @@ const WARNINGS: readonly ProjectDiagnostic['code'][] = [
   'reference-missing', 'reference-type-mismatch', 'link-missing',
   'requirement-unpresented', 'requirement-uncertain',
   'number-out-of-range', 'number-undeclared', 'initial-number-repeated', 'attitude-repeated',
-  'shared-number-repeated',
+  'shared-number-repeated', 'field-repeated',
 ];
 
 const NOTES: readonly ProjectDiagnostic['code'][] = [
@@ -25,7 +25,8 @@ const NOTES: readonly ProjectDiagnostic['code'][] = [
 
 function describe(diagnostic: ProjectDiagnostic): string {
   const { l10n } = vscode;
-  const { code, field = '', id = '', section = '', target = '', yamlCode = '', names = [] } = diagnostic;
+  const { code, field = '', id = '', section = '', target = '', yamlCode = '', names = [], value = '' } =
+    diagnostic;
   switch (code) {
     case 'front-matter-missing':
       return l10n.t('This file has no YAML front matter, so it is not indexed.');
@@ -60,6 +61,8 @@ function describe(diagnostic: ProjectDiagnostic): string {
       return l10n.t('Worldbook could not open this file. Check its permissions.');
     case 'duplicate-id':
       return l10n.t('The ID "{0}" is used by more than one entry.', id);
+    case 'field-repeated':
+      return l10n.t('The value "{0}" of "{1}" is also used by: {2}', value, field, names.join(', '));
     case 'reference-missing':
     case 'field-id-unresolved':
     case 'link-missing':
@@ -128,7 +131,7 @@ function toWarning(warning: ConfigWarning): vscode.Diagnostic {
 function toDiagnostic(root: string, problem: ProjectDiagnostic): vscode.Diagnostic {
   const start = new vscode.Position(problem.line - 1, problem.column - 1);
   const result = new vscode.Diagnostic(
-    new vscode.Range(start, start.translate(0, (problem.section ?? problem.id)?.length ?? 0)),
+    new vscode.Range(start, start.translate(0, (problem.section ?? problem.value ?? problem.id)?.length ?? 0)),
     describe(problem),
     getSeverity(problem.code),
   );

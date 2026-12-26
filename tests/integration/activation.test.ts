@@ -100,6 +100,21 @@ async function checkLiveDiagnostics(root: string, actor: CreatedEntry): Promise<
 
   const config = join(root, '.worldbook/config.yaml');
   const source = readFileSync(config, 'utf8');
+  const codes = ['one', 'two'].map((name) => join(root, 'notes/lore/facts', name + '.md'));
+  codes.forEach((file, order) => writeFileSync(file,
+    `---\nid: fct_${order}\ntype: fact\ncode: signal\n---\n`));
+  writeFileSync(config, source + '\nunique_fields:\n  - {field: code, types: [fact]}\n');
+  await expectProblems(root, {
+    'notes/lore/facts/one.md': ['field-repeated'], 'notes/lore/facts/two.md': ['field-repeated'],
+  });
+  const [repeated] = vscode.languages.getDiagnostics(vscode.Uri.file(codes[0]!));
+  strictEqual(repeated!.severity, vscode.DiagnosticSeverity.Warning);
+  deepStrictEqual(repeated!.range, new vscode.Range(3, 6, 3, 12));
+  strictEqual(repeated!.relatedInformation?.[0]?.message, 'notes/lore/facts/two.md');
+  match(repeated!.message, vscode.env.language === 'zh-tw' ? /^「code」的值「signal」/ : /"signal" of "code"/);
+  codes.forEach((file) => rmSync(file));
+  writeFileSync(config, source);
+  await expectProblems(root, {});
   writeFileSync(config, 'types: [');
   await expectProblems(root, { '.worldbook/config.yaml': ['project-unavailable'] });
   writeFileSync(config, source.replace(/^    prefix: chr$/m, '    prefix: c/r\n    templte: a.md'));
