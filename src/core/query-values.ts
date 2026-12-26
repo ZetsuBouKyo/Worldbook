@@ -8,12 +8,65 @@ export class QueryDate {
 
 /** Stands for the entry itself, so that the page can link to it. */
 export class QueryLink {
-  constructor(readonly entry: IndexedEntry) {}
+  /** `label` is shown instead of the name. */
+  constructor(readonly entry: IndexedEntry, readonly label?: string) {}
 }
 
+type QueryObject = { [key: string]: QueryValue };
+
 export type QueryValue =
-  | null | boolean | number | string | QueryDate | QueryLink
-  | QueryValue[] | { [key: string]: QueryValue };
+  | null | boolean | number | string | QueryDate | QueryLink | QueryRecord
+  | QueryValue[] | QueryObject;
+
+/** What queries can read by name: an entry or a group of them, with the values added on the way. */
+export class QueryRecord {
+  constructor(
+    /** Undefined for a group. */
+    readonly entry: IndexedEntry | undefined,
+    /** Values with these names hide the fields of the entry. */
+    private readonly added: ReadonlyMap<string, QueryValue> = new Map(),
+  ) {}
+
+  has(name: string): boolean {
+    return this.added.has(name);
+  }
+
+  add(name: string, value: QueryValue): QueryRecord {
+    return new QueryRecord(this.entry, new Map(this.added).set(name, value));
+  }
+
+  /** Fields can also be written in lower case and with `-` for spaces, as in Dataview. */
+  read(name: string): QueryValue {
+    const added = this.added.get(name);
+    if (added !== undefined) {
+      return added;
+    }
+    if (!this.entry) {
+      return null;
+    }
+    const { fields, path } = this.entry;
+    if (name === 'file') {
+      return {
+        name: path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, ''),
+        path,
+        link: new QueryLink(this.entry),
+      };
+    }
+    const simplify = (key: string) => key.trim().toLowerCase().replace(/\s+/g, '-');
+    const key = Object.hasOwn(fields, name)
+      ? name
+      : Object.keys(fields).find((item) => simplify(item) === name);
+    return key === undefined ? null : toQueryValue(fields[key]);
+  }
+
+  toObject(): QueryObject {
+    return Object.fromEntries([
+      ...Object.entries(this.entry?.fields ?? {})
+        .map(([key, value]): [string, QueryValue] => [key, toQueryValue(value)]),
+      ...this.added,
+    ]);
+  }
+}
 
 /** Turns a value of the front matter into one that queries can compare. */
 export function toQueryValue(value: unknown): QueryValue {
@@ -38,9 +91,10 @@ export function toQueryValue(value: unknown): QueryValue {
     : null;
 }
 
-export function isRecord(value: QueryValue): value is { [key: string]: QueryValue } {
+export function isRecord(value: QueryValue): value is QueryObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value) &&
-    !(value instanceof QueryDate) && !(value instanceof QueryLink);
+    !(value instanceof QueryDate) && !(value instanceof QueryLink) &&
+    !(value instanceof QueryRecord);
 }
 
 export function isTruthy(value: QueryValue): boolean {
@@ -55,7 +109,10 @@ export function toText(value: QueryValue): string {
     return value.text;
   }
   if (value instanceof QueryLink) {
-    return value.entry.name;
+    return value.label ?? value.entry.name;
+  }
+  if (value instanceof QueryRecord) {
+    return value.entry ? value.entry.name : toText(value.toObject());
   }
   if (Array.isArray(value)) {
     return value.map(toText).join(', ');
@@ -90,6 +147,11 @@ export function compareValues(a: QueryValue, b: QueryValue, compareText: Compare
   if (a === null || b === null) {
     return Number(a !== null) - Number(b !== null);
   }
+  if (a instanceof QueryRecord || b instanceof QueryRecord) {
+    const toPlain = (value: QueryValue) =>
+      value instanceof QueryRecord ? value.toObject() : value;
+    return a === b ? 0 : compareValues(toPlain(a), toPlain(b), compareText);
+  }
   const [kind, other] = [getKind(a), getKind(b)];
   if (kind !== other) {
     return kind < other ? -1 : 1;
@@ -116,7 +178,7 @@ export function compareValues(a: QueryValue, b: QueryValue, compareText: Compare
     }
     return a.length - items.length;
   }
-  const record = b as { [key: string]: QueryValue };
+  const record = b as QueryObject;
   const [keys, others] = [Object.keys(a).sort(), Object.keys(record).sort()];
   return compareValues(keys, others, compareText) ||
     compareValues(keys.map((key) => a[key]!), keys.map((key) => record[key]!), compareText);

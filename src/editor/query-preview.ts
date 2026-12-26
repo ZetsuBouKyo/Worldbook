@@ -36,12 +36,16 @@ function describeProblem({ code, text }: QueryProblem): string {
       return l10n.t('A query starts with TABLE or LIST, not with "{0}".', text);
     case 'unsupported':
       return text === '=>'
-        ? l10n.t('Worldbook does not support functions of your own, written with "=>".')
+        ? l10n.t('"=>" only fits the condition of filter, such as ' +
+          'filter(rows, (item) => item.type = "character").')
         : l10n.t('Worldbook does not support "{0}" in queries.', text);
     case 'function-unknown':
       return l10n.t('Worldbook has no function "{0}" for queries.', text);
     case 'argument-count':
       return l10n.t('The function "{0}" has too few or too many values.', text);
+    case 'condition-expected':
+      return l10n.t('The second value of "{0}" has to be a condition such as ' +
+        '(item) => item.type = "character".', text);
     case 'text-unclosed':
       return l10n.t('This text has no closing quotation mark: {0}', text);
     case 'unexpected':

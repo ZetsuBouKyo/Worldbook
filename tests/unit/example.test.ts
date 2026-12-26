@@ -1,5 +1,5 @@
 import { deepStrictEqual, doesNotMatch, match, ok, rejects, strictEqual } from 'node:assert';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -16,10 +16,12 @@ import { findImageOwners, planImageSearch } from '../../src/core/image-rules';
 import { findFrontMatterIds } from '../../src/core/front-matter-ids';
 import { findSection } from '../../src/core/headings';
 import { markLinks } from '../../src/core/preview-links';
+import { parseProjectConfig } from '../../src/core/project-config';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
 import { findMissingEntries, readProposal } from '../../src/core/proposal';
 import { parseQuery } from '../../src/core/query-parser';
 import { runQuery } from '../../src/core/query-run';
+import { toText } from '../../src/core/query-values';
 import { readProperties } from '../../src/core/properties';
 import type { Property } from '../../src/core/properties';
 import { suggestFields } from '../../src/core/field-suggestions';
@@ -771,10 +773,36 @@ test('the example page lists entries as its guide describes', async () => {
     .replace(/\r\n/g, '\n');
   const queries = [...page.matchAll(/```dataview\n([\s\S]*?)```/g)].map(([, source]) => source!);
   const names = (source: string) =>
-    runQuery(index, parseQuery(source).query!).rows.map(({ entry }) => entry.name).sort();
+    runQuery(index, parseQuery(source).query!).rows.map(({ entry }) => entry!.name).sort();
   deepStrictEqual(queries.map(names), [['修鐘人', '賣燈人'], ['停鐘的人', '敲鐘的規矩']]);
-  const { problem } = parseQuery(queries[0]!.replace('SORT', 'GROUP BY'));
-  deepStrictEqual([problem?.code, problem?.text, problem?.line], ['unsupported', 'GROUP BY', 3]);
+  const { problem } = parseQuery(queries[0]!.replace('SORT name_zh_tw', 'SORT file.mtime'));
+  deepStrictEqual([problem?.code, problem?.text, problem?.line], ['unsupported', 'file.mtime', 3]);
+});
+
+test('the example page counts characters as its guide describes', () => {
+  const root = 'examples/lantern-isles';
+  const page = readFileSync(join(root, 'notes/views/countries.md'), 'utf8').replace(/\r\n/g, '\n');
+  const query = parseQuery(/```dataview\n([\s\S]*?)```/.exec(page)![1]!).query!;
+  const config = parseProjectConfig(readFileSync(join(root, '.worldbook/config.yaml'), 'utf8'));
+  const files = ['countries', 'characters'].flatMap((folder) =>
+    readdirSync(join(root, 'notes', folder)).map((name) => {
+      const path = `notes/${folder}/${name}`;
+      return { path, text: readFileSync(join(root, path), 'utf8') };
+    }));
+  const count = (sources: typeof files) => Object.fromEntries(runQuery(
+    buildProjectIndex('root', config, sources.map((source) => parseEntryFile(source, config))),
+    query).rows.map(({ values }) => values.map(toText)));
+  deepStrictEqual(count(files), { 北礁: '4', 南灣: '6' });
+  // The lamp mender belongs to both countries, and a new country has no characters yet.
+  const both = files.map((source) => source.path.endsWith('chr_2q6dw8x4kt9m.md')
+    ? { ...source, text: source.text.replace('[cty_2m7xk4t9wq3d]',
+      '[cty_2m7xk4t9wq3d, cty_8w3qd6k2mx5t]') }
+    : source);
+  deepStrictEqual(count(both), { 北礁: '4', 南灣: '7' });
+  deepStrictEqual(count([...files, {
+    path: 'notes/countries/cty_new.md',
+    text: '---\nid: cty_new\ntype: country\nname_zh_tw: 霧沙洲\n---\n',
+  }]), { 北礁: '4', 南灣: '6', 霧沙洲: '0' });
 });
 
 test('the steps of the example about groups give the described results', async () => {

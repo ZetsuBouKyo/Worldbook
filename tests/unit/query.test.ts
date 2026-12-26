@@ -44,10 +44,10 @@ function read(source: string) {
   return query;
 }
 
-/** IDs without their prefix, followed by the values of each column. */
+/** IDs without their prefix or values of a group, followed by the values of each column. */
 function list(source: string, index = harbor, now?: Date): string[] {
-  return runQuery(index, read(source), now).rows.map(({ entry, values }) =>
-    [entry.id.slice(4), ...values.map(toText)].join('|'));
+  return runQuery(index, read(source), now).rows.map(({ entry, key, values }) =>
+    [entry ? entry.id.slice(4) : toText(key), ...values.map(toText)].join('|'));
 }
 
 function where(condition: string, now?: Date): string {
@@ -65,7 +65,7 @@ test('a query names its columns, folder, conditions, order and limit', () => {
     'where size\nsort size desc, name asc\nlimit 2'));
   deepStrictEqual(table, { kind: 'table', showsEntry: true, titles: ['名稱', '下水 日期', 'size'] });
   // Texts come after numbers, because values of different kinds are ordered by kind.
-  deepStrictEqual(rows.map(({ entry }) => entry.id), ['shp_b', 'shp_a']);
+  deepStrictEqual(rows.map(({ entry }) => entry!.id), ['shp_b', 'shp_a']);
   strictEqual(read('TABLE WITHOUT ID name').showsEntry, false);
   deepStrictEqual(list('LIST size FROM "notes/ports"'), ['east|']);
   // Steps run as written.
@@ -137,9 +137,24 @@ test('problems name their place and never give partial results', () => {
   deepStrictEqual(fail(' \n// 空的\n'), ['query-empty', '', 3, 1]);
   deepStrictEqual(fail('SHOW name'), ['kind-unknown', 'SHOW', 1, 1]);
   deepStrictEqual(fail('TASK'), ['unsupported', 'TASK', 1, 1]);
-  deepStrictEqual(fail('LIST\nGROUP BY type'), ['unsupported', 'GROUP BY', 2, 1]);
-  deepStrictEqual(fail('LIST\nFLATTEN ports'), ['unsupported', 'FLATTEN', 2, 1]);
-  deepStrictEqual(fail('LIST\nWHERE any(map(ports, (p) => p = "x"))'), ['unsupported', '=>', 2, 26]);
+  deepStrictEqual(fail('LIST\nWHERE map(ports, (p) => p)'), ['function-unknown', 'map', 2, 7]);
+  deepStrictEqual(fail('LIST\nWHERE contains(ports, (p) => p)'), ['unsupported', '=>', 2, 27]);
+  deepStrictEqual(fail('LIST\nGROUP type'), ['unexpected', 'type', 2, 7]);
+  deepStrictEqual(fail('LIST name\nGROUP type'), ['unexpected', 'type', 2, 7]);
+  deepStrictEqual(fail('LIST\nGROUP BY'), ['query-incomplete', '', 2, 9]);
+  deepStrictEqual(fail('LIST\nFLATTEN'), ['query-incomplete', '', 2, 8]);
+  deepStrictEqual(fail('LIST GROUP BY type ASC'), ['unexpected', 'ASC', 1, 20]);
+  deepStrictEqual(fail('LIST GROUP BY type FROM "notes"'), ['from-misplaced', 'FROM', 1, 20]);
+  deepStrictEqual(fail('LIST filter(ports)'), ['argument-count', 'filter', 1, 6]);
+  deepStrictEqual(fail('LIST filter()'), ['argument-count', 'filter', 1, 6]);
+  deepStrictEqual(fail('LIST filter(ports, (p) => p, 1)'), ['argument-count', 'filter', 1, 6]);
+  deepStrictEqual(fail('LIST filter(ports, p => p)'), ['condition-expected', 'filter', 1, 20]);
+  deepStrictEqual(fail('LIST filter(ports, "x")'), ['condition-expected', 'filter', 1, 20]);
+  deepStrictEqual(fail('LIST filter(ports, (this) => 1)'), ['unexpected', 'this', 1, 21]);
+  deepStrictEqual(fail('LIST filter(ports, (p) => p'), ['query-incomplete', '', 1, 28]);
+  deepStrictEqual(fail('LIST link()'), ['argument-count', 'link', 1, 6]);
+  deepStrictEqual(fail('LIST rows.file.mtime\nGROUP BY type'), ['unsupported', 'file.mtime', 1, 11]);
+  deepStrictEqual(fail('LIST\nFLATTEN rows.file AS f'), ['unsupported', 'file', 2, 14]);
   deepStrictEqual(fail('LIST FROM #tag'), ['unsupported', '#', 1, 11]);
   deepStrictEqual(fail('LIST FROM [[港]]'), ['unsupported', '[[ ]]', 1, 11]);
   deepStrictEqual(fail('LIST WHERE file.mtime'), ['unsupported', 'file.mtime', 1, 12]);
@@ -160,6 +175,97 @@ test('problems name their place and never give partial results', () => {
   deepStrictEqual(fail('LIST WHERE built > date(2026-02-30)'), ['date-invalid', '2026-02-30', 1, 25]);
   strictEqual(fail('LIST WHERE ' + '('.repeat(20000))[0], 'too-deep');
   strictEqual(fail('LIST WHERE ' + '!'.repeat(20000) + 'name')[0], 'too-deep');
+});
+
+test('entries are grouped by a value, and lists become rows', () => {
+  // Groups are sorted by their value. A missing value comes first.
+  deepStrictEqual(list('LIST rows.name GROUP BY type'), ['port|東港', 'ship|丙, 甲, 乙']);
+  deepStrictEqual(list('LIST length(rows) group by size as 大小'), ['|1', '30|1', '200|1', '30|1']);
+  deepStrictEqual(list('LIST 大小 GROUP BY size AS 大小 WHERE key = 大小'), ['|', '30|30', '200|200', '30|30']);
+  // One ship can call at two ports. Without `AS` the items replace the list.
+  deepStrictEqual(list('LIST ports FROM "notes/ships" FLATTEN ports'),
+    ['c|prt_east', 'c|prt_lost', 'a|prt_east', 'b|']);
+  deepStrictEqual(list('LIST rows.file.name FLATTEN ports AS port WHERE port GROUP BY port'),
+    ['prt_east|shp_c, shp_a', 'prt_lost|shp_c']);
+  // The fields of an entry are not those of its group.
+  deepStrictEqual(list('TABLE name, file.link, row.name, rows[0].name, rows[9].name GROUP BY type'),
+    ['port||||東港|', 'ship||||丙|']);
+  deepStrictEqual(list('LIST length(rows) GROUP BY type GROUP BY length(rows) AS n'), ['1|1', '3|1']);
+  deepStrictEqual(list('LIST r.file.link FROM "notes/ships" GROUP BY type FLATTEN rows AS r LIMIT 2'),
+    ['ship|丙', 'ship|甲']);
+  const { groupTitle, rows } = runQuery(harbor, read('TABLE length(rows) GROUP BY type AS 類型'));
+  deepStrictEqual([groupTitle, rows.some(({ entry }) => entry)], ['類型', false]);
+  // A field can still be called `group`.
+  deepStrictEqual(list('LIST group WHERE group SORT group'), []);
+});
+
+test('filter, list and link work with missing and unusual values', () => {
+  deepStrictEqual(list('LIST filter(ports, (p) => p != "prt_lost") FROM "notes/ships"'),
+    ['c|prt_east', 'a|prt_east', 'b|']);
+  deepStrictEqual(list('LIST length(filter(size, (s) => s)) LIMIT 1'), ['east|0']);
+  // The name hides a field only within the condition, and other fields can be read there.
+  deepStrictEqual(list('LIST filter(["甲", "丙"], (Size) => Size = name AND size > 30) WHERE size = 200'),
+    ['a|甲']);
+  deepStrictEqual(list('LIST filter([1, 2, 3], (a) => filter([2, 3], (b) => a = b))[0] LIMIT 1'),
+    ['east|2']);
+  deepStrictEqual(list('LIST length(list(id, size, list())) LIMIT 1'), ['east|3']);
+  deepStrictEqual(list('LIST rows.name GROUP BY type WHERE filter(rows, (row) => row.size = 200)'),
+    ['ship|丙, 甲, 乙']);
+  const links = 'list(link("prt_east"), link("notes/ports/prt_east.md", "港"), link(file.link, "己"), ' +
+    'link("prt_lost"), link("prt_lost", "舊港"), link(nothing, "x"), link("prt_east", nothing))';
+  deepStrictEqual(list(`LIST ${links} WHERE id = "shp_a"`), ['a|東港, 港, 己, prt_lost, 舊港, , 東港']);
+  strictEqual(where('link("prt_east", "港") = file.link'), 'east');
+  strictEqual(where('contains(list(row), "ports")'), 'c a');
+});
+
+const COUNTS = `TABLE WITHOUT ID link(port.file.link, port.name) AS 港口, ` +
+  `length(filter(rows.type, (t) => t = "ship")) AS 船數
+FROM "notes/ports" OR "notes/ships"
+FLATTEN choice(type = "port", list(id), ports) AS port_id
+GROUP BY port_id
+FLATTEN filter(rows, (r) => r.type = "port")[0] AS port
+WHERE port
+SORT port.name ASC`;
+
+test('references to each entry can be counted', () => {
+  const files = {
+    'notes/ports/prt_a.md': 'name: A',
+    'notes/ports/prt_b.md': 'name: B',
+    'notes/ports/prt_c.md': 'name: C',
+    'notes/ships/shp_both.md': 'name: 1\nports: [prt_a, prt_b]',
+    'notes/ships/shp_one.md': 'name: 2\nports: [prt_a]',
+    'notes/ships/shp_lost.md': 'name: 3\nports: [prt_gone]',
+    'notes/ships/shp_empty.md': 'name: 4\nports: []',
+    'notes/ships/shp_blank.md': 'name: 5\nports:',
+    'notes/ships/shp_none.md': 'name: 6',
+  };
+  const count = (index: ProjectIndex) =>
+    runQuery(index, read(COUNTS)).rows.map(({ values }) => values.map(toText).join(' '));
+  deepStrictEqual(count(createIndex(files)), ['A 2', 'B 1', 'C 0']);
+  deepStrictEqual(count(createIndex({ ...files, 'notes/ships/shp_new.md': 'ports: [prt_c]' })),
+    ['A 2', 'B 1', 'C 1']);
+  deepStrictEqual(count(createIndex({})), []);
+});
+
+test('groups are shown with links and without tags of their own', () => {
+  const index = createIndex({
+    'notes/ports/prt_a.md': 'name: <b>甲</b>\nkind: "<i>"',
+    'notes/ports/prt_b.md': 'name: 乙\nnext: prt_a',
+  });
+  const render = (source: string) => renderQueryResult(
+    runQuery(index, read(source)), index, { entry: '條目', empty: '沒有' }, ({ path }) => '/' + path);
+  const link = (id: string, name: string) =>
+    `<a href="/notes/ports/${id}.md" data-href="/notes/ports/${id}.md" ` +
+    `title="notes/ports/${id}.md">${name}</a>`;
+  const name = '&#60;b&#62;甲&#60;/b&#62;';
+  // An ID as the value of a group becomes a link, like in any other field.
+  strictEqual(render('TABLE length(rows) AS 數量 GROUP BY next AS "<u>"'),
+    '<table><thead><tr><th>&#60;u&#62; (2)</th><th>數量</th></tr></thead><tbody>' +
+    `<tr><td>-</td><td>1</td></tr><tr><td>${link('prt_a', name)}</td><td>1</td></tr></tbody></table>`);
+  strictEqual(render('LIST rows WHERE kind GROUP BY kind'),
+    `<ul><li>&#60;i&#62;: ${link('prt_a', name)}</li></ul>`);
+  strictEqual(render('LIST WITHOUT ID link(next, "<s>") WHERE next'),
+    `<ul><li>${link('prt_a', '&#60;s&#62;')}</li></ul>`);
 });
 
 test('entries cannot add tags to the page, and IDs become links', () => {
@@ -219,6 +325,18 @@ test('2,000 entries are listed without a noticeable wait', (t) => {
   renderQueryResult(result, index, { entry: '', empty: '' }, ({ path }) => path);
   t.diagnostic(`query ${Math.round(ran - start)} ms, page ${Math.round(performance.now() - ran)} ms`);
   ok(result.rows.length > 1700);
+});
+
+test('2,000 entries are grouped without a noticeable wait', (t) => {
+  const index = createIndex(Object.fromEntries(Array.from({ length: 2000 }, (_, at) => at < 200
+    ? [`notes/ports/prt_${at}.md`, `name: 港${at}`]
+    : [`notes/ships/shp_${at}.md`, `name: 船${at}\nports: [prt_${at % 200}, prt_${at % 7}]`])));
+  const query = read(COUNTS);
+  const start = performance.now();
+  const { rows } = runQuery(index, query);
+  t.diagnostic(`groups ${Math.round(performance.now() - start)} ms`);
+  strictEqual(rows.length, 200);
+  strictEqual(rows.reduce((sum, { values }) => sum + Number(values[1]), 0), 3600);
 });
 
 test('the built-in Markdown extension is told to use the queries', () => {

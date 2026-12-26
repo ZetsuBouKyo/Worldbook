@@ -11,6 +11,8 @@ export type Expression =
   | { kind: 'member'; of: Expression; key: Expression }
   | { kind: 'not'; of: Expression }
   | { kind: 'call'; name: QueryFunction; items: Expression[] }
+  /** `filter(of, (parameter) => condition)`. The condition is read like any other value. */
+  | { kind: 'filter'; of: Expression; parameter: string; condition: Expression }
   | { kind: 'operation'; operator: Operator; left: Expression; right: Expression };
 
 export type Operator = '=' | '!=' | '<' | '<=' | '>' | '>=' | 'and' | 'or';
@@ -22,7 +24,7 @@ export type FilePart = typeof FILE_PARTS[number];
 const FUNCTIONS = {
   contains: [2, 2], icontains: [2, 2], econtains: [2, 2], length: [1, 1], lower: [1, 1],
   upper: [1, 1], startswith: [2, 2], endswith: [2, 2], join: [1, 2], default: [2, 2],
-  choice: [3, 3], date: [1, 1],
+  choice: [3, 3], date: [1, 1], list: [0, Infinity], link: [1, 2],
 } as const;
 export type QueryFunction = keyof typeof FUNCTIONS;
 
@@ -40,7 +42,11 @@ export interface QueryColumn {
 export type QueryStep =
   | { kind: 'where'; condition: Expression }
   | { kind: 'sort'; keys: { value: Expression; isDescending: boolean }[] }
-  | { kind: 'limit'; count: number };
+  | { kind: 'limit'; count: number }
+  /** Puts entries with the same value into one row. */
+  | { kind: 'group'; by: QueryColumn }
+  /** Makes one row of each item of a list. */
+  | { kind: 'flatten'; by: QueryColumn };
 
 export interface Query {
   kind: 'table' | 'list';
@@ -60,6 +66,7 @@ export type QueryProblemCode =
   | 'unsupported'
   | 'function-unknown'
   | 'argument-count'
+  | 'condition-expected'
   | 'text-unclosed'
   | 'unexpected'
   | 'folder-expected'
@@ -92,6 +99,8 @@ interface Token {
 const COMMANDS = ['FROM', 'WHERE', 'SORT', 'LIMIT', 'GROUP', 'FLATTEN'];
 const RESERVED = ['AND', 'OR', 'AS'];
 const MAX_DEPTH = 100;
+/** Words with a meaning of their own, so `=>` cannot give them another one. */
+const FIXED_NAMES = ['file', 'this', 'true', 'false', 'null'];
 
 const DATE = /^(\d{4})-(\d{2})(?:-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?)?$/;
 
@@ -174,17 +183,20 @@ function readTokens(source: string): Token[] {
   }
 }
 
+function isFilePart(part: string | undefined): part is FilePart {
+  return (FILE_PARTS as readonly (string | undefined)[]).includes(part);
+}
+
 class QueryReader {
   private position = 0;
   private depth = 0;
   private readonly tokens: Token[];
+  /** True when values can be whole entries, whose `file` is then read like `rows.file.link`. */
+  private usesEntries = false;
+  private filePartProblem?: QueryError;
 
   constructor(private readonly source: string) {
     this.tokens = readTokens(source);
-    const lambda = this.tokens.find(({ kind, text }) => kind === 'symbol' && text === '=>');
-    if (lambda) {
-      throw new QueryError('unsupported', '=>', lambda.start);
-    }
   }
 
   read(): Query {
@@ -217,6 +229,9 @@ class QueryReader {
     };
     while (this.peek().kind !== 'end') {
       this.readCommand(query);
+    }
+    if (this.usesEntries && this.filePartProblem) {
+      throw this.filePartProblem;
     }
     return query;
   }
@@ -255,7 +270,8 @@ class QueryReader {
 
   private fail(): never {
     const { kind, text, start } = this.peek();
-    throw new QueryError(kind === 'end' ? 'query-incomplete' : 'unexpected', text, start);
+    throw new QueryError(kind === 'end' ? 'query-incomplete'
+      : this.isSymbol('=>') ? 'unsupported' : 'unexpected', text, start);
   }
 
   /**
@@ -266,6 +282,9 @@ class QueryReader {
     const token = this.peek(ahead);
     if (token.kind !== 'word' || !COMMANDS.includes(token.text.toUpperCase())) {
       return false;
+    }
+    if (token.text.toUpperCase() === 'GROUP') {
+      return this.isWord('BY', ahead + 1);
     }
     const next = this.peek(ahead + 1);
     if (next.kind === 'symbol') {
@@ -303,7 +322,14 @@ class QueryReader {
     }
     this.take();
     if (command === 'GROUP' || command === 'FLATTEN') {
-      throw new QueryError('unsupported', command === 'GROUP' ? 'GROUP BY' : command, start);
+      if (command === 'GROUP') {
+        if (!this.isWord('BY')) {
+          this.fail();
+        }
+        this.take();
+      }
+      this.usesEntries = true;
+      query.steps.push({ kind: command === 'GROUP' ? 'group' : 'flatten', by: this.readColumn() });
     } else if (command === 'FROM') {
       if (query.source || query.steps.length) {
         throw new QueryError('from-misplaced', text, start);
@@ -423,11 +449,18 @@ class QueryReader {
       let value = this.readValue();
       for (;;) {
         if (this.skip('.')) {
-          const { kind, text } = this.peek();
+          const { kind, text, start } = this.peek();
           if (kind !== 'word') {
             this.fail();
           }
           this.take();
+          if (text === 'file') {
+            const part = this.isSymbol('.') ? this.peek(1).text : undefined;
+            if (!isFilePart(part)) {
+              this.filePartProblem ??=
+                new QueryError('unsupported', part ? 'file.' + part : 'file', start);
+            }
+          }
           value = { kind: 'member', of: value, key: { kind: 'value', value: text } };
         } else if (this.skip('[')) {
           const key = this.readExpression();
@@ -503,11 +536,11 @@ class QueryReader {
     const [dot, name] = [this.peek(), this.peek(1)];
     const part = dot.kind === 'symbol' && dot.text === '.' && name.kind === 'word'
       ? name.text : undefined;
-    if (!(FILE_PARTS as readonly (string | undefined)[]).includes(part)) {
+    if (!isFilePart(part)) {
       throw new QueryError('unsupported', part ? 'file.' + part : 'file', start);
     }
     this.position += 2;
-    return { kind: 'file', part: part as FilePart };
+    return { kind: 'file', part };
   }
 
   private readItems(close: string): Expression[] {
@@ -521,8 +554,44 @@ class QueryReader {
     return items;
   }
 
+  private readFilter(written: string, start: number): Expression {
+    const countProblem = new QueryError('argument-count', written, start);
+    if (this.isSymbol(')')) {
+      throw countProblem;
+    }
+    const of = this.readExpression();
+    if (!this.skip(',')) {
+      this.expect(')');
+      throw countProblem;
+    }
+    const isSymbol = (symbol: string, ahead: number) =>
+      this.peek(ahead).kind === 'symbol' && this.peek(ahead).text === symbol;
+    const { kind, text: parameter } = this.peek(1);
+    if (!isSymbol('(', 0) || kind !== 'word' || !isSymbol(')', 2) || !isSymbol('=>', 3)) {
+      const next = this.peek();
+      throw new QueryError(
+        next.kind === 'end' ? 'query-incomplete' : 'condition-expected', written, next.start);
+    }
+    this.take();
+    if (FIXED_NAMES.includes(parameter.toLowerCase()) ||
+        RESERVED.includes(parameter.toUpperCase())) {
+      this.fail();
+    }
+    this.position += 3;
+    this.usesEntries = true;
+    const condition = this.readExpression();
+    if (this.isSymbol(',')) {
+      throw countProblem;
+    }
+    this.expect(')');
+    return { kind: 'filter', of, parameter, condition };
+  }
+
   private readCall(written: string, start: number): Expression {
     const name = written.toLowerCase();
+    if (name === 'filter') {
+      return this.readFilter(written, start);
+    }
     if (!Object.hasOwn(FUNCTIONS, name)) {
       throw new QueryError('function-unknown', written, start);
     }

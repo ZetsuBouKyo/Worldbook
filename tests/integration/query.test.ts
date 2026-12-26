@@ -68,12 +68,29 @@ export async function run(): Promise<void> {
     return open(path);
   };
   const broken = await render(await write(join(root, 'notes/views/a b/broken.md'),
-    '# 頁面\n\n```dataview\nLIST\nWHERE any(map(countries, (c) => c))\n```\n\n' +
+    '# 頁面\n\n```dataview\nLIST\nWHERE contains(countries, (c) => c)\n```\n\n' +
     '```yaml\nLIST: 1\n```\n\n```dataviewjs\ndv.pages()\n```\n\n' +
     '```dataview\nLIST FROM "nowhere"\n```\n'));
-  ok(broken.includes('Line 5: Worldbook does not support functions of your own'), broken);
+  ok(broken.includes('Line 5: &#34;=&#62;&#34; only fits the condition of filter'), broken);
   ok(broken.includes('No entries match this query.'), broken);
   ok(broken.includes('language-yaml') && broken.includes('dv.pages()'), broken);
+
+  // The number of references follows the entries, also before they are saved.
+  const counts = await write(join(root, 'notes/views/countries.md'), '```dataview\n' +
+    'TABLE WITHOUT ID link(country.file.link, "國度頁") AS 國度, ' +
+    'length(filter(rows.type, (t) => t = "character")) AS 角色數\n' +
+    'FROM "notes/content/countries" OR "notes/content/characters"\n' +
+    'FLATTEN choice(type = "country", list(id), countries) AS country_id\n' +
+    'GROUP BY country_id\n' +
+    'FLATTEN filter(rows, (r) => r.type = "country")[0] AS country\n' +
+    'WHERE country\n```\n');
+  await until(counts, (html) => html.includes('>國度頁</a></td><td>2</td>'));
+  const leave = new vscode.WorkspaceEdit();
+  const place = entry.getText().indexOf('countries: [cty_4h8mq2w7kx9d]');
+  leave.delete(entry.uri, new vscode.Range(
+    entry.positionAt(place), entry.positionAt(place + 'countries: [cty_4h8mq2w7kx9d]'.length)));
+  strictEqual(await vscode.workspace.applyEdit(leave), true);
+  await until(counts, (html) => html.includes('>國度頁</a></td><td>1</td>'));
 
   const outside = await render(await write(join(dirname(root), 'outside.md'),
     '```dataview\nLIST\n```\n'));
@@ -112,10 +129,10 @@ export async function run(): Promise<void> {
   const added = new vscode.WorkspaceEdit();
   added.insert(source.uri, source.lineAt(source.lineCount - 1).range.end,
     '\n\n- 清單\n\n  ~~~dataview\n  LIST WHERE type = "country"\n  ~~~\n\n' +
-    '```dataview\nLIST GROUP BY type\n```\n\n````markdown\n```dataview\nLIST\n```\n````\n');
+    '```dataview\nLIST WHERE file.mtime\n```\n\n````markdown\n```dataview\nLIST\n```\n````\n');
   strictEqual(await vscode.workspace.applyEdit(added), true);
   const { text: shownText } = await own(fact);
-  const wrong = source.getText().split(/\r?\n/).indexOf('LIST GROUP BY type') + 1;
+  const wrong = source.getText().split(/\r?\n/).indexOf('LIST WHERE file.mtime') + 1;
   ok(shownText.includes('>鐘樓鎮</a>'), shownText);
   ok(shownText.includes(`Line ${wrong}: Worldbook does not support`), shownText);
   ok(/```dataview\s/.test(shownText) && !shownText.includes('wbquery'), shownText);

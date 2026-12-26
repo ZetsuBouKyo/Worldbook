@@ -247,6 +247,28 @@ ID 旁會以淡色提示目前的名稱，未命名角色則顯示第一句內�
 
 創作背景與交付的內容只保留查詢的原文，不含結果。查詢結果會列出標示禁止外送的條目，從預覽複製文字給 AI 前請先檢查。
 
+### 計算引用數量
+
+角色檔填寫所屬的國度，國度檔沒有角色名單。要列出每個國度有幾名角色，可以寫：
+
+```dataview
+TABLE WITHOUT ID link(country.file.link, country.name_zh_tw) AS 國度, length(filter(rows.type, (t) => t = "character")) AS 角色數
+FROM "notes/content/countries" OR "notes/content/characters"
+FLATTEN choice(type = "country", list(id), countries) AS country_id
+GROUP BY country_id
+FLATTEN filter(rows, (r) => r.type = "country")[0] AS country
+WHERE country
+SORT country.name_zh_tw ASC
+```
+
+1. `FROM` 同時讀取國度與角色。
+2. 第一個 `FLATTEN` 取得每一列所屬國度的 ID：國度用自己的 ID，角色用 `countries` 的每一項。屬於兩個國度的角色會成為兩列，分別計入。
+3. `GROUP BY` 把同一個國度的列合成一組。
+4. 第二個 `FLATTEN` 從組內取出國度本身，`WHERE country` 再略去沒有國度的組，例如未填國度或引用失效的角色。
+5. `length(filter(…))` 計算組內的角色。沒有角色的國度仍有一列，顯示 0。
+
+計算其他引用時，替換資料夾、類型與引用欄位。例如要計算每個組織的成員，把 `countries` 換成 `organizations`，`"country"` 換成 `"organization"`。
+
 ## 挑選創作背景
 
 請 AI 寫一場戲時，它不知道你的設定。整個資料夾都貼過去太長，也會混進無關的內容與祕密。「創作背景」替你找出這一幕用得到的條目，整理成一份文字，讓你貼到任何 AI 工具，或給共同創作的人看。Worldbook 本身不會連線，也不會呼叫 AI。

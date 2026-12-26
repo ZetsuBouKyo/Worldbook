@@ -1,13 +1,19 @@
 import type { IndexedEntry, ProjectIndex } from './project-index';
 import { readDate } from './query-parser';
-import type { Expression, Query, QueryFunction, QuerySource } from './query-parser';
+import type {
+  Expression, Query, QueryColumn, QueryFunction, QuerySource, QueryStep,
+} from './query-parser';
 import {
-  compareValues, createTextOrder, isRecord, isTruthy, QueryDate, QueryLink, toQueryValue, toText,
+  compareValues, createTextOrder, isRecord, isTruthy, QueryDate, QueryLink, QueryRecord,
+  toQueryValue, toText,
 } from './query-values';
 import type { CompareText, QueryValue } from './query-values';
 
 export interface QueryRow {
-  entry: IndexedEntry;
+  /** Undefined for a group. */
+  entry?: IndexedEntry;
+  /** What the first column shows: the entry, or the value of the group. */
+  key: QueryValue;
   /** One value for each column. */
   values: QueryValue[];
 }
@@ -15,6 +21,8 @@ export interface QueryRow {
 export interface QueryResult {
   kind: Query['kind'];
   showsEntry: boolean;
+  /** Name of the value that the rows were grouped by. */
+  groupTitle?: string;
   titles: string[];
   rows: QueryRow[];
 }
@@ -22,6 +30,7 @@ export interface QueryResult {
 interface Surroundings {
   compareText: CompareText;
   now: Date;
+  findEntry(target: string): IndexedEntry | undefined;
 }
 
 function isFrom(source: QuerySource, path: string): boolean {
@@ -38,13 +47,26 @@ function isFrom(source: QuerySource, path: string): boolean {
   }
 }
 
-/** Fields can also be written in lower case and with `-` for spaces, as in Dataview. */
-function readField(fields: Readonly<Record<string, unknown>>, name: string): QueryValue {
-  const simplify = (key: string) => key.trim().toLowerCase().replace(/\s+/g, '-');
-  const key = Object.hasOwn(fields, name)
-    ? name
-    : Object.keys(fields).find((item) => simplify(item) === name);
-  return key === undefined ? null : toQueryValue(fields[key]);
+/** Finds entries by ID, path or file name. Anything that fits more than one entry is left out. */
+function createEntryFinder({ entries, entriesById }: ProjectIndex): Surroundings['findEntry'] {
+  let places: Map<string, IndexedEntry | undefined> | undefined;
+  const simplify = (path: string) => path.replace(/\.md$/i, '');
+  return (target) => {
+    const [entry, ...others] = entriesById.get(target) ?? [];
+    if (entry) {
+      return others.length ? undefined : entry;
+    }
+    if (!places) {
+      places = new Map();
+      for (const item of entries) {
+        const path = simplify(item.path);
+        for (const place of new Set([path, path.slice(path.lastIndexOf('/') + 1)])) {
+          places.set(place, places.has(place) ? undefined : item);
+        }
+      }
+    }
+    return places.get(simplify(target));
+  };
 }
 
 function readMember(value: QueryValue, key: QueryValue): QueryValue {
@@ -53,6 +75,9 @@ function readMember(value: QueryValue, key: QueryValue): QueryValue {
   }
   if (Array.isArray(value)) {
     return value.map((item) => readMember(item, key));
+  }
+  if (value instanceof QueryRecord) {
+    return typeof key === 'string' ? value.read(key) : null;
   }
   return typeof key === 'string' && isRecord(value) && Object.hasOwn(value, key)
     ? value[key]!
@@ -66,7 +91,12 @@ function forEach(value: QueryValue, change: (item: QueryValue) => QueryValue): Q
 
 type IsSame = (a: QueryValue, b: QueryValue) => boolean;
 
-function contains(value: QueryValue, wanted: QueryValue, isSame: IsSame): boolean {
+function toPlain(value: QueryValue): QueryValue {
+  return value instanceof QueryRecord ? value.toObject() : value;
+}
+
+function contains(written: QueryValue, wanted: QueryValue, isSame: IsSame): boolean {
+  const value = toPlain(written);
   if (Array.isArray(value)) {
     return value.some((item) => contains(item, wanted, isSame));
   }
@@ -78,17 +108,28 @@ function contains(value: QueryValue, wanted: QueryValue, isSame: IsSame): boolea
     : value !== null && isSame(value, wanted);
 }
 
-function call(name: QueryFunction, items: QueryValue[], { compareText }: Surroundings): QueryValue {
+function link(target: QueryValue, label: QueryValue, { findEntry }: Surroundings): QueryValue {
+  const entry = target instanceof QueryLink ? target.entry
+    : typeof target === 'string' ? findEntry(target) : undefined;
+  const text = label === null ? undefined : toText(label);
+  // Without an entry there is no place to go to, so only the text is left.
+  return entry ? new QueryLink(entry, text) : target === null ? null : text ?? toText(target);
+}
+
+function call(name: QueryFunction, items: QueryValue[], surroundings: Surroundings): QueryValue {
+  const { compareText } = surroundings;
   const [first = null, second = null, third = null] = items;
   const isSame: IsSame = (a, b) => compareValues(a, b, compareText) === 0;
   const changeText = (value: QueryValue, change: (text: string) => QueryValue) =>
     forEach(value, (item) => typeof item === 'string' ? change(item) : null);
-  const lower = (value: QueryValue): QueryValue => typeof value === 'string'
-    ? value.toLowerCase()
-    : Array.isArray(value) ? value.map(lower)
-    : isRecord(value)
-      ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key.toLowerCase(), item]))
-      : value;
+  const lower = (written: QueryValue): QueryValue => {
+    const value = toPlain(written);
+    return typeof value === 'string' ? value.toLowerCase()
+      : Array.isArray(value) ? value.map(lower)
+      : isRecord(value)
+        ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key.toLowerCase(), item]))
+        : value;
+  };
   switch (name) {
     case 'contains':
       return forEach(second, (wanted) => contains(first, wanted, isSame));
@@ -98,9 +139,11 @@ function call(name: QueryFunction, items: QueryValue[], { compareText }: Surroun
       return forEach(second, (wanted) => Array.isArray(first)
         ? first.some((item) => isSame(item, wanted))
         : contains(first, wanted, isSame));
-    case 'length':
-      return isRecord(first) ? Object.keys(first).length
-        : typeof first === 'string' || Array.isArray(first) ? first.length : 0;
+    case 'length': {
+      const value = toPlain(first);
+      return isRecord(value) ? Object.keys(value).length
+        : typeof value === 'string' || Array.isArray(value) ? value.length : 0;
+    }
     case 'lower':
       return changeText(first, (text) => text.toLowerCase());
     case 'upper':
@@ -119,6 +162,10 @@ function call(name: QueryFunction, items: QueryValue[], { compareText }: Surroun
       return isTruthy(first) ? second : third;
     case 'date':
       return forEach(first, (value) => value instanceof QueryDate ? value : null);
+    case 'list':
+      return items;
+    case 'link':
+      return forEach(first, (target) => link(target, second, surroundings));
   }
 }
 
@@ -131,10 +178,10 @@ function getToday(now: Date, hasTime: boolean): QueryDate {
 
 function evaluate(
   expression: Expression,
-  entry: IndexedEntry,
+  row: QueryRecord,
   surroundings: Surroundings,
 ): QueryValue {
-  const read = (part: Expression) => evaluate(part, entry, surroundings);
+  const read = (part: Expression) => evaluate(part, row, surroundings);
   switch (expression.kind) {
     case 'value':
       return expression.value;
@@ -143,13 +190,12 @@ function evaluate(
     case 'today':
       return getToday(surroundings.now, expression.hasTime);
     case 'field':
-      return readField(entry.fields, expression.name);
+      return row.read(expression.name);
     case 'row':
-      return toQueryValue(entry.fields);
+      // `row` can also be the name of an added value, as in `(row) => row.type`.
+      return row.has('row') ? row.read('row') : row.toObject();
     case 'file':
-      return expression.part === 'link' ? new QueryLink(entry)
-        : expression.part === 'path' ? entry.path
-        : entry.path.slice(entry.path.lastIndexOf('/') + 1).replace(/\.md$/i, '');
+      return readMember(row.read('file'), expression.part);
     case 'list':
       return expression.items.map(read);
     case 'member':
@@ -161,6 +207,13 @@ function evaluate(
       const items = expression.items.map(read);
       return call(expression.name,
         expression.name === 'date' ? items.map(toQueryDateText) : items, surroundings);
+    }
+    case 'filter': {
+      const items = read(expression.of);
+      return Array.isArray(items)
+        ? items.filter((item) => isTruthy(evaluate(
+          expression.condition, row.add(expression.parameter, item), surroundings)))
+        : null;
     }
     case 'operation': {
       const { operator } = expression;
@@ -184,38 +237,106 @@ function toQueryDateText(value: QueryValue): QueryValue {
   return typeof value === 'string' ? toQueryValue(value) : value;
 }
 
+/** One line of the result while the steps run. */
+interface Line {
+  key: QueryValue;
+  row: QueryRecord;
+}
+
+function sortLines(
+  lines: Line[],
+  keys: Extract<QueryStep, { kind: 'sort' }>['keys'],
+  surroundings: Surroundings,
+): Line[] {
+  const sorted = lines.map((line) =>
+    ({ line, values: keys.map(({ value }) => evaluate(value, line.row, surroundings)) }));
+  sorted.sort((a, b) => {
+    for (const [at, { isDescending }] of keys.entries()) {
+      const order = compareValues(a.values[at]!, b.values[at]!, surroundings.compareText);
+      if (order) {
+        return isDescending ? -order : order;
+      }
+    }
+    return 0;
+  });
+  return sorted.map(({ line }) => line);
+}
+
+/** Groups are sorted by their value. The rows within a group keep their order. */
+function groupLines(
+  lines: Line[],
+  { title, value }: QueryColumn,
+  surroundings: Surroundings,
+): Line[] {
+  const { compareText } = surroundings;
+  const sorted = lines.map(({ row }) => ({ row, key: evaluate(value, row, surroundings) }))
+    .sort((a, b) => compareValues(a.key, b.key, compareText));
+  const groups: { key: QueryValue; rows: QueryRecord[] }[] = [];
+  for (const { row, key } of sorted) {
+    const last = groups.at(-1);
+    if (last && compareValues(last.key, key, compareText) === 0) {
+      last.rows.push(row);
+    } else {
+      groups.push({ key, rows: [row] });
+    }
+  }
+  return groups.map(({ key, rows }) => ({
+    key,
+    row: new QueryRecord(undefined,
+      new Map<string, QueryValue>([['key', key], ['rows', rows], [title, key]])),
+  }));
+}
+
+/** A list becomes one line for each item, so an empty one leaves no line. */
+function flattenLines(
+  lines: Line[],
+  { title, value }: QueryColumn,
+  surroundings: Surroundings,
+): Line[] {
+  return lines.flatMap(({ key, row }) => {
+    const items = evaluate(value, row, surroundings);
+    return (Array.isArray(items) ? items : [items])
+      .map((item) => ({ key, row: row.add(title, item) }));
+  });
+}
+
 /** Lists the entries of one project. Without `SORT` they keep the order of their paths. */
 export function runQuery(index: ProjectIndex, query: Query, now = new Date()): QueryResult {
-  const surroundings = { compareText: createTextOrder(index.config.language), now };
+  const surroundings: Surroundings = {
+    compareText: createTextOrder(index.config.language), now, findEntry: createEntryFinder(index),
+  };
   const { source } = query;
-  let entries = index.entries.filter(({ path }) => !source || isFrom(source, path));
+  let lines = index.entries.filter(({ path }) => !source || isFrom(source, path))
+    .map((entry): Line => ({ key: new QueryLink(entry), row: new QueryRecord(entry) }));
+  let groupTitle: string | undefined;
   for (const step of query.steps) {
-    if (step.kind === 'where') {
-      entries = entries.filter((entry) =>
-        isTruthy(evaluate(step.condition, entry, surroundings)));
-    } else if (step.kind === 'limit') {
-      entries = entries.slice(0, step.count);
-    } else {
-      const sorted = entries.map((entry) =>
-        ({ entry, keys: step.keys.map(({ value }) => evaluate(value, entry, surroundings)) }));
-      sorted.sort((a, b) => {
-        for (const [at, { isDescending }] of step.keys.entries()) {
-          const order = compareValues(a.keys[at]!, b.keys[at]!, surroundings.compareText);
-          if (order) {
-            return isDescending ? -order : order;
-          }
-        }
-        return 0;
-      });
-      entries = sorted.map(({ entry }) => entry);
+    switch (step.kind) {
+      case 'where':
+        lines = lines.filter(({ row }) => isTruthy(evaluate(step.condition, row, surroundings)));
+        break;
+      case 'limit':
+        lines = lines.slice(0, step.count);
+        break;
+      case 'sort':
+        lines = sortLines(lines, step.keys, surroundings);
+        break;
+      case 'group':
+        lines = groupLines(lines, step.by, surroundings);
+        groupTitle = step.by.title;
+        break;
+      case 'flatten':
+        lines = flattenLines(lines, step.by, surroundings);
     }
   }
   return {
     kind: query.kind,
     showsEntry: query.showsEntry,
+    ...groupTitle === undefined ? {} : { groupTitle },
     titles: query.columns.map(({ title }) => title),
-    rows: entries.map((entry) => ({
-      entry, values: query.columns.map(({ value }) => evaluate(value, entry, surroundings)),
+    rows: lines.map(({ key, row }) => ({
+      ...row.entry && { entry: row.entry },
+      key,
+      values: query.columns.map(({ value }) => evaluate(value, row, surroundings)),
     })),
   };
 }
