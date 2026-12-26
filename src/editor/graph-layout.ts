@@ -16,17 +16,23 @@ export interface GraphLayout {
     key: string; from: GraphPoint; to: GraphPoint;
     /** Missing when no place along the line is free. */
     label?: GraphPoint & { text: string; width: number };
+    /** Every text for the line, the best one first, for when the author moves a card. */
+    labels: { text: string; width: number }[];
   }[];
 }
 
 export const CARD = { width: 140, height: 44 };
+/** Room between a card and the end of a line. */
+export const GAP = 3;
 /**
  * Distance between two rings. Cards at least one step apart, counted in these units, never touch,
  * because (148/220)² + (52/120)² is less than 1.
  */
 const STEP = { x: 220, y: 120 };
-const MARGIN = 20;
-const LABEL_HEIGHT = 18;
+export const MARGIN = 20;
+export const LABEL_HEIGHT = 18;
+/** Where along a line its label can be, the best place first. */
+export const LABEL_PARTS = [0.5, 0.4, 0.6, 0.3, 0.7];
 /** Two or more groups share a row up to this width. */
 const ROW_WIDTH = 1400;
 const ROUNDS = 3;
@@ -162,8 +168,8 @@ function improve(rings: readonly { ring: Node[]; free: Node[] }[], placed: Place
 function leaveCard(from: GraphPoint, to: GraphPoint): GraphPoint {
   const [dx, dy] = [to.x - from.x, to.y - from.y];
   const part = Math.min(
-    dx ? (CARD.width / 2 + 3) / Math.abs(dx) : Infinity,
-    dy ? (CARD.height / 2 + 3) / Math.abs(dy) : Infinity, 0.5);
+    dx ? (CARD.width / 2 + GAP) / Math.abs(dx) : Infinity,
+    dy ? (CARD.height / 2 + GAP) / Math.abs(dy) : Infinity, 0.5);
   return { x: Math.round(from.x + dx * part), y: Math.round(from.y + dy * part) };
 }
 
@@ -217,21 +223,21 @@ function layOutGroup(
   const taken: Box[] = cards.map(({ x, y }) => ({ x, y, ...CARD }));
   const lines = group.lines.map(({ key, ends }) => {
     const { from, to } = connect(ends[0].path, ends[1].path);
-    for (const text of getLabels(key)) {
-      for (const part of [0.5, 0.4, 0.6, 0.3, 0.7]) {
+    const labels = getLabels(key).map((text) => ({ text, width: measureLabel(text) + 6 }));
+    for (const { text, width } of labels) {
+      for (const part of LABEL_PARTS) {
         const label = {
           x: Math.round(from.x + (to.x - from.x) * part),
           y: Math.round(from.y + (to.y - from.y) * part),
         };
-        const width = measureLabel(text) + 6;
         const box = { ...label, width, height: LABEL_HEIGHT };
         if (!taken.some((other) => overlaps(box, other))) {
           taken.push(box);
-          return { key, from, to, label: { ...label, text, width } };
+          return { key, from, to, label: { ...label, text, width }, labels };
         }
       }
     }
-    return { key, from, to };
+    return { key, from, to, labels };
   });
   return {
     width: Math.max(...cards.map(({ x }) => x)) + CARD.width / 2,
