@@ -49,6 +49,35 @@ test('reads the layers of each mode and rejects unknown modes and other values',
   }
 });
 
+test('reads the modes of the project, and says what is wrong with one', () => {
+  const lines = source.replace(/\r\n/g, '\n');
+  const withMode = (settings: string, key = 'refine') =>
+    lines + 'context:\n  modes:\n    ' + key + ': ' + settings + '\n';
+  deepStrictEqual(parseProjectConfig(lines).contextModes, []);
+  const { contextModes, warnings } = parseProjectConfig(withMode('{label: 完善, description: 說明, ' +
+    'priority_types: [event, event], depth: 0, max_entries: 5, max_tokens: 900, instruction: 補充}'));
+  deepStrictEqual(contextModes, [{
+    key: 'refine', label: '完善', description: '說明', priorityTypes: ['event'], depth: 0,
+    maxEntries: 5, maxTokens: 900, instruction: '補充',
+  }]);
+  deepStrictEqual(warnings, []);
+  strictEqual(parseProjectConfig(withMode('{label: a}')).contextModes[0]!.maxTokens, undefined);
+  deepStrictEqual(parseProjectConfig(withMode('{label: a, max_token: 5}')).warnings.map(
+    ({ name, other }) => [name, other]), [['max_token', 'max_tokens']]);
+
+  const field = 'context.modes.refine';
+  reject(withMode('{depth: 1}', '¦refine'), field + '.label', 'missing');
+  reject(withMode('{label: a, ¦depth: -1}'), field + '.depth', 'whole-number');
+  reject(withMode('{label: a, ¦max_entries: 0}'), field + '.max_entries', 'positive-number');
+  reject(withMode('{label: a, ¦max_tokens: many}'), field + '.max_tokens', 'positive-number');
+  reject(withMode('{label: a, ¦priority_types: event}'), field + '.priority_types', 'list');
+  reject(withMode('{label: a, priority_types: [event, ¦planet]}'),
+    field + '.priority_types[1]', 'target-unknown');
+  reject(withMode('{label: a, ¦instruction: }'), field + '.instruction', 'missing');
+  reject(withMode('{label: a}', '¦new-chapter'), 'context.modes.new-chapter', 'taken');
+  reject(withMode('{label: a}', '¦my mode'), 'context.modes.my mode', 'prefix');
+});
+
 /** Marks the place with `¦` before it, and checks that the message points there. */
 function reject(marked: string, field: string, reason: string, others: string[] = []): void {
   const offset = marked.indexOf('¦');

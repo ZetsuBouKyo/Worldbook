@@ -7,7 +7,7 @@ import type { ContextBelief, ContextItem, ContextResult, OmittedEntry } from '..
 import { renderContext } from '../context/render-context';
 import { getParagraphAt } from '../context/scan';
 import type { ScanInput } from '../context/scan';
-import { createTask, getSettings } from '../context/task';
+import { createTask, findMode, getSettings } from '../context/task';
 import type { ContextTask } from '../context/task';
 import { readFrontMatter } from '../core/entry';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
@@ -330,7 +330,11 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       ...(images
         ? [message(l10n.t('Cost of {0} images is unknown and not included', images))]
         : []),
-      setting(l10n.t('Mode'), getModeLabel(task.mode), 'contextMode'),
+      ...(findMode(task.mode, index.config).isMissing
+        ? [message(l10n.t('The mode "{0}" is not in the project configuration. Using {1}.',
+          task.mode, getModeLabel(task.mode, index.config)), true)]
+        : []),
+      setting(l10n.t('Mode'), getModeLabel(task.mode, index.config), 'contextMode'),
       setting(l10n.t('Story position'), [
         nameOf(task.position),
         ...(this.hasSide(index, task) ? [getSideLabel(task.positionSide)] : []),
@@ -338,6 +342,9 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       setting(l10n.t('Viewpoint'),
         task.viewpoint === undefined ? l10n.t('Author') : nameOf(task.viewpoint),
         'contextViewpoint'),
+      ...(result.modeInstruction
+        ? [setting(l10n.t('Instructions of the mode'), result.modeInstruction, 'contextMode')]
+        : []),
       setting(l10n.t('Instructions'), task.instruction || none, 'contextInstruction'),
       setting(l10n.t('Creative limits'),
         Object.values(task.limits ?? {}).filter(Boolean).join(' / ') || none, 'contextLimits'),

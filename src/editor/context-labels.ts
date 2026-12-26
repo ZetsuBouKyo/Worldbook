@@ -1,18 +1,21 @@
 import * as vscode from 'vscode';
 import type { Blocker, Notice, OmissionCause } from '../context/build-context';
 import type { Candidate, Reason } from '../context/scan';
+import { findMode } from '../context/task';
 import type { ContextMode, Section } from '../context/task';
+import type { CustomMode, ProjectConfig } from '../core/project-config';
 import type { RelationState } from '../narrative/relations';
 import type { EntryTime, PositionSide } from '../narrative/story-position';
 import { getEntryLabel } from './entry-label';
 
-export function getModeLabel(mode: ContextMode): string {
+export function getModeLabel(mode: string, config: ProjectConfig): string {
   const { l10n } = vscode;
-  return {
+  const custom = config.contextModes.find(({ key }) => key === mode);
+  return custom ? custom.label : {
     'new-character': l10n.t('New character'),
     'new-chapter': l10n.t('New chapter'),
     'free-ideas': l10n.t('Free ideas'),
-  }[mode];
+  }[findMode(mode, config).key as ContextMode];
 }
 
 /** Says what each mode is for, because the names alone suggest that only new entries are possible. */
@@ -26,6 +29,15 @@ export function getModePurpose(mode: ContextMode): string {
     'free-ideas': l10n.t(
       'Look for ideas. Uses only what you point at, so that nothing is narrowed too early.'),
   }[mode];
+}
+
+/** What the author wrote about a mode, or else what it puts first. */
+export function getCustomPurpose(
+  { description, priorityTypes }: CustomMode, { types }: ProjectConfig,
+): string | undefined {
+  const labels = types.filter(({ key }) => priorityTypes.includes(key)).map(({ label }) => label);
+  return description ??
+    (labels.length ? vscode.l10n.t('Comes first: {0}', labels.join(', ')) : undefined);
 }
 
 export function getSectionLabel(section: Section): string {

@@ -463,6 +463,25 @@ async function checkBackground(root: string, { background }: WorldbookViews): Pr
   const labels = (await nodes()).map((node) => background.getTreeItem(node).description);
   strictEqual(labels.includes(vscode.env.language === 'zh-tw' ? '自由發想' : 'Free ideas'), true);
 
+  // A mode of the project follows the built-in ones. Without it, the task falls back.
+  const configPath = join(root, '.worldbook/config.yaml');
+  const config = readFileSync(configPath, 'utf8');
+  const previous = background.getTask(folder);
+  const settings = async () => (await nodes()).map((node) => background.getTreeItem(node));
+  writeFileSync(configPath, config +
+    '\ncontext:\n  modes:\n    refine:\n      label: 潤飾\n      instruction: 只改語氣。\n');
+  await vscode.commands.executeCommand('worldbook.rebuildIndex');
+  await acceptItem('contextMode', 3);
+  strictEqual(background.getTask(folder).mode, 'refine');
+  const shown = (await settings()).map(({ description }) => description);
+  strictEqual(shown.includes('潤飾') && shown.includes('只改語氣。'), true);
+  writeFileSync(configPath, config);
+  await vscode.commands.executeCommand('worldbook.rebuildIndex');
+  strictEqual((await settings()).some(({ label }) => String(label).includes('"refine"') ||
+    String(label).includes('「refine」')), true);
+  strictEqual((await background.getSnapshot())!.result.modeInstruction, undefined);
+  await background.setTask(folder, previous);
+
   await vscode.commands.executeCommand('worldbook.contextImages',
     vscode.Uri.file(join(root, '..', 'outside.png')));
   deepStrictEqual(background.getTask(folder).attachments, []);

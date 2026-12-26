@@ -20,6 +20,8 @@ export function describeConfigError({ field, reason, detail = '' }: ConfigError)
       return l10n.t('"{0}" must be a number.', field);
     case 'whole-number':
       return l10n.t('"{0}" must be a whole number of 0 or more.', field);
+    case 'positive-number':
+      return l10n.t('"{0}" must be a whole number of 1 or more.', field);
     case 'yaml':
       return l10n.t('This is not valid YAML: {1}', field, detail);
     case 'yaml-tab':
@@ -39,7 +41,7 @@ export function describeConfigError({ field, reason, detail = '' }: ConfigError)
       return l10n.t('"{0}" may only contain letters, numbers, "_" and "-".', field);
     case 'mode':
       return l10n.t(
-        '"{0}" does not name a writing mode. Use new-character, new-chapter or free-ideas.', field);
+        '"{0}" is not a built-in writing mode. Modes of your own set "depth" in "context.modes".', field);
     case 'image-path':
       return l10n.t(
         '"{0}" is not a valid image path. It starts with a fixed folder, and fields in braces must be declared.', field);

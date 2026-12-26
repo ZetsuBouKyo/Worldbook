@@ -27,7 +27,10 @@ const SETTINGS: Readonly<Record<string, readonly string[]>> = {
     'schema_version', 'project_id', 'language', 'name_field', 'search_fields', 'exclude',
     'ignore_references', 'context', 'types',
   ],
-  context: ['depth'],
+  context: ['depth', 'modes'],
+  'context.modes.*': [
+    'label', 'description', 'priority_types', 'depth', 'max_entries', 'max_tokens', 'instruction',
+  ],
   'types.*': [
     'label', 'prefix', 'directory', 'template', 'references', 'images', 'kinds', 'attitudes',
     'shared_values',
@@ -38,7 +41,9 @@ const SETTINGS: Readonly<Record<string, readonly string[]>> = {
   'types.*.attitudes.*': NUMBER,
   'types.*.shared_values.*': NUMBER,
 };
-const OPEN = ['types', 'types.*.references', 'types.*.attitudes', 'types.*.shared_values'];
+const OPEN = [
+  'types', 'types.*.references', 'types.*.attitudes', 'types.*.shared_values', 'context.modes',
+];
 
 /** Counts the letters to add, remove or replace to get from one word to the other. */
 function getDistance(from: string, to: string): number {

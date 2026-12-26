@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
 import type { ContextResult } from '../context/build-context';
+import { findMode } from '../context/task';
 import { renderContext } from '../context/render-context';
 import type { ContextTask } from '../context/task';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
@@ -49,7 +50,7 @@ export function buildHandoff(
     : '';
   const sources = {
     schema_version: 1,
-    mode: task.mode,
+    mode: findMode(task.mode, index.config).key,
     // Omitted entries, local paths and relations to other entries are left out on purpose.
     sources: result.items.map(({ entry, detail, reasons, notices, when }) => ({
       id: entry.id,

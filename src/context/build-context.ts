@@ -17,7 +17,7 @@ import { collectCandidates } from './scan';
 import type { Candidate, ScanInput } from './scan';
 import { compareFocus, findChapter, findSceneFocus, isInFocus } from './scene-focus';
 import type { SceneFocus } from './scene-focus';
-import { getSettings, MODES, SECTIONS } from './task';
+import { findMode, getSettings, SECTIONS } from './task';
 import type { ContextTask, Section } from './task';
 import { estimateTokens } from './tokens';
 
@@ -82,6 +82,8 @@ export interface ContextResult {
   omitted: OmittedEntry[];
   blockers: Blocker[];
   tokens: { background: number; available: number; instruction: number };
+  /** What the project asks for in this mode, handed over before the author's own instructions. */
+  modeInstruction?: string;
   /** Images whose cost depends on the receiving model and is not part of any total. */
   imagesOfUnknownCost: number;
 }
@@ -167,7 +169,7 @@ function isUndeclaredOnly({ reasons }: Candidate): boolean {
 }
 
 function getPriority(
-  candidate: Candidate, task: ContextTask, focus: SceneFocus | undefined,
+  candidate: Candidate, coreTypes: readonly string[], focus: SceneFocus | undefined,
 ): Priority {
   const { entry, reasons, distance, isAmbiguous } = candidate;
   const has = (...kinds: string[]) => reasons.some(({ kind }) => kinds.includes(kind));
@@ -186,7 +188,7 @@ function getPriority(
   if (isAmbiguous || isUndeclaredOnly(candidate) || distance > 1) {
     return 3;
   }
-  if (entry.type && MODES[task.mode].coreTypes.includes(entry.type)) {
+  if (entry.type && coreTypes.includes(entry.type)) {
     return 1;
   }
   return distance === 0 || has('reference', 'link') ? 2 : 3;
@@ -304,6 +306,7 @@ export function buildContext(
   replyFormat = '',
 ): ContextResult {
   const settings = getSettings(task, index.config);
+  const mode = findMode(task.mode, index.config);
   const { language } = index.config;
   const blockers: Blocker[] = [];
   const omitted: OmittedEntry[] = [];
@@ -337,7 +340,7 @@ export function buildContext(
   const focus = findSceneFocus(index, chapter, canExpand);
   const candidates = collectCandidates(index, task, scan, canExpand, focus)
     .map((candidate) => ({
-      ...candidate, priority: getPriority(candidate, task, focus),
+      ...candidate, priority: getPriority(candidate, mode.coreTypes, focus),
       strength: getStrength(getAwarenessOf(candidate.entry)),
       isOver: getRelation(candidate.entry)?.state?.state === 'ended',
     }))
@@ -361,8 +364,9 @@ export function buildContext(
     }
   }
 
-  const instructions = [task.instruction, ...Object.values(task.limits ?? {}), replyFormat]
-    .filter(Boolean).join('\n');
+  const instructions = [
+    mode.instruction, task.instruction, ...Object.values(task.limits ?? {}), replyFormat,
+  ].filter(Boolean).join('\n');
   const instruction = estimateTokens(instructions);
   const available = Math.min(settings.backgroundLimit, task.capacity
     ? task.capacity.total - task.capacity.reserved - instruction
@@ -518,6 +522,7 @@ export function buildContext(
     omitted,
     blockers,
     tokens: { background, available, instruction },
+    ...(mode.instruction ? { modeInstruction: mode.instruction } : {}),
     imagesOfUnknownCost: task.attachments.length,
   };
 }

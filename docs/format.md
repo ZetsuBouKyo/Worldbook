@@ -89,7 +89,8 @@ types:
 | `reading_order` | 可省略，寫在引用欄位的設定中，須搭配 `many: true`。`true` 表示清單的排列就是閱讀順序，見[場景與閱讀順序](#場景與閱讀順序) |
 | `ignore_references` | 可省略。不代表關聯的欄位名稱，例如 `[confused_with]`，在任何一層都有效。這些欄位的 ID 仍顯示名稱，但不算引用。不可填寫路徑、固定欄位或 `references` 已宣告的欄位 |
 | `images` | 可省略。尋找條目圖片的路徑，見[圖片路徑](#圖片路徑) |
-| `context.depth` | 可省略。各創作模式預設的[關聯層數](guide.md#關聯層數與內文比對)，例如 `{new-character: 1, new-chapter: 2, free-ideas: 0}`。須為 0 以上的整數，沒寫的模式沿用內建值 1、1、0。填寫其他模式名稱會視為設定錯誤 |
+| `context.depth` | 可省略。各創作模式預設的[關聯層數](guide.md#關聯層數與內文比對)，例如 `{new-character: 1, new-chapter: 2, free-ideas: 0}`。須為 0 以上的整數，沒寫的模式沿用內建值 1、1、0。只能填寫這三種內建模式，其他名稱會視為設定錯誤 |
+| `context.modes` | 可省略。[自訂創作模式](#自訂創作模式) |
 
 路徑使用正斜線，不可指向專案外部或使用目錄連結。引用欄位、名稱欄與 `search_fields` 不可互相重複，也不可與下節的固定欄位同名，否則設定檔無法載入。
 
@@ -103,6 +104,36 @@ types:
 | `schema_version` 比目前支援的新 | 提示更新 Worldbook，不讀取也不更動專案 |
 
 多個類型可以共用同一個 `directory`。
+
+### 自訂創作模式
+
+`context.modes` 加入的模式會排在內建的三種之後，用「選擇創作模式」切換：
+
+```yaml
+context:
+  modes:
+    refine-character:
+      label: 完善角色
+      description: 補充既有角色的生平與關係
+      priority_types: [event, relationship]
+      depth: 1
+      max_entries: 30
+      max_tokens: 8000
+      instruction: 補充這個角色的生平，不更動既有事件。
+```
+
+| 欄位 | 說明 |
+|---|---|
+| 模式的鍵，例如 `refine-character` | 只能使用文字、數字、`_` 與 `-`，不可和內建模式同名。改名後，選用舊名稱的工作會改用「新增角色」並提示 |
+| `label` | 必填。顯示的名稱 |
+| `description` | 選單中的說明。省略時列出優先納入的類型 |
+| `priority_types` | 優先納入的類型，須為已宣告的類型，排列順序沒有影響。只提高直接關聯條目的優先級，不會加入其他條目。國度不會自動優先，需要時一併列出 |
+| `depth` | 關聯層數，0 以上的整數，預設 1 |
+| `max_entries` | 最多考慮幾個條目，1 以上的整數，預設 30 |
+| `max_tokens` | 背景的 token 上限，1 以上的整數，預設 8000 |
+| `instruction` | 每次交付時放在「本次指示」最前面的文字，後面接作者當次的指示 |
+
+1.2 之前的版本會將 `modes` 列為警告，其餘照常使用。
 
 例如，在 `types:` 下方加入以下內容，就能建立、搜尋與引用「星球」。`planet` 須和 `character` 對齊。
 

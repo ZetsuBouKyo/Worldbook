@@ -39,8 +39,9 @@ export function registerProposalCommands(
         const snapshot = await view.getSnapshot(folder);
         const now = new Date();
         const content = renderProposal(config.language, now, reply, {
-          mode: snapshot ? getModeLabel(snapshot.task.mode) : '—',
-          instruction: snapshot?.task.instruction ?? '',
+          mode: snapshot ? getModeLabel(snapshot.task.mode, snapshot.index.config) : '—',
+          instruction: [snapshot?.result.modeInstruction, snapshot?.task.instruction]
+            .filter(Boolean).join('\n\n'),
           sources: {
             ...Object.fromEntries((snapshot?.result.items ?? [])
               .map(({ entry }) => [entry.id, hashEntry(entry)])),

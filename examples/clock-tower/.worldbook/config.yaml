@@ -5,6 +5,21 @@ name_field: name_zh_tw
 search_fields: [name_en]
 ignore_references: [inspired_by]
 exclude: [notes/views, notes/proposals, notes/archive, notes/ideas]
+context:
+  modes:
+    refine-character:
+      label: 完善角色
+      description: 補充既有角色的生平與關係
+      priority_types: [event, relationship]
+      instruction: 補充這個角色的生平，不更動既有事件。
+    check-settings:
+      label: 設定檢查
+      description: 找出設定互相矛盾的地方
+      priority_types: [fact, event]
+      depth: 2
+      max_entries: 50
+      max_tokens: 12000
+      instruction: 只列出背景資料中互相矛盾的地方，逐項引用原文，不提出新設定。
 types:
   country:
     template: country.md

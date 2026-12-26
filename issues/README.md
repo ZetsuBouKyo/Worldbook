@@ -47,12 +47,6 @@
 |---|---|---|
 | [U9](U09-unique-custom-fields.md) | 自訂識別欄位的重複檢查 | |
 
-### 創作背景
-
-| 編號 | 問題 | 優先 |
-|---|---|---|
-| [U28](U28-custom-modes.md) | 自訂創作模式 | |
-
 ### 瀏覽與檢視
 
 | 編號 | 問題 | 優先 |
@@ -92,6 +86,7 @@
 | [U31](U31-config-check-and-format-freeze.md) | 設定檔檢查與格式凍結 | `decided` | 拼錯的設定只警告，1.x 只新增可省略的欄位，任務為 [H7、H8](../tasks/H.md) |
 | [U32](U32-allow-forbidden-once.md) | 單次允許禁止外送的條目 | `decided` | 逐條指定並確認，交付一次後失效，任務為 [I1](../tasks/I.md) |
 | [U33](U33-event-timeline.md) | 事件時間線 | `decided` | 先做時間線，只放事件且只供閱讀，關係圖延後，任務為 [J1～J3](../tasks/J.md) |
+| [U28](U28-custom-modes.md) | 自訂創作模式 | `decided` | 寫在設定檔的 `context.modes`，內建維持三種，任務為 [K1～K3](../tasks/K.md) |
 
 ## 改用 GitHub Issues 時
 

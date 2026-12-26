@@ -1,3 +1,4 @@
+import { CONTEXT_MODES } from '../core/project-config';
 import type { ContextMode, ProjectConfig } from '../core/project-config';
 import type { PositionSide } from '../narrative/story-position';
 
@@ -33,7 +34,8 @@ export interface CreativeLimits {
 
 /** The author's choices for one writing task. Entries are named by permanent ID. */
 export interface ContextTask {
-  mode: ContextMode;
+  /** A built-in mode or one of the project. See `findMode` for one that no longer exists. */
+  mode: string;
   /** Only the settings changed for this task. */
   overrides: Partial<ContextSettings>;
   instruction: string;
@@ -57,11 +59,15 @@ interface ModePreset {
   settings: ContextSettings;
   /** Entry types that are core background for this mode. */
   coreTypes: readonly string[];
+  /** Handed over before the author's own instructions. */
+  instruction?: string;
 }
+
+const DEFAULT_MODE: ContextMode = 'new-character';
 
 export const SECTIONS: readonly Section[] = ['world', 'time', 'people', 'other'];
 
-export const MODES: Readonly<Record<ContextMode, ModePreset>> = {
+const MODES: Readonly<Record<ContextMode, ModePreset>> = {
   'new-character': {
     settings: { depth: 1, matchText: true, candidateLimit: 30, backgroundLimit: 8000 },
     coreTypes: ['country'],
@@ -77,7 +83,44 @@ export const MODES: Readonly<Record<ContextMode, ModePreset>> = {
   },
 };
 
-export function createTask(mode: ContextMode = 'new-character'): ContextTask {
+type ModeConfig = Pick<ProjectConfig, 'contextDepth' | 'contextModes'>;
+
+/**
+ * Looks up a mode. A saved task can name one that the author has since removed or renamed, and then
+ * works like the default mode until the name exists again.
+ */
+export function findMode(
+  key: string, { contextDepth, contextModes }: ModeConfig,
+): ModePreset & { key: string; isMissing: boolean } {
+  const custom = contextModes.find((mode) => mode.key === key);
+  if (custom) {
+    const { depth, maxEntries, maxTokens, priorityTypes, instruction } = custom;
+    const { settings } = MODES[DEFAULT_MODE];
+    return {
+      key,
+      isMissing: false,
+      settings: {
+        ...settings,
+        depth: depth ?? settings.depth,
+        candidateLimit: maxEntries ?? settings.candidateLimit,
+        backgroundLimit: maxTokens ?? settings.backgroundLimit,
+      },
+      coreTypes: priorityTypes,
+      instruction,
+    };
+  }
+  const known = CONTEXT_MODES.find((name) => name === key);
+  const name = known ?? DEFAULT_MODE;
+  const { settings, coreTypes } = MODES[name];
+  return {
+    key: name,
+    isMissing: !known,
+    settings: { ...settings, depth: contextDepth[name] ?? settings.depth },
+    coreTypes,
+  };
+}
+
+export function createTask(mode: string = DEFAULT_MODE): ContextTask {
   return {
     mode, overrides: {}, instruction: '', pinned: [], required: [], excluded: [],
     summarized: [], sectionOrder: [...SECTIONS], attachments: [],
@@ -85,16 +128,13 @@ export function createTask(mode: ContextMode = 'new-character'): ContextTask {
 }
 
 /** Uses the settings of another mode, and keeps every choice about this task's content. */
-export function switchMode(task: ContextTask, mode: ContextMode): ContextTask {
+export function switchMode(task: ContextTask, mode: string): ContextTask {
   return { ...task, mode, overrides: {} };
 }
 
 /** Choices for this task come before the project's configuration, and that before the mode. */
-export function getSettings(
-  task: ContextTask, { contextDepth }: Pick<ProjectConfig, 'contextDepth'>,
-): ContextSettings {
-  const { settings } = MODES[task.mode];
-  return { ...settings, depth: contextDepth[task.mode] ?? settings.depth, ...task.overrides };
+export function getSettings(task: ContextTask, config: ModeConfig): ContextSettings {
+  return { ...findMode(task.mode, config).settings, ...task.overrides };
 }
 
 export type EntryChoice = 'pinned' | 'required' | 'excluded';

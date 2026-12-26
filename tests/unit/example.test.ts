@@ -264,6 +264,51 @@ test('the steps of the example about layers and common words give the described 
   deepStrictEqual(run({ matchText: false }, text), [['賣燈人', 3]]);
 });
 
+test('the steps of the example about its own modes give the described results', async () => {
+  const index = (await new ProjectIndexes().get('examples/clock-tower'))!;
+  const { path } = index.entries.find(({ name }) => name === '賣燈人')!;
+  const run = (mode: string, change: Partial<ContextTask> = {}, project = index) => {
+    const task = { ...createTask(mode), ...change };
+    const result = buildContext(project, task, { text: '', currentPath: path });
+    return {
+      result, handoff: buildHandoff(project, task, result, []),
+      priorities: Object.fromEntries(
+        result.items.map(({ entry, priority }) => [entry.name, priority])),
+    };
+  };
+  const before = run('new-character');
+  deepStrictEqual([before.priorities['停擺之夜'], before.priorities['賣燈人等著修鐘人']], [3, 3]);
+  strictEqual(before.handoff.task.includes('# 本次指示'), false);
+  const refine = run('refine-character', { instruction: '寫她的童年。' });
+  deepStrictEqual([refine.priorities['停擺之夜'], refine.priorities['賣燈人等著修鐘人']], [1, 1]);
+  strictEqual(refine.priorities['鐘樓鎮'], 2);
+  ok(refine.handoff.task.includes(
+    '# 本次指示\n\n補充這個角色的生平，不更動既有事件。\n\n寫她的童年。'));
+  strictEqual(JSON.parse(refine.handoff.sources).mode, 'refine-character');
+  // The instructions of the mode take room as well.
+  ok(refine.result.tokens.instruction > run('new-character', { instruction: '寫她的童年。' })
+    .result.tokens.instruction);
+
+  const check = run('check-settings');
+  strictEqual(check.priorities['修鐘人'], 3);
+  strictEqual(check.result.tokens.available, 12000);
+  strictEqual(check.handoff.task.includes('補充這個角色的生平'), false);
+
+  // A mode that is gone works like the default one, and no choice of the author is lost.
+  const gone = run('refine-charactr', { instruction: '寫她的童年。' });
+  deepStrictEqual(gone.priorities, before.priorities);
+  strictEqual(JSON.parse(gone.handoff.sources).mode, 'new-character');
+  ok(gone.handoff.task.includes('# 本次指示\n\n寫她的童年。'));
+
+  // A forbidden name is stopped there too.
+  const secret = index.entries.find(({ externalUse }) => externalUse === 'forbidden')!;
+  const contextModes = index.config.contextModes.map((mode) =>
+    ({ ...mode, instruction: '別提到' + secret.name + '。' }));
+  const leaking = { ...index, config: { ...index.config, contextModes } };
+  deepStrictEqual(run('refine-character', {}, leaking).result.blockers.map(({ code }) => code),
+    ['instruction-mentions-forbidden']);
+});
+
 test('the steps of the example about knowledge give the described results', async () => {
   const run = async (name: string, edit?: (text: string) => string) => {
     const { index, get, codes } = await loadStory('clock-tower', edit ? { [name]: edit } : {});

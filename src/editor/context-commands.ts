@@ -2,21 +2,21 @@ import { relative } from 'node:path';
 import * as vscode from 'vscode';
 import { chooseEntry, getSettings, SECTIONS, switchMode } from '../context/task';
 import type {
-  ContextMode, ContextSettings, ContextTask, EntryChoice, Section,
+  ContextSettings, ContextTask, EntryChoice, Section,
 } from '../context/task';
+import { CONTEXT_MODES } from '../core/project-config';
 import { parseEntry } from '../core/entry-parser';
 import { confirmSummary } from '../core/summary-hash';
 import { listPositionTypes, POSITION_SIDES } from '../narrative/story-position';
 import type { PositionSide } from '../narrative/story-position';
 import {
-  describeBlocker, getModeLabel, getModePurpose, getSectionLabel, getSideLabel,
+  describeBlocker, getCustomPurpose, getModeLabel, getModePurpose, getSectionLabel, getSideLabel,
 } from './context-labels';
 import type { ContextSnapshot, ContextView, EntryNode } from './context-view';
 import { getEntryLabel, getTypeLabel } from './entry-label';
 import { pickEntry } from './entry-picker';
 import type { LiveProjects } from './live-projects';
 
-const MODES: ContextMode[] = ['new-character', 'new-chapter', 'free-ideas'];
 
 async function askNumber(
   prompt: string,
@@ -299,15 +299,19 @@ export function registerContextCommands(
 
   register('contextMode', async ({ index, task }) => {
     const choice = await window.showQuickPick(
-      MODES.map((mode) => {
+      [
+        ...CONTEXT_MODES.map((mode) => ({ mode, detail: getModePurpose(mode) })),
+        ...index.config.contextModes.map((custom) =>
+          ({ mode: custom.key, detail: getCustomPurpose(custom, index.config) })),
+      ].map(({ mode, detail }) => {
         const { depth, candidateLimit, backgroundLimit } =
           getSettings(switchMode(task, mode), index.config);
         return {
           mode,
-          label: getModeLabel(mode),
+          label: getModeLabel(mode, index.config),
           description: l10n.t(
             '{0} layers, {1} entries, {2} tokens', depth, candidateLimit, backgroundLimit),
-          detail: getModePurpose(mode),
+          detail,
         };
       }),
       { title: l10n.t('Changing the mode resets range and budget, and keeps your choices.') });

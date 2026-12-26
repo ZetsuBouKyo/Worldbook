@@ -66,6 +66,22 @@ export const RESERVED_FIELDS: readonly string[] = [
 export const CONTEXT_MODES = ['new-character', 'new-chapter', 'free-ideas'] as const;
 export type ContextMode = typeof CONTEXT_MODES[number];
 
+/** A writing mode that the author adds to the built-in ones. */
+export interface CustomMode {
+  key: string;
+  label: string;
+  /** Says in the menu what the mode is for. */
+  description?: string;
+  /** Types whose directly related entries come before others. */
+  priorityTypes: string[];
+  /** Numbers left out use those of a new character. */
+  depth?: number;
+  maxEntries?: number;
+  maxTokens?: number;
+  /** Handed over before the author's own instructions. */
+  instruction?: string;
+}
+
 export interface ProjectConfig {
   projectId: string;
   language: string;
@@ -77,6 +93,8 @@ export interface ProjectConfig {
   ignoredReferences: string[];
   /** Layers of relations that background follows. Modes left out keep the built-in number. */
   contextDepth: Partial<Record<ContextMode, number>>;
+  /** Writing modes of this project, in the order of the file. */
+  contextModes: CustomMode[];
   types: EntryType[];
   /** Settings without effect. The project works regardless. */
   warnings: ConfigWarning[];
@@ -84,7 +102,7 @@ export interface ProjectConfig {
 
 /** Why a setting cannot be used. The editor turns each reason into a sentence. */
 export type ConfigReason =
-  | 'missing' | 'text' | 'list' | 'mapping' | 'flag' | 'number' | 'whole-number'
+  | 'missing' | 'text' | 'list' | 'mapping' | 'flag' | 'number' | 'whole-number' | 'positive-number'
   | 'yaml' | 'yaml-tab' | 'yaml-duplicate' | 'yaml-alias'
   | 'version' | 'version-newer'
   | 'path' | 'prefix' | 'mode' | 'image-path' | 'range'
@@ -298,6 +316,49 @@ function contextDepth(value: unknown): ProjectConfig['contextDepth'] {
   return result;
 }
 
+function contextModes(value: unknown, types: readonly EntryType[]): CustomMode[] {
+  const { modes } = value === undefined ? {} : mapping(value, 'context');
+  return Object.entries(modes === undefined ? {} : mapping(modes, 'context.modes'))
+    .map(([key, data]) => {
+      const field = 'context.modes.' + key;
+      if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(key)) {
+        throw new ConfigError(field, 'prefix');
+      }
+      if (CONTEXT_MODES.some((name) => name === key)) {
+        throw new ConfigError(field, 'taken');
+      }
+      const item = mapping(data, field);
+      const words = (name: string) =>
+        item[name] === undefined ? undefined : text(item[name], field + '.' + name);
+      const count = (name: string, least: 0 | 1) => {
+        const number = item[name];
+        if (number !== undefined && (!Number.isSafeInteger(number) || Number(number) < least)) {
+          throw new ConfigError(field + '.' + name, least ? 'positive-number' : 'whole-number');
+        }
+        return number === undefined ? undefined : Number(number);
+      };
+      const priorityTypes = list(item.priority_types, field + '.priority_types')
+        .map((type, position) => {
+          const place = field + '.priority_types[' + position + ']';
+          const name = text(type, place);
+          if (!types.some((candidate) => candidate.key === name)) {
+            throw new ConfigError(place, 'target-unknown');
+          }
+          return name;
+        });
+      return {
+        key,
+        label: text(item.label, field + '.label'),
+        description: words('description'),
+        priorityTypes: [...new Set(priorityTypes)],
+        depth: count('depth', 0),
+        maxEntries: count('max_entries', 1),
+        maxTokens: count('max_tokens', 1),
+        instruction: words('instruction'),
+      };
+    });
+}
+
 // Use portable project-relative paths, including when reading Windows projects elsewhere.
 function relativePath(value: unknown, field: string): string {
   const path = text(value, field);
@@ -438,6 +499,7 @@ function readConfig(doc: Document.Parsed): Omit<ProjectConfig, 'warnings'> {
     ])],
     ignoredReferences,
     contextDepth: contextDepth(data.context),
+    contextModes: contextModes(data.context, types),
     types,
   };
 }

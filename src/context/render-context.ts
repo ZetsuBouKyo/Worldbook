@@ -104,8 +104,10 @@ export function renderContext(
   const limits = (['free', 'propose', 'keep'] as const)
     .filter((key) => task.limits?.[key].trim())
     .map((key) => '- ' + texts[key] + (texts === TEXTS.zh ? '：' : ': ') + task.limits![key].trim());
-  if (task.instruction.trim() || limits.length) {
-    parts.push(texts.instruction, ...[task.instruction.trim(), limits.join('\n')].filter(Boolean));
+  const instructions = [result.modeInstruction ?? '', task.instruction.trim(), limits.join('\n')]
+    .filter(Boolean);
+  if (instructions.length) {
+    parts.push(texts.instruction, ...instructions);
   }
   // A format alone asks for nothing, so it only joins something to reply to.
   if (parts.length && replyFormat) {
