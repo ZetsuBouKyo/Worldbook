@@ -25,6 +25,10 @@
 | 1.5 識別欄位查重 | [N1～N3](tasks/N.md) | 自訂的識別欄位重複時警告，範圍見 [U9](issues/U09-unique-custom-fields.md) |
 | 1.6 互動關係圖 | [R1～R8](tasks/R.md) | 以角色、篇章、國度、組織或整個專案為範圍顯示角色關係，可選擇故事位置，範圍見 [U36](issues/U36-relationship-graph.md) 與 [U39](issues/U39-force-directed-layout.md) |
 | 1.7 群組 | [T1～T5](tasks/T.md) | 組織、隊伍等共用一種群組，成員可為角色或其他群組，關係也可連到群組，範圍見 [U37](issues/U37-groups.md) |
+| 1.8 隸屬的外框 | [V1～V5](tasks/V.md) | 關係圖以巢狀外框畫出群組、下層群組與成員，範圍見 [U38](issues/U38-membership-and-inherited-relations.md) |
+| 1.9 關係的沿用 | [W1～W5](tasks/W.md) | 群組的關係可沿用到成員，個人的關係優先，範圍見 [U38](issues/U38-membership-and-inherited-relations.md) |
+| 1.10 關係的細節 | [X1～X4](tasks/X.md) | 數值分方向、隸屬帶有時間與身分、關係的大類，範圍見 [U38](issues/U38-membership-and-inherited-relations.md) |
+| 1.11 分歧與迴圈 | [Y1～Y5](tasks/Y.md) | 互斥的世界線、合流，以及標明起點的劇情迴圈，範圍見 [U38](issues/U38-membership-and-inherited-relations.md) |
 
 0.2 與 0.3 由作者決定提前開發，斷網驗收（D6）無限期擱置，不作為 0.4.0 與 1.0.0 的條件。0.4 先完成故事位置，作者寫過一篇前傳後再進行其他項目。共用世界書、模型連線、MCP 和遊戲輸出適配等候實際需求，尚未排入版本。各階段的完成條件見[企劃第 09 章](Worldbook.md#09-開發順序與驗收)。
 

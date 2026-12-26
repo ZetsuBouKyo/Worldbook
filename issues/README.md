@@ -47,6 +47,12 @@
 |---|---|---|
 | [U13](U13-entry-images.md) | 瀏覽條目的圖片 | |
 
+### 公開與發布
+
+| 編號 | 問題 | 優先 |
+|---|---|---|
+| [U40](U40-public-use.md) | 讓其他人能夠使用 | `high` |
+
 ## 已結案
 
 | 編號 | 問題 | 狀態 | 結果 |
@@ -86,6 +92,7 @@
 | [U9](U09-unique-custom-fields.md) | 自訂識別欄位的重複檢查 | `decided` | 在設定檔逐條列出欄位與類型，重複時警告，任務為 [N1～N3](../tasks/N.md) |
 | [U36](U36-relationship-graph.md) | 互動關係圖 | `decided` | 以角色、篇章、國度、組織或整個專案為範圍，設有顯示上限，任務為 [R1～R5](../tasks/R.md) |
 | [U37](U37-groups.md) | 通用的群組 | `decided` | 沿用組織類型，成員可為角色或群組，關係也可連到群組，任務為 [T1～T5](../tasks/T.md) |
+| [U38](U38-membership-and-inherited-relations.md) | 隸屬的畫法與上層關係的沿用 | `decided` | 以外框表示隸屬，群組的關係可沿用到成員，並支援世界線與迴圈，任務為 [V](../tasks/V.md)、[W](../tasks/W.md)、[X](../tasks/X.md)、[Y](../tasks/Y.md) |
 | [U39](U39-force-directed-layout.md) | 關係圖的力導向排列 | `decided` | 與放射狀並存，先用於整個專案，任務為 [R7](../tasks/R.md) |
 
 ## 改用 GitHub Issues 時
