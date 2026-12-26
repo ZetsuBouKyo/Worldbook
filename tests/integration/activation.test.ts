@@ -430,6 +430,9 @@ async function checkBackground(root: string, { background }: WorldbookViews): Pr
   deepStrictEqual(await groups(), [['fct_tide', 'fct_secret']]);
   await vscode.commands.executeCommand('worldbook.contextUnpin', await entryNode('fct_tide'));
   deepStrictEqual(await groups(), [['fct_secret'], ['fct_tide']]);
+  // One group with an icon would make VS Code indent the settings, so they would jump on each pin.
+  strictEqual((await background.getChildren()).some((node) =>
+    node.kind === 'group' && background.getTreeItem(node).iconPath !== undefined), false);
   await vscode.commands.executeCommand('worldbook.contextRequire', await entryNode('fct_secret'));
   strictEqual((await background.getSnapshot())!.result.blockers[0]!.code, 'required-blocked');
   await vscode.commands.executeCommand('worldbook.previewContext');

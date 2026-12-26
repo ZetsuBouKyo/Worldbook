@@ -35,7 +35,6 @@ interface GroupNode {
   kind: 'group';
   label: string;
   children: ContextNode[];
-  icon?: string;
 }
 
 interface MessageNode {
@@ -230,9 +229,8 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       return this.getEntryItem(node);
     }
     if (node.kind === 'group') {
-      const item = new TreeItem(node.label, TreeItemCollapsibleState.Expanded);
-      item.iconPath = node.icon ? new ThemeIcon(node.icon) : undefined;
-      return item;
+      // No icon: VS Code indents every leaf next to it as soon as one group has its own.
+      return new TreeItem(node.label, TreeItemCollapsibleState.Expanded);
     }
     const item = new TreeItem(node.label);
     if (node.kind === 'message') {
@@ -315,11 +313,11 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
     const isAllowed = ({ entry }: EntryNode['item']) => allowed.includes(entry);
     const isPinned = (item: EntryNode['item']) =>
       task.pinned.includes(item.entry.id) && !isAllowed(item);
-    const group = (label: string, items: EntryNode['item'][], icon?: string): ContextNode[] => {
+    const group = (label: string, items: EntryNode['item'][]): ContextNode[] => {
       const children = items.map((item): EntryNode => ({
         kind: 'entry', folder, item, isPinned: isPinned(item), isAllowed: isAllowed(item),
       }));
-      return children.length ? [{ kind: 'group', label, children, icon }] : [];
+      return children.length ? [{ kind: 'group', label, children }] : [];
     };
     const rest = <T extends EntryNode['item']>(items: T[]) =>
       items.filter((item) => !isPinned(item) && !isAllowed(item));
@@ -354,9 +352,9 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
         'contextOrder'),
       setting(l10n.t('Follow the cursor'), this.isFrozen ? l10n.t('Paused') : l10n.t('On'),
         'contextFreeze'),
-      ...group(l10n.t('Allowed for one handoff'), all.filter(isAllowed), 'unlock'),
+      ...group(l10n.t('Allowed for one handoff'), all.filter(isAllowed)),
       // One place for every pin, also for those that cannot be included, so that each can be undone.
-      ...group(l10n.t('Pinned by you'), all.filter(isPinned), 'pinned'),
+      ...group(l10n.t('Pinned by you'), all.filter(isPinned)),
       ...group(l10n.t('Included, in output order'), rest(result.items)),
       ...group(l10n.t('Only what the character believes, without the entry'), rest(result.beliefs)),
       ...group(l10n.t('Left out, only shown here'), rest(result.omitted)),
