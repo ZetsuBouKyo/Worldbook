@@ -89,6 +89,7 @@
 | [U5](U05-template-front-matter.md) | 範本包含 front matter 欄位 | `decided` | 欄位與順序照範本，ID、類型與名稱由工具填寫，任務為 [H4](../tasks/H.md) |
 | [U6](U06-default-status.md) | 新條目的預設狀態 | `decided` | 寫在範本的 `status`，任務為 [H4](../tasks/H.md) |
 | [U11](U11-guide-context-example.md) | 創作背景與手動交付的說明 | `decided` | 補上用途與完整例子，任務為 [H5](../tasks/H.md) |
+| [U31](U31-config-check-and-format-freeze.md) | 設定檔檢查與格式凍結 | `decided` | 拼錯的設定只警告，1.x 只新增可省略的欄位，任務為 [H7、H8](../tasks/H.md) |
 
 ## 改用 GitHub Issues 時
 

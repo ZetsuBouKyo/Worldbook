@@ -1,0 +1,136 @@
+import { isMap, isScalar, isSeq } from 'yaml';
+import type { Document, LineCounter } from 'yaml';
+
+/** Where a setting stands in the file. Lines and columns start at 1. */
+export interface ConfigPlace {
+  line: number;
+  column: number;
+  length: number;
+}
+
+/** Something that has no effect, or not the intended one. The project still works. */
+export interface ConfigWarning extends ConfigPlace {
+  code: 'setting-unknown' | 'prefix-repeated';
+  /** The unknown setting, or the repeated prefix. */
+  name: string;
+  /** The setting that was probably meant, or the other type with this prefix. */
+  other?: string;
+}
+
+const REFERENCE = [
+  'target', 'many', 'story_order', 'reading_order', 'valid_from', 'valid_until', 'knows',
+];
+const NUMBER = ['label', 'min', 'max'];
+/** Settings of each part. `*` stands for names and positions that the author chooses. */
+const SETTINGS: Readonly<Record<string, readonly string[]>> = {
+  '': [
+    'schema_version', 'project_id', 'language', 'name_field', 'search_fields', 'exclude',
+    'ignore_references', 'context', 'types',
+  ],
+  context: ['depth'],
+  'types.*': [
+    'label', 'prefix', 'directory', 'template', 'references', 'images', 'kinds', 'attitudes',
+    'shared_values',
+  ],
+  'types.*.references.*': REFERENCE,
+  'types.*.images.*': ['label', 'path'],
+  'types.*.kinds.*': ['label', 'from', 'to', 'mutual'],
+  'types.*.attitudes.*': NUMBER,
+  'types.*.shared_values.*': NUMBER,
+};
+const OPEN = ['types', 'types.*.references', 'types.*.attitudes', 'types.*.shared_values'];
+
+/** Counts the letters to add, remove or replace to get from one word to the other. */
+function getDistance(from: string, to: string): number {
+  let row = Array.from({ length: to.length + 1 }, (_, position) => position);
+  for (let i = 1; i <= from.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= to.length; j++) {
+      next.push(Math.min(
+        row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (from[i - 1] === to[j - 1] ? 0 : 1)));
+    }
+    row = next;
+  }
+  return row[to.length]!;
+}
+
+function findSimilar(name: string, known: readonly string[]): string | undefined {
+  const [best] = known.map((item) => ({ item, distance: getDistance(name.toLowerCase(), item) }))
+    .filter(({ item, distance }) => distance <= 2 && distance < item.length / 2 + 1)
+    .sort((a, b) => a.distance - b.distance);
+  return best?.item;
+}
+
+function getPlace(node: unknown, lines: LineCounter): ConfigPlace {
+  const range = isScalar(node) ? node.range : undefined;
+  const { line, col } = lines.linePos(range?.[0] ?? 0);
+  return { line: Math.max(line, 1), column: Math.max(col, 1), length: range ? range[1] - range[0] : 0 };
+}
+
+/** Finds the setting that a path such as `country.references.chapters` names, or its nearest parent. */
+export function findSetting(doc: Document.Parsed, lines: LineCounter, field: string): ConfigPlace {
+  const steps = field.split(/[.[\]]+/).filter(Boolean);
+  const walk = (start: unknown) => {
+    let [node, key, depth] = [start, undefined as unknown, 0];
+    for (const step of steps) {
+      if (isMap(node)) {
+        const pair = node.items.find((item) => isScalar(item.key) && String(item.key.value) === step);
+        if (!pair) {
+          break;
+        }
+        [node, key] = [pair.value, pair.key];
+      } else if (isSeq(node) && node.items[Number(step)]) {
+        node = node.items[Number(step)];
+        key = isMap(node) ? node.items[0]?.key : node;
+      } else {
+        break;
+      }
+      depth++;
+    }
+    return { key, depth };
+  };
+  // Paths of a type start with its name, without `types`.
+  const [top, type] = [walk(doc.contents), walk(isMap(doc.contents) ? doc.get('types') : undefined)];
+  return getPlace((type.depth > top.depth ? type : top).key, lines);
+}
+
+/** Lists misspelled settings and prefixes that several types share. */
+export function checkSettings(doc: Document.Parsed, lines: LineCounter): ConfigWarning[] {
+  const warnings: ConfigWarning[] = [];
+  const visit = (node: unknown, path: string) => {
+    const join = (step: string) => path ? path + '.' + step : step;
+    if (isSeq(node)) {
+      node.items.forEach((item) => visit(item, join('*')));
+    } else if (isMap(node)) {
+      for (const { key, value } of node.items) {
+        const name = isScalar(key) ? String(key.value) : '';
+        const known = SETTINGS[path];
+        if (known && !known.includes(name)) {
+          const other = findSimilar(name, known);
+          warnings.push({
+            code: 'setting-unknown', name, ...(other ? { other } : {}), ...getPlace(key, lines),
+          });
+        } else if (known || OPEN.includes(path)) {
+          visit(value, join(OPEN.includes(path) ? '*' : name));
+        }
+      }
+    }
+  };
+  visit(doc.contents, '');
+
+  const types = isMap(doc.contents) ? doc.get('types') : undefined;
+  const owners = new Map<string, string>();
+  for (const { key, value } of isMap(types) ? types.items : []) {
+    const node = isMap(value) ? value.get('prefix', true) : undefined;
+    if (isScalar(node) && typeof node.value === 'string') {
+      const prefix = node.value.trim();
+      const other = owners.get(prefix);
+      if (other !== undefined) {
+        warnings.push({ code: 'prefix-repeated', name: prefix, other, ...getPlace(node, lines) });
+      } else {
+        owners.set(prefix, String(isScalar(key) ? key.value : ''));
+      }
+    }
+  }
+  return warnings;
+}

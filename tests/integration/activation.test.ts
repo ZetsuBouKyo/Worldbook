@@ -102,6 +102,18 @@ async function checkLiveDiagnostics(root: string, actor: CreatedEntry): Promise<
   const source = readFileSync(config, 'utf8');
   writeFileSync(config, 'types: [');
   await expectProblems(root, { '.worldbook/config.yaml': ['project-unavailable'] });
+  writeFileSync(config, source.replace(/^    prefix: chr$/m, '    prefix: c/r\n    templte: a.md'));
+  await expectProblems(root, {
+    '.worldbook/config.yaml': ['project-unavailable', 'setting-unknown'],
+  });
+  const [unusable] = vscode.languages.getDiagnostics(vscode.Uri.file(config));
+  const wrong = source.split(/\r?\n/).indexOf('    prefix: chr');
+  deepStrictEqual(unusable!.range, new vscode.Range(wrong, 4, wrong, 10));
+  match(unusable!.message, /character\.prefix/);
+  // A setting without effect leaves the project working.
+  writeFileSync(config, source.trimEnd() + '\nserch_fields: [name_en]\n');
+  await expectProblems(root, { '.worldbook/config.yaml': ['setting-unknown'] });
+  match(vscode.languages.getDiagnostics(vscode.Uri.file(config))[0]!.message, /search_fields/);
   writeFileSync(config, source);
   await expectProblems(root, {});
 }

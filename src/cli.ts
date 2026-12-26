@@ -1,4 +1,5 @@
 import { relative, resolve } from 'node:path';
+import { ConfigError } from './core/project-config';
 import { createEntry } from './editor/entry-files';
 import { readProject } from './editor/project-files';
 
@@ -38,6 +39,10 @@ export async function run(
     }
     return 0;
   } catch (error) {
+    if (error instanceof ConfigError) {
+      fail('.worldbook/config.yaml:' + (error.place?.line ?? 1) + ': ' + error.message);
+      return 1;
+    }
     fail(error instanceof Error ? error.name + ': ' + error.message : String(error));
     return 1;
   }

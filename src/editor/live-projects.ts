@@ -1,8 +1,10 @@
 import { join, relative } from 'node:path';
 import * as vscode from 'vscode';
+import type { ConfigWarning } from '../core/config-check';
 import { ConfigError } from '../core/project-config';
 import type { ProjectDiagnostic, ProjectIndex } from '../core/project-index';
 import { checkStory } from '../narrative/story-check';
+import { describeConfigError, describeConfigWarning, toRange } from './config-messages';
 import { ProjectIndexes } from './project-indexes';
 
 const UPDATE_DELAY_MS = 200;
@@ -115,6 +117,14 @@ function getSeverity(code: ProjectDiagnostic['code']): vscode.DiagnosticSeverity
     : vscode.DiagnosticSeverity.Error;
 }
 
+function toWarning(warning: ConfigWarning): vscode.Diagnostic {
+  const result = new vscode.Diagnostic(
+    toRange(warning), describeConfigWarning(warning), vscode.DiagnosticSeverity.Warning);
+  result.source = 'Worldbook';
+  result.code = warning.code;
+  return result;
+}
+
 function toDiagnostic(root: string, problem: ProjectDiagnostic): vscode.Diagnostic {
   const start = new vscode.Position(problem.line - 1, problem.column - 1);
   const result = new vscode.Diagnostic(
@@ -224,6 +234,9 @@ class LiveProject {
             vscode.Uri.file(join(this.root, path)),
             diagnostics.map((item) => toDiagnostic(this.root, item)),
           ]));
+        if (index?.config.warnings.length) {
+          this.diagnostics.set(this.configFile, index.config.warnings.map(toWarning));
+        }
         this.onDidPublish();
       }
       return index;
@@ -236,18 +249,23 @@ class LiveProject {
     }
   }
 
+  private get configFile(): vscode.Uri {
+    return vscode.Uri.file(join(this.root, '.worldbook', 'config.yaml'));
+  }
+
   // Without a usable project, earlier results must not look current.
   private showFailure(error: unknown): void {
-    const { l10n } = vscode;
-    const message = error instanceof ConfigError
-      ? l10n.t('Invalid .worldbook/config.yaml ({0}). Check the saved file.', error.field)
-      : l10n.t('Worldbook could not index this project. Check the paths and permissions.');
-    const diagnostic = new vscode.Diagnostic(new vscode.Range(0, 0, 0, 0), message);
+    const isConfig = error instanceof ConfigError;
+    const message = isConfig
+      ? describeConfigError(error)
+      : vscode.l10n.t('Worldbook could not index this project. Check the paths and permissions.');
+    const diagnostic = new vscode.Diagnostic(
+      isConfig && error.place ? toRange(error.place) : new vscode.Range(0, 0, 0, 0), message);
     diagnostic.source = 'Worldbook';
     diagnostic.code = 'project-unavailable';
     this.diagnostics.clear();
     this.diagnostics.set(
-      vscode.Uri.file(join(this.root, '.worldbook', 'config.yaml')), [diagnostic]);
+      this.configFile, [diagnostic, ...isConfig ? error.warnings.map(toWarning) : []]);
   }
 }
 

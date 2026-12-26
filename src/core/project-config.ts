@@ -1,4 +1,7 @@
-import { parseDocument } from 'yaml';
+import { LineCounter, parseDocument } from 'yaml';
+import type { Document } from 'yaml';
+import { checkSettings, findSetting } from './config-check';
+import type { ConfigPlace, ConfigWarning } from './config-check';
 import { parseImagePath } from './image-rules';
 import type { ImageRule } from './image-rules';
 import { PROPOSAL_DIRECTORY } from './proposal';
@@ -75,24 +78,47 @@ export interface ProjectConfig {
   /** Layers of relations that background follows. Modes left out keep the built-in number. */
   contextDepth: Partial<Record<ContextMode, number>>;
   types: EntryType[];
+  /** Settings without effect. The project works regardless. */
+  warnings: ConfigWarning[];
 }
 
+/** Why a setting cannot be used. The editor turns each reason into a sentence. */
+export type ConfigReason =
+  | 'missing' | 'text' | 'list' | 'mapping' | 'flag' | 'number' | 'whole-number'
+  | 'yaml' | 'yaml-tab' | 'yaml-duplicate' | 'yaml-alias'
+  | 'version' | 'version-newer'
+  | 'path' | 'prefix' | 'mode' | 'image-path' | 'range'
+  | 'taken' | 'nested' | 'repeated' | 'once' | 'both-ends'
+  | 'target-unknown' | 'target-same-type' | 'target-character' | 'target-without-order'
+  | 'needs-many' | 'needs-one' | 'needs-ends' | 'character-only';
+
 export class ConfigError extends Error {
-  constructor(readonly field: string) {
-    super(field);
+  /** Set once the whole file is known. */
+  place?: ConfigPlace;
+  /** Misspelled settings, which often are the real cause. */
+  warnings: ConfigWarning[] = [];
+
+  constructor(
+    readonly field: string,
+    readonly reason: ConfigReason = 'missing',
+    /** What the YAML parser says, in English. */
+    readonly detail?: string,
+  ) {
+    super(field + ' (' + (detail ?? reason) + ')');
   }
 }
 
 function mapping(value: unknown, field: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new ConfigError(field);
+    throw new ConfigError(field, value === undefined || value === null ? 'missing' : 'mapping');
   }
   return value as Record<string, unknown>;
 }
 
 function text(value: unknown, field: string): string {
   if (typeof value !== 'string' || !value.trim()) {
-    throw new ConfigError(field);
+    const isEmpty = value === undefined || value === null || typeof value === 'string';
+    throw new ConfigError(field, isEmpty ? 'missing' : 'text');
   }
   return value.trim();
 }
@@ -100,9 +126,16 @@ function text(value: unknown, field: string): string {
 // Paths of the fields that story-fields.ts reads from entries with a reading order.
 const READ_FIELDS: readonly string[] = ['scenes', 'unlock', 'unlock_note', 'requires'];
 
+function list(value: unknown, field: string): unknown[] {
+  if (value !== undefined && value !== null && !Array.isArray(value)) {
+    throw new ConfigError(field, 'list');
+  }
+  return value ?? [];
+}
+
 function flag(value: unknown, field: string): boolean {
   if (value !== undefined && typeof value !== 'boolean') {
-    throw new ConfigError(field);
+    throw new ConfigError(field, 'flag');
   }
   return value === true;
 }
@@ -116,7 +149,7 @@ function references(value: unknown, owner: string): EntryReference[] {
     const data = mapping(item, name);
     // Only top-level fields can be declared. A path would never match one, so reject it here.
     if (RESERVED_FIELDS.includes(field) || field.includes('.')) {
-      throw new ConfigError(name);
+      throw new ConfigError(name, field.includes('.') ? 'nested' : 'taken');
     }
     const target = text(data.target, name + '.target');
     const isMany = flag(data.many, name + '.many');
@@ -127,21 +160,21 @@ function references(value: unknown, owner: string): EntryReference[] {
     const isKnown = flag(data.knows, name + '.knows');
     // Only characters can know something.
     if (isKnown && target !== 'character') {
-      throw new ConfigError(name + '.knows');
+      throw new ConfigError(name + '.knows', 'target-character');
     }
     // Earlier and later only compare entries of one type.
     if (isStoryOrder && target !== owner) {
-      throw new ConfigError(name + '.story_order');
+      throw new ConfigError(name + '.story_order', 'target-same-type');
     }
     if (isReadingOrder && !isMany) {
-      throw new ConfigError(name + '.reading_order');
+      throw new ConfigError(name + '.reading_order', 'needs-many');
     }
     // Several events would not say which of them counts.
     if (isMany && (isValidFrom || isValidUntil)) {
-      throw new ConfigError(name + (isValidFrom ? '.valid_from' : '.valid_until'));
+      throw new ConfigError(name + (isValidFrom ? '.valid_from' : '.valid_until'), 'needs-one');
     }
     if (isValidFrom && isValidUntil) {
-      throw new ConfigError(name + '.valid_until');
+      throw new ConfigError(name + '.valid_until', 'both-ends');
     }
     return {
       field, target, isMany,
@@ -160,7 +193,7 @@ function images(value: unknown, owner: string, fields: readonly EntryReference[]
     return [];
   }
   if (!Array.isArray(value)) {
-    throw new ConfigError(name);
+    throw new ConfigError(name, 'list');
   }
   return value.map((item, position) => {
     const field = name + '[' + position + ']';
@@ -168,7 +201,7 @@ function images(value: unknown, owner: string, fields: readonly EntryReference[]
     const segments = parseImagePath(
       text(data.path, field + '.path'), fields.map((reference) => reference.field));
     if (!segments) {
-      throw new ConfigError(field + '.path');
+      throw new ConfigError(field + '.path', 'image-path');
     }
     return { label: text(data.label, field + '.label'), segments };
   });
@@ -182,9 +215,11 @@ function kinds(
     return [];
   }
   // Kinds describe what lies between two ends, so a type without them has none.
-  if (!Array.isArray(value) ||
-      !['from', 'to'].every((end) => fields.some(({ field }) => field === end))) {
-    throw new ConfigError(name);
+  if (!Array.isArray(value)) {
+    throw new ConfigError(name, 'list');
+  }
+  if (!['from', 'to'].every((end) => fields.some(({ field }) => field === end))) {
+    throw new ConfigError(name, 'needs-ends');
   }
   const labels = new Set<string>();
   return value.map((item: unknown, position) => {
@@ -192,7 +227,7 @@ function kinds(
     const data = typeof item === 'string' ? { label: item } : mapping(item, field);
     const label = text(data.label, field + '.label');
     if (labels.has(label)) {
-      throw new ConfigError(field + '.label');
+      throw new ConfigError(field + '.label', 'repeated');
     }
     labels.add(label);
     const isMutual = flag(data.mutual, field + '.mutual');
@@ -210,18 +245,18 @@ function numberFields(value: unknown, name: string, taken: readonly string[]): N
     const field = name + '.' + key;
     const data = mapping(item, field);
     if (taken.includes(key) || key.includes('.')) {
-      throw new ConfigError(field);
+      throw new ConfigError(field, key.includes('.') ? 'nested' : 'taken');
     }
     const limit = (side: 'min' | 'max') => {
       const number = data[side];
       if (number !== undefined && (typeof number !== 'number' || !Number.isFinite(number))) {
-        throw new ConfigError(field + '.' + side);
+        throw new ConfigError(field + '.' + side, 'number');
       }
       return number as number | undefined;
     };
     const [min, max] = [limit('min'), limit('max')];
     if (min !== undefined && max !== undefined && min > max) {
-      throw new ConfigError(field + '.max');
+      throw new ConfigError(field + '.max', 'range');
     }
     return {
       key, label: text(data.label, field + '.label'),
@@ -236,10 +271,11 @@ function numbers(
 ): Pick<EntryType, 'attitudes' | 'sharedValues'> {
   const names = fields.map(({ field }) => field);
   if (item.attitudes !== undefined && (owner !== 'character' || names.includes('attitudes'))) {
-    throw new ConfigError(owner + '.attitudes');
+    throw new ConfigError(
+      owner + '.attitudes', owner === 'character' ? 'taken' : 'character-only');
   }
   if (item.shared_values !== undefined && !['from', 'to'].every((end) => names.includes(end))) {
-    throw new ConfigError(owner + '.shared_values');
+    throw new ConfigError(owner + '.shared_values', 'needs-ends');
   }
   return {
     attitudes: numberFields(item.attitudes, owner + '.attitudes', ['to', '__proto__']),
@@ -255,7 +291,7 @@ function contextDepth(value: unknown): ProjectConfig['contextDepth'] {
     depth === undefined ? {} : mapping(depth, 'context.depth'))) {
     const mode = CONTEXT_MODES.find((name) => name === key);
     if (!mode || !Number.isSafeInteger(layers) || Number(layers) < 0) {
-      throw new ConfigError('context.depth.' + key);
+      throw new ConfigError('context.depth.' + key, mode ? 'whole-number' : 'mode');
     }
     result[mode] = Number(layers);
   }
@@ -268,26 +304,47 @@ function relativePath(value: unknown, field: string): string {
   for (const segment of path.split('/')) {
     if (!segment || /[\\:\x00-\x1f<>|?*"]|[. ]$/.test(segment) ||
         /^(?:\.git|con|aux|prn|nul|com\d|lpt\d)(?:\.|$)/i.test(segment)) {
-      throw new ConfigError(field);
+      throw new ConfigError(field, 'path');
     }
   }
   return path;
 }
 
 export function parseProjectConfig(source: string): ProjectConfig {
-  const doc = parseDocument(source);
-  if (doc.errors.length || doc.warnings.length) {
-    throw new ConfigError('YAML');
+  const lines = new LineCounter();
+  const doc = parseDocument(source, { lineCounter: lines, prettyErrors: false });
+  const [problem] = [...doc.errors, ...doc.warnings];
+  if (problem) {
+    const error = new ConfigError('YAML', problem.code === 'TAB_AS_INDENT' ? 'yaml-tab'
+      : problem.code === 'DUPLICATE_KEY' ? 'yaml-duplicate' : 'yaml', problem.message);
+    const { line, col } = lines.linePos(problem.pos[0]);
+    error.place = { line, column: col, length: problem.pos[1] - problem.pos[0] };
+    throw error;
   }
+  try {
+    return { ...readConfig(doc), warnings: checkSettings(doc, lines) };
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      error.place = findSetting(doc, lines, error.field);
+      // A newer format may have settings that this version does not know.
+      error.warnings = error.reason === 'version-newer' ? [] : checkSettings(doc, lines);
+    }
+    throw error;
+  }
+}
+
+function readConfig(doc: Document.Parsed): Omit<ProjectConfig, 'warnings'> {
   let raw: unknown;
   try {
     raw = doc.toJS({ maxAliasCount: 0 });
   } catch {
-    throw new ConfigError('YAML');
+    throw new ConfigError('YAML', 'yaml-alias');
   }
   const data = mapping(raw, 'config.yaml');
-  if (data.schema_version !== 1) {
-    throw new ConfigError('schema_version');
+  const version = data.schema_version;
+  if (version !== 1) {
+    throw new ConfigError('schema_version', version === undefined || version === null ? 'missing'
+      : Number(version) > 1 ? 'version-newer' : 'version');
   }
   const entries = Object.entries(mapping(data.types, 'types'));
   if (!entries.length) {
@@ -297,7 +354,7 @@ export function parseProjectConfig(source: string): ProjectConfig {
     const item = mapping(value, key);
     const prefix = text(item.prefix, key + '.prefix');
     if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(prefix)) {
-      throw new ConfigError(key + '.prefix');
+      throw new ConfigError(key + '.prefix', 'prefix');
     }
     const declared = references(item.references, key);
     return {
@@ -316,35 +373,30 @@ export function parseProjectConfig(source: string): ProjectConfig {
   });
   const nameField = text(data.name_field, 'name_field');
   if (RESERVED_FIELDS.includes(nameField)) {
-    throw new ConfigError('name_field');
+    throw new ConfigError('name_field', 'taken');
   }
-  const searchFields = data.search_fields ?? [];
-  if (!Array.isArray(searchFields)) {
-    throw new ConfigError('search_fields');
-  }
+  const searchFields = list(data.search_fields, 'search_fields');
   const searchKeys = [...new Set(searchFields.map((key) => text(key, 'search_fields')))];
   if (searchKeys.some((key) => key === nameField || RESERVED_FIELDS.includes(key))) {
-    throw new ConfigError('search_fields');
+    throw new ConfigError('search_fields', 'taken');
   }
-  const ignored = data.ignore_references ?? [];
-  if (!Array.isArray(ignored)) {
-    throw new ConfigError('ignore_references');
-  }
+  const ignored = list(data.ignore_references, 'ignore_references');
   const ignoredReferences = [...new Set(ignored.map((key) => text(key, 'ignore_references')))];
   // Declaring and ignoring the same key would contradict each other. Paths are not supported.
   if (ignoredReferences.some((key) => key.includes('.') || RESERVED_FIELDS.includes(key) ||
       types.some(({ references: declared }) => declared.some(({ field }) => field === key)))) {
-    throw new ConfigError('ignore_references');
+    throw new ConfigError('ignore_references',
+      ignoredReferences.some((key) => key.includes('.')) ? 'nested' : 'taken');
   }
   for (const type of types) {
     // The same key cannot hold a name and a number.
     const names = [nameField, ...searchKeys];
     if (type.attitudes.length && names.includes('attitudes')) {
-      throw new ConfigError(type.key + '.attitudes');
+      throw new ConfigError(type.key + '.attitudes', 'taken');
     }
     const taken = type.sharedValues.find(({ key }) => names.includes(key));
     if (taken) {
-      throw new ConfigError(type.key + '.shared_values.' + taken.key);
+      throw new ConfigError(type.key + '.shared_values.' + taken.key, 'taken');
     }
     for (const [key, name] of [
       ['isValidFrom', 'valid_from'], ['isValidUntil', 'valid_until'],
@@ -355,29 +407,27 @@ export function parseProjectConfig(source: string): ProjectConfig {
       const wrong = second ??
         (target && !target.references.some(({ isStoryOrder }) => isStoryOrder) ? first : undefined);
       if (wrong) {
-        throw new ConfigError(type.key + '.references.' + wrong.field + '.' + name);
+        throw new ConfigError(type.key + '.references.' + wrong.field + '.' + name,
+          second ? 'once' : 'target-without-order');
       }
     }
     for (const reference of type.references) {
       const field = type.key + '.references.' + reference.field;
       if (reference.field === nameField || searchKeys.includes(reference.field)) {
-        throw new ConfigError(field);
+        throw new ConfigError(field, 'taken');
       }
       const target = types.find((candidate) => candidate.key === reference.target);
       if (!target) {
-        throw new ConfigError(field + '.target');
+        throw new ConfigError(field + '.target', 'target-unknown');
       }
       const taken = reference.isReadingOrder &&
         target.references.find((other) => READ_FIELDS.includes(other.field));
       if (taken) {
-        throw new ConfigError(target.key + '.references.' + taken.field);
+        throw new ConfigError(target.key + '.references.' + taken.field, 'taken');
       }
     }
   }
-  const exclude = data.exclude ?? [];
-  if (!Array.isArray(exclude)) {
-    throw new ConfigError('exclude');
-  }
+  const exclude = list(data.exclude, 'exclude');
   return {
     projectId: text(data.project_id, 'project_id'),
     language: text(data.language, 'language'),

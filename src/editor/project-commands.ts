@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { IdAllocationError } from '../core/entry';
 import { ConfigError } from '../core/project-config';
 import type { ProjectConfig } from '../core/project-config';
+import { describeConfigError, toRange } from './config-messages';
 import { createEntry, TemplateFieldsError, TemplateMissingError } from './entry-files';
 import type { EntryFilter } from '../core/entry-filter';
 import { chooseFilter, pickEntry } from './entry-picker';
@@ -47,9 +48,17 @@ export async function withFolder<T>(
         'Nothing was created: the fields at the start of .worldbook/templates/{0} are not valid. Check the YAML between the --- lines.',
         error.template));
     } else if (error instanceof ConfigError) {
+      const open = l10n.t('Open configuration');
+      const { place = { line: 1, column: 1, length: 0 } } = error;
       void window.showErrorMessage(
-        l10n.t('Invalid .worldbook/config.yaml ({0}). Check the saved file.', error.field),
-      );
+        l10n.t('Invalid .worldbook/config.yaml, line {0}: {1}',
+          place.line, describeConfigError(error)),
+        open,
+      ).then(async (choice) => {
+        if (choice === open) {
+          await window.showTextDocument(file, { selection: toRange(place) });
+        }
+      });
     } else if (error instanceof ProjectPathError) {
       void window.showErrorMessage(
         l10n.t('Worldbook found a link or an unexpected file type. Check the project paths.'),

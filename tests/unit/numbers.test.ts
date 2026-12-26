@@ -6,7 +6,7 @@ import { renderContext } from '../../src/context/render-context';
 import { createTask } from '../../src/context/task';
 import type { ContextTask } from '../../src/context/task';
 import { suggestFields } from '../../src/core/field-suggestions';
-import { ConfigError, parseProjectConfig } from '../../src/core/project-config';
+import { parseProjectConfig } from '../../src/core/project-config';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
 import type { ProjectIndex } from '../../src/core/project-index';
 import { findIdAt, suggestReferences } from '../../src/core/reference-lookup';
@@ -56,7 +56,7 @@ test('numbers are declared in the configuration, and mistakes are named', () => 
   ]);
   deepStrictEqual(relationship!.sharedValues, [{ key: 'bond', label: '羈絆', min: 0 }]);
   const reject = (from: string, to: string, field: string) =>
-    throws(() => parseProjectConfig(SOURCE.replace(from, to)), new ConfigError(field), field);
+    throws(() => parseProjectConfig(SOURCE.replace(from, to)), { field }, field);
   reject('affection: {label: 好感度, min', 'affection: {min', 'character.attitudes.affection.label');
   reject('min: 0, max: 100', 'min: 5, max: 1', 'character.attitudes.affection.max');
   reject('min: 0, max', 'min: low, max', 'character.attitudes.affection.min');

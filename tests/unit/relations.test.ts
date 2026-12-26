@@ -5,7 +5,7 @@ import { describeRelation } from '../../src/context/relation-text';
 import { renderContext } from '../../src/context/render-context';
 import { createTask } from '../../src/context/task';
 import type { ContextTask } from '../../src/context/task';
-import { ConfigError, parseProjectConfig } from '../../src/core/project-config';
+import { parseProjectConfig } from '../../src/core/project-config';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
 import type { ProjectIndex } from '../../src/core/project-index';
 import { suggestKinds } from '../../src/core/relation-kinds';
@@ -168,11 +168,11 @@ test('kinds are read from the configuration, and mistakes are named', () => {
     ['[信任, 信任]', 'kinds[1].label'], ['[{label: 甲, mutual: 1}]', 'kinds[0].mutual'],
     ['[{label: 甲, to: 5}]', 'kinds[0].to'],
   ] as const) {
-    throws(() => withKinds(kinds), new ConfigError('relationship.' + field), kinds);
+    throws(() => withKinds(kinds), { field: 'relationship.' + field }, kinds);
   }
   // Without two ends there is nothing for a kind to describe.
   throws(() => parseProjectConfig(SOURCE.replace('prefix: chr,', 'prefix: chr, kinds: [信任],')),
-    new ConfigError('character.kinds'));
+    { field: 'character.kinds', reason: 'needs-ends' });
 });
 
 test('suggests kinds of the configuration and of the project, and marks mutual ones', () => {
