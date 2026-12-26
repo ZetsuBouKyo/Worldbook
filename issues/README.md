@@ -88,6 +88,7 @@
 | [U33](U33-event-timeline.md) | 事件時間線 | `decided` | 先做時間線，只放事件且只供閱讀，關係圖延後，任務為 [J1～J3](../tasks/J.md) |
 | [U28](U28-custom-modes.md) | 自訂創作模式 | `decided` | 寫在設定檔的 `context.modes`，內建維持三種，任務為 [K1～K3](../tasks/K.md) |
 | [U34](U34-entry-queries.md) | 用查詢條列條目 | `decided` | 支援 Dataview 查詢語法的子集，顯示在 Markdown 預覽，任務為 [L1～L4](../tasks/L.md) |
+| [U35](U35-multiple-writing-tasks.md) | 管理多個創作任務 | `decided` | 任務屬於檔案，一個檔案可有多個，存在 `.worldbook/`，任務為 [M1～M4](../tasks/M.md) |
 
 ## 改用 GitHub Issues 時
 

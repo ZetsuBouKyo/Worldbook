@@ -274,6 +274,8 @@ export function registerContextCommands(
   const { commands, window, workspace, l10n } = vscode;
 
   async function getSnapshot(): Promise<ContextSnapshot | undefined> {
+    // A file that was opened just now has its own task.
+    view.settle();
     const snapshot = await view.getSnapshot();
     if (!snapshot) {
       void window.showWarningMessage(
@@ -292,7 +294,7 @@ export function registerContextCommands(
         const snapshot = await getSnapshot();
         const task = snapshot && await change(snapshot, supplied);
         if (task) {
-          await view.setTask(snapshot.folder, task);
+          await view.setTask(snapshot.folder, task, snapshot.slot);
         }
       }));
   }
@@ -369,7 +371,7 @@ export function registerContextCommands(
           l10n.t('The ID "{0}" is used by more than one entry.', id));
         return;
       }
-      view.setAllowed(snapshot.folder, id, true);
+      view.setAllowed(snapshot.folder, id, true, snapshot.allowanceKey);
     }),
     commands.registerCommand('worldbook.contextDisallow', (node?: EntryNode) => {
       const id = idOf(node);
@@ -377,7 +379,10 @@ export function registerContextCommands(
         view.setAllowed(node.folder, id, false);
       }
     }),
-    commands.registerCommand('worldbook.contextFreeze', () => view.toggleFrozen()),
+    commands.registerCommand('worldbook.contextFix', () => view.toggleFixed()),
+    commands.registerCommand('worldbook.contextFollow', () => view.followActive()),
+    commands.registerCommand('worldbook.visitContextEntry', (uri?: unknown) =>
+      uri instanceof vscode.Uri ? view.visit(uri) : undefined),
     commands.registerCommand('worldbook.previewContext', async () => {
       const snapshot = await getSnapshot();
       if (!snapshot) {

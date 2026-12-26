@@ -16,6 +16,7 @@ import { ProposalView } from './editor/proposal-view';
 import { registerReferenceProviders } from './editor/reference-providers';
 import { RelatedView } from './editor/related-view';
 import { StoryView } from './editor/story-view';
+import { registerTaskCommands } from './editor/task-commands';
 import { TimelineView } from './editor/timeline-view';
 
 /** Views exposed so that host tests can read what they show. */
@@ -44,6 +45,7 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
   const impact = new ImpactView(context, projects);
   registerMaintenanceCommands(context, projects, impact);
   registerContextCommands(context, background, projects);
+  registerTaskCommands(context, background);
   const handoff = new HandoffService(background);
   registerHandoffCommands(context, handoff);
   registerProposalCommands(context, background);

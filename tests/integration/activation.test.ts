@@ -503,6 +503,7 @@ async function checkHandoff(root: string, views: WorldbookViews): Promise<void> 
   writeFileSync(join(root, 'notes', '草圖.png'), image);
   await vscode.window.showTextDocument(vscode.Uri.file(join(root, 'notes', '場景.md')),
     { selection: new vscode.Range(2, 0, 2, 0) });
+  background.settle();
   const task = { ...background.getTask(folder), attachments: ['notes/立繪.png', 'notes/草圖.png'] };
   await background.setTask(folder, task);
   const deadline = Date.now() + 5000;

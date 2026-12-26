@@ -11,10 +11,11 @@
 | `.worldbook/templates/reply-format.md` | 附在交付文字最後的[回覆格式](guide.md#設定-ai-的回覆格式)，可省略 | 依需要 |
 | `.worldbook/used-ids/` | 每個空檔案代表一個已保留的 ID，刪除條目後也請保留 | 必要 |
 | `.worldbook/memo.md` | 創作備忘 | 必要 |
+| `.worldbook/writing-tasks/` | [創作任務](#創作任務)，一個任務一個檔案 | 依需要 |
 | `notes/` | 條目原稿，實際位置由設定檔決定 | 必要 |
 | `notes/proposals/` | 待審提案，一律不進索引 | 依需要 |
 
-索引只存放在記憶體，隨時可以重建。模式、釘選、指示等本次設定存放在 VS Code 本機儲存區，不寫入專案。
+索引只存放在記憶體，隨時可以重建。每個檔案上次選用的任務存放在 VS Code 本機儲存區，不寫入專案。
 
 ### 格式的相容性
 
@@ -428,6 +429,41 @@ known_by:
 - **不算關聯。** 角色不會因此列入相關條目。`since` 的事件改動時，會列在改動影響。
 
 同一角色可以有多筆，例如先誤信，之後才知道。創作背景依故事位置選用其中一筆，見[從角色的視角寫作](guide.md#從角色的視角寫作)。
+
+## 創作任務
+
+側欄「創作背景」的設定存成創作任務，位於 `.worldbook/writing-tasks/`。檔名由工具產生，沒有意義，請用 `name` 分辨。通常從側欄修改，也可以直接編輯：
+
+```yaml
+name: 寫重逢
+entry: chp_6d2xr9t4vh8m
+mode: new-chapter
+instruction: 把兩人在攤位前的重逢寫成五百字。
+pinned:
+  - rel_7c3mw8k5nq9h
+```
+
+| 欄位 | 說明 |
+|---|---|
+| `name` | 必填。任務的名稱 |
+| `entry` 或 `path` | 必填其中一個。所屬條目的 ID。沒有 ID 的檔案改用相對於專案的路徑，搬移後需重新指定 |
+| `mode` | 必填。`new-character`、`new-chapter`、`free-ideas` 或[自訂模式](#自訂創作模式)的鍵 |
+| `instruction` | 本次指示 |
+| `limits` | 創作限制，可填 `free`、`propose` 與 `keep` |
+| `position`、`position_side` | 故事位置的 ID，以及 `before`、`at` 或 `after` |
+| `viewpoint` | 視角角色的 ID |
+| `pinned`、`required`、`excluded`、`summarized` | 釘選、必帶、排除與改用摘要的 ID |
+| `images` | 圖片相對於專案的路徑 |
+| `depth`、`match_text`、`max_entries`、`max_tokens` | 只為這個任務調整的範圍與上限，省略時沿用模式的預設值 |
+| `model_capacity` | 接收模型的容量，可填 `total` 與 `reserved` |
+| `section_order` | 輸出順序，由 `world`、`time`、`people` 與 `other` 組成 |
+
+- 只寫入更動過的設定。你加的註解與其他欄位都會保留。
+- 內容有誤時，側欄會指出檔案與行號，修正前不使用這個任務，也不改動檔案。
+- 「[這次允許交付](guide.md#這次允許交付)」不會存入任務。
+- 指示以原文儲存。專案公開或與他人共用時，請先檢查內容。
+
+1.3 之前的版本不讀取這個資料夾。
 
 ## 提案檔
 

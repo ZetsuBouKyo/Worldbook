@@ -139,8 +139,46 @@
         "category": "Worldbook"
       },
       {
-        "command": "worldbook.contextFreeze",
-        "title": "%contextFreeze%",
+        "command": "worldbook.contextFix",
+        "title": "%contextFix%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.contextFollow",
+        "title": "%contextFollow%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.taskSwitch",
+        "title": "%taskSwitch%",
+        "category": "Worldbook",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "worldbook.taskCreate",
+        "title": "%taskCreate%",
+        "category": "Worldbook",
+        "icon": "$(add)"
+      },
+      {
+        "command": "worldbook.taskCopy",
+        "title": "%taskCopy%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.taskRename",
+        "title": "%taskRename%",
+        "category": "Worldbook"
+      },
+      {
+        "command": "worldbook.taskDelete",
+        "title": "%taskDelete%",
+        "category": "Worldbook",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "worldbook.taskAttach",
+        "title": "%taskAttach%",
         "category": "Worldbook"
       },
       {
@@ -363,6 +401,10 @@
           "when": "false"
         },
         {
+          "command": "worldbook.taskAttach",
+          "when": "false"
+        },
+        {
           "command": "worldbook.contextDisallow",
           "when": "false"
         },
@@ -434,6 +476,61 @@
         }
       ],
       "view/item/context": [
+        {
+          "command": "worldbook.taskCreate",
+          "when": "view == worldbook.context && viewItem == task",
+          "group": "inline@1"
+        },
+        {
+          "command": "worldbook.taskDelete",
+          "when": "view == worldbook.context && viewItem == task",
+          "group": "inline@2"
+        },
+        {
+          "command": "worldbook.taskCreate",
+          "when": "view == worldbook.context && viewItem == task",
+          "group": "worldbook@1"
+        },
+        {
+          "command": "worldbook.taskCopy",
+          "when": "view == worldbook.context && viewItem == task",
+          "group": "worldbook@2"
+        },
+        {
+          "command": "worldbook.taskRename",
+          "when": "view == worldbook.context && viewItem == task",
+          "group": "worldbook@3"
+        },
+        {
+          "command": "worldbook.taskDelete",
+          "when": "view == worldbook.context && viewItem == task",
+          "group": "worldbook@4"
+        },
+        {
+          "command": "worldbook.taskCreate",
+          "when": "view == worldbook.context && viewItem == noTask",
+          "group": "inline@1"
+        },
+        {
+          "command": "worldbook.taskCreate",
+          "when": "view == worldbook.context && viewItem == noTask",
+          "group": "worldbook"
+        },
+        {
+          "command": "worldbook.taskAttach",
+          "when": "view == worldbook.context && viewItem == orphanTask",
+          "group": "worldbook@1"
+        },
+        {
+          "command": "worldbook.taskDelete",
+          "when": "view == worldbook.context && viewItem == orphanTask",
+          "group": "inline@1"
+        },
+        {
+          "command": "worldbook.taskDelete",
+          "when": "view == worldbook.context && viewItem == orphanTask",
+          "group": "worldbook@2"
+        },
         {
           "command": "worldbook.decideProposalItem",
           "when": "view == worldbook.proposals && viewItem == proposalItem",

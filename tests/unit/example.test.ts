@@ -40,6 +40,7 @@ import { findStoryOrder } from '../../src/narrative/story-order';
 import { createEntry, TemplateMissingError } from '../../src/editor/entry-files';
 import { findImages } from '../../src/editor/image-files';
 import { readProject } from '../../src/editor/project-files';
+import { readTasks } from '../../src/editor/task-files';
 import { ProjectIndexes } from '../../src/editor/project-indexes';
 import { buildHandoff, findLeaks } from '../../src/export/handoff';
 
@@ -262,6 +263,26 @@ test('the steps of the example about layers and common words give the described 
   const text = '鐘樓鎮今晚很安靜。';
   deepStrictEqual(run({}, text), [['鐘樓鎮', 1], ['賣燈人', 3]]);
   deepStrictEqual(run({ matchText: false }, text), [['賣燈人', 3]]);
+});
+
+test('the two writing tasks of the example chapter are valid and differ as described', async () => {
+  const index = (await new ProjectIndexes().get('examples/clock-tower'))!;
+  const { path } = index.entries.find(({ name }) => name === '第十二聲')!;
+  const { tasks, damaged } = await readTasks('examples/clock-tower');
+  deepStrictEqual(damaged, []);
+  deepStrictEqual(tasks.map(({ name, owner, task }) =>
+    [name, 'entry' in owner && index.entriesById.get(owner.entry)![0]!.path, task.mode]),
+  [['寫重逢', path, 'new-chapter'], ['檢查守夜的規矩', path, 'check-settings']]);
+  const [reunion, check] = tasks.map(({ task }) => {
+    const result = buildContext(index, task, { text: '', currentPath: path });
+    return { result, text: buildHandoff(index, task, result, []).task };
+  });
+  deepStrictEqual([reunion!.result.blockers, check!.result.blockers], [[], []]);
+  const pinned = reunion!.result.items.filter(({ reasons }) =>
+    reasons.some(({ kind }) => kind === 'pinned')).map(({ entry }) => entry.name);
+  deepStrictEqual(pinned, ['賣燈人等著修鐘人']);
+  ok(reunion!.text.includes('把兩人在攤位前的重逢寫成五百字'));
+  ok(!check!.text.includes('重逢寫成') && check!.text.includes('只檢查守夜與收燈的規矩。'));
 });
 
 test('the steps of the example about its own modes give the described results', async () => {

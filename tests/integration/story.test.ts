@@ -116,6 +116,7 @@ export async function run(): Promise<void> {
   };
   deepStrictEqual((await relations()).slice(0, 2), ['Relationships',
     '信任 → 看守人 | since 船員落海 · until 霧再次升起 · 船員信任看守人 · draft']);
+  background.settle();
   await background.setTask(folder, { ...background.getTask(folder), position: FALL_ID });
   const values = (await related.getChildren())[0]!;
   deepStrictEqual('items' in values && [values.label,

@@ -106,6 +106,7 @@ async function checkImpact(root: string, views: WorldbookViews): Promise<void> {
   // The background hands over the belief alone, and says so among the pins.
   const { background } = views;
   const folder = vscode.workspace.workspaceFolders![0]!;
+  background.settle();
   const task = background.getTask(folder);
   await background.setTask(folder, { ...task, viewpoint: MASTER, pinned: [EVENT] });
   const group = (await read(background)).find((node) =>
@@ -174,6 +175,7 @@ async function checkFilter(root: string): Promise<void> {
 async function checkReview(root: string, views: WorldbookViews): Promise<void> {
   const { background, proposals, review } = views;
   const folder = vscode.workspace.workspaceFolders![0]!;
+  background.settle();
   await background.setTask(folder, { ...background.getTask(folder), pinned: [EVENT] });
   const reply = '守夜人記下每晚的燈。\n\n燈塔熄滅前，守夜人已經離開。\n\n也許信是假的。';
   const path = (await vscode.commands.executeCommand<string>('worldbook.saveProposal', reply))!;
