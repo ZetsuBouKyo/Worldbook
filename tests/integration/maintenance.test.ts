@@ -312,6 +312,56 @@ async function checkUndoneAdoption(root: string, { proposals, review }: Worldboo
   strictEqual(asked.length, 3);
 }
 
+/** The background belongs to the file in front, however quickly the author moves on. */
+async function checkFollowing(root: string, { background, handoff }: WorldbookViews): Promise<void> {
+  const write = (name: string, text: string) => {
+    const path = join(root, 'notes', name + '.md');
+    writeFileSync(path, text);
+    return vscode.Uri.file(path);
+  };
+  const near = write('near', '港務長站在碼頭。\n');
+  const far = write('far', '這一句沒有提到任何人。\n');
+  const settle = () => new Promise((done) => setTimeout(done, 700));
+  const count = async () => (await getSnapshot({ background } as WorldbookViews))!.result.items.length;
+  const show = (uri: vscode.Uri, viewColumn = vscode.ViewColumn.One) =>
+    vscode.window.showTextDocument(uri, { viewColumn, preview: false });
+  const startFar = async () => {
+    await show(far);
+    await settle();
+    strictEqual(await count(), 0);
+  };
+
+  const folder = vscode.workspace.workspaceFolders![0]!;
+  await background.setTask(folder, { ...background.getTask(folder), pinned: [] });
+
+  // Another window comes to the front before the file was read.
+  await startFar();
+  await show(near);
+  await vscode.window.showTextDocument(
+    await vscode.workspace.openTextDocument({ content: 'x', language: 'plaintext' }));
+  await settle();
+  ok(await count(), 'The file was skipped.');
+
+  // The cursor of a file in the back moves, for example when text is inserted there.
+  const back = await show(near, vscode.ViewColumn.Two);
+  await startFar();
+  back.selection = new vscode.Selection(0, 3, 0, 3);
+  await settle();
+  strictEqual(await count(), 0, 'The background follows a file in the back.');
+
+  // Handing over right after a change of files.
+  await show(near);
+  const confirm = async () => true;
+  strictEqual(await handoff.copy({
+    confirm, chooseFolder: async () => undefined, includeImage: confirm,
+  }), true, 'The previous file was handed over.');
+  match(await vscode.env.clipboard.readText(), /港務長/);
+  await vscode.commands.executeCommand('workbench.action.files.revert');
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  rmSync(near.fsPath);
+  rmSync(far.fsPath);
+}
+
 async function checkReplyFormat({ background }: WorldbookViews): Promise<void> {
   const folder = vscode.workspace.workspaceFolders![0]!;
   const preview = () => background.provideTextDocumentContent(background.getPreviewUri(folder));
@@ -331,6 +381,7 @@ export async function run(): Promise<void> {
   await checkRename(root, views);
   await checkFilter(root);
   await checkReview(root, views);
+  await checkFollowing(root, views);
   await checkReplyFormat(views);
   writeFileSync(process.env.WORLDBOOK_TEST_RESULT!, vscode.env.language);
 }

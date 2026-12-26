@@ -59,6 +59,13 @@ export interface ContextSnapshot {
   replyFormat: string;
 }
 
+/** The project of a file that the background can follow. */
+function findFolder(document: vscode.TextDocument): vscode.WorkspaceFolder | undefined {
+  return document.languageId === 'markdown'
+    ? vscode.workspace.getWorkspaceFolder(document.uri)
+    : undefined;
+}
+
 /** Shows what would be handed over for the current task, and why. */
 export class ContextView
 implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvider {
@@ -71,6 +78,7 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
   private folder?: vscode.WorkspaceFolder;
   private isFrozen = false;
   private timer?: NodeJS.Timeout;
+  private pending?: vscode.TextEditor;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -85,18 +93,34 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       workspace.registerTextDocumentContentProvider(PREVIEW_SCHEME, this),
       projects.onDidUpdate(() => this.refresh()),
       window.onDidChangeActiveTextEditor((editor) => this.scheduleScan(editor)),
-      window.onDidChangeTextEditorSelection(({ textEditor }) => this.scheduleScan(textEditor)),
+      window.onDidChangeTextEditorSelection(({ textEditor }) => {
+        // Edits can also move the cursor of a file in the back.
+        if (textEditor === window.activeTextEditor) {
+          this.scheduleScan(textEditor);
+        }
+      }),
       { dispose: () => clearTimeout(this.timer) },
     );
   }
 
   /** Stops or resumes following the cursor. */
   toggleFrozen(): void {
+    this.settle();
     this.isFrozen = !this.isFrozen;
     if (!this.isFrozen) {
       this.readEditor(vscode.window.activeTextEditor);
     }
     this.refresh();
+  }
+
+  /** Reads a file that still waits for the delay, so that nothing uses the one before it. */
+  settle(): void {
+    clearTimeout(this.timer);
+    const editor = this.pending;
+    this.pending = undefined;
+    if (editor && this.readEditor(editor)) {
+      this.refresh();
+    }
   }
 
   getTask(folder: vscode.WorkspaceFolder): ContextTask {
@@ -300,22 +324,20 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       .forEach(({ uri }) => this.previewChanged.fire(uri));
   }
 
+  // Panels and previews have no folder, so the last text stays in use while they are open. They
+  // also must not cancel the scan of the file before them.
   private scheduleScan(editor?: vscode.TextEditor): void {
-    clearTimeout(this.timer);
-    if (!this.isFrozen) {
-      this.timer = setTimeout(() => {
-        if (this.readEditor(editor)) {
-          this.refresh();
-        }
-      }, SCAN_DELAY_MS);
+    if (!this.isFrozen && editor && findFolder(editor.document)) {
+      clearTimeout(this.timer);
+      this.pending = editor;
+      this.timer = setTimeout(() => this.settle(), SCAN_DELAY_MS);
     }
   }
 
-  // Panels and previews have no folder, so the last text stays in use while they are open.
   private readEditor(editor?: vscode.TextEditor): boolean {
     const document = editor?.document;
-    const folder = document && vscode.workspace.getWorkspaceFolder(document.uri);
-    if (!editor || !document || !folder || document.languageId !== 'markdown') {
+    const folder = document && findFolder(document);
+    if (!editor || !document || !folder) {
       return false;
     }
     const markdown = document.getText();

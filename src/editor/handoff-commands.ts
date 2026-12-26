@@ -85,6 +85,7 @@ export class HandoffService {
 
   async copy(prompts = dialogs): Promise<boolean> {
     const { env, l10n, window } = vscode;
+    this.view.settle();
     const checked = await this.prepare(prompts, [], l10n.t('Copy'));
     if (!checked) {
       return false;
@@ -97,6 +98,7 @@ export class HandoffService {
   /** Returns the new folder, or undefined when nothing was written. */
   async export(prompts = dialogs): Promise<string | undefined> {
     const { l10n, window, workspace } = vscode;
+    this.view.settle();
     const snapshot = await this.view.getSnapshot();
     const images: string[] = [];
     for (const path of snapshot?.task.attachments ?? []) {

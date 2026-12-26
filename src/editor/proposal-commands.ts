@@ -35,6 +35,7 @@ export function registerProposalCommands(
             l10n.t('Copy the reply first, then save it as a proposal.'));
           return;
         }
+        view.settle();
         const snapshot = await view.getSnapshot(folder);
         const now = new Date();
         const content = renderProposal(config.language, now, reply, {
