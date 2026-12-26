@@ -84,6 +84,7 @@
 | [U34](U34-entry-queries.md) | 用查詢條列條目 | `decided` | 支援 Dataview 查詢語法的子集，顯示在 Markdown 預覽，任務為 [L1～L4](../tasks/L.md) |
 | [U35](U35-multiple-writing-tasks.md) | 管理多個創作任務 | `decided` | 任務屬於檔案，一個檔案可有多個，存在 `.worldbook/`，任務為 [M1～M4](../tasks/M.md) |
 | [U9](U09-unique-custom-fields.md) | 自訂識別欄位的重複檢查 | `decided` | 在設定檔逐條列出欄位與類型，重複時警告，任務為 [N1～N3](../tasks/N.md) |
+| [U36](U36-relationship-graph.md) | 互動關係圖 | `decided` | 以角色、篇章、國度、組織或整個專案為範圍，設有顯示上限，任務為 [R1～R5](../tasks/R.md) |
 
 ## 改用 GitHub Issues 時
 
