@@ -84,6 +84,7 @@ types:
 | `exclude` | 不讀取的資料夾，不分大小寫 |
 | `types` | 條目類型。`prefix` 是新 ID 的前綴，`directory` 是存放位置，`template` 可省略 |
 | `references` | 存放其他條目 ID 的欄位。`target` 須為已宣告的類型，`many: true` 表示清單，省略時只存一個 ID。只能宣告第一層欄位，填寫 `shifts.keeper` 這類路徑會視為設定錯誤 |
+| `also` | 可省略，寫在引用欄位的設定中。`target` 以外也接受的類型，例如 `[organization]`，見[接受多種類型](#接受多種類型) |
 | `story_order` | 可省略，寫在引用欄位的設定中。`true` 表示欄位中的條目發生得比較早，見[故事先後](#故事先後) |
 | `valid_from`、`valid_until` | 可省略，寫在引用欄位的設定中。`true` 表示條目從該事件開始成立，或到該事件為止，見[開始與結束](#開始與結束) |
 | `knows` | 可省略，寫在引用欄位的設定中，`target` 須為 `character`。`true` 表示欄位中的角色知道這個條目，見[角色的認知](#角色的認知) |
@@ -168,24 +169,58 @@ context:
     directory: notes/content/planets
 ```
 
-### 組織與關係
+### 群組與關係
 
-新專案內建「組織」類型。0.2 以前建立的專案請先執行「初始化專案」補回 `organization.md` 範本，再把以下內容加入設定檔，其中 `organizations` 放在角色的 `references`。
+組織、隊伍、種族、同一角色的不同版本等，都用「群組」類型記錄，以 `kind` 區分，例如 `kind: 隊伍`。`kind` 自由填寫，沒有特別的行為，輪替等規則請寫在內文。
+
+新專案已內建這個類型。0.2 以前建立的專案請先執行「初始化專案」補回 `organization.md` 範本，再把以下內容加入設定檔：
 
 ```yaml
   organization:
     template: organization.md
-    label: 組織
+    label: 群組
     prefix: org
     directory: notes/content/organizations
+    references:
+      organizations: {target: organization, many: true}
 ```
+
+角色的 `references` 也要加入 `organizations`：
 
 ```yaml
     references:
       organizations: {target: organization, many: true}
 ```
 
-類型名稱須為 `organization`，欄位須為 `organizations`，組織頁才會列出成員。
+類型名稱須為 `organization`，欄位須為 `organizations`，群組頁才會列出成員。
+
+- 成員可以是角色，也可以是其他群組，都由成員填寫自己的 `organizations`。
+- 群組直接或間接屬於自己時，「問題」面板列為錯誤。
+- 同群組的成員不會自動產生關係，群組的關係也不代表每個成員都有。
+
+1.6 以前建立的專案顯示為「組織」，不修改也能照常使用。需要時加入以下設定：
+
+1. 要讓群組包含群組，在 `organization` 加入上方的 `references`。
+2. 要讓關係連到群組，在關係類型的 `from` 與 `to` 加入 [`also`](#接受多種類型)。
+3. 要改變顯示名稱，把 `organization` 的 `label` 改為「群組」。
+
+#### 接受多種類型
+
+引用欄位可用 `also` 列出 `target` 以外也接受的類型。新專案的關係已內建，兩端可填角色或群組：
+
+```yaml
+  relationship:
+    # 其他設定
+    references:
+      from: {target: character, also: [organization]}
+      to: {target: character, also: [organization]}
+```
+
+- `also` 可省略，寫成清單，其中的類型都須已宣告。補全、跳轉與檢查都適用。
+- 不可與 `story_order`、`reading_order`、`valid_from`、`valid_until` 或 `knows` 並用，否則設定檔無法載入。
+- 1.7 之前的版本會將 `also` 列為警告，並提示連到群組的關係類型不符。
+
+#### 關係條目
 
 同時宣告 `from` 與 `to` 兩個引用欄位的類型視為關係，側欄會顯示方向與對象。關係條目可另填 `kind`，例如 `kind: 信任`。
 

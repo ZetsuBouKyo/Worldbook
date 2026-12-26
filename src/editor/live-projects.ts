@@ -25,7 +25,7 @@ const NOTES: readonly ProjectDiagnostic['code'][] = [
 
 function describe(diagnostic: ProjectDiagnostic): string {
   const { l10n } = vscode;
-  const { code, field = '', id = '', section = '', target = '', yamlCode = '', names = [], value = '' } =
+  const { code, field = '', id = '', section = '', target = '', also = [], yamlCode = '', names = [], value = '' } =
     diagnostic;
   switch (code) {
     case 'front-matter-missing':
@@ -68,6 +68,10 @@ function describe(diagnostic: ProjectDiagnostic): string {
     case 'link-missing':
       return l10n.t('No entry in this project has the ID "{0}".', id);
     case 'reference-type-mismatch':
+      if (also.length) {
+        return l10n.t('"{0}" is not an entry of one of the types that "{2}" accepts: {1}',
+          id, [target, ...also].join(l10n.t(', ')), field);
+      }
       return l10n.t('"{0}" is not an entry of type "{1}", which "{2}" requires.',
         id, target, field);
     case 'link-unresolved':
@@ -88,6 +92,8 @@ function describe(diagnostic: ProjectDiagnostic): string {
         'The order of the list counts.', section);
     case 'story-order-cycle':
       return l10n.t('These entries would have to happen after themselves: {0}', names.join(' → '));
+    case 'group-cycle':
+      return l10n.t('This group would belong to itself: {0}', names.join(' → '));
     case 'validity-reversed':
       return l10n.t('This ends at "{0}", which happens before it begins at "{1}".',
         names[0] ?? id, names[1] ?? '');

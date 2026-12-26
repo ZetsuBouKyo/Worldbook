@@ -5,6 +5,8 @@ import { resolveId } from '../core/reference-lookup';
 import { findRelatedEntries } from '../core/related-entries';
 import type { RelatedEntry } from '../core/related-entries';
 import { findKindSettings, getKind } from '../core/relation-kinds';
+import { GROUP_FIELD, GROUP_TYPE, listMembers } from './groups';
+import type { GroupMember } from './groups';
 import { compareStoryOrder } from './story-order';
 import type { Timeline } from './story-position';
 
@@ -44,7 +46,8 @@ export interface RelationEnds {
 export function findEnds(index: ProjectIndex, entry: IndexedEntry): RelationEnds | undefined {
   const read = (name: string) => {
     const reference = entry.references.find(({ field }) => field === name);
-    return reference?.values.flatMap(({ id }) => resolveId(index, { id, target: reference.target }));
+    return reference?.values.flatMap(({ id }) =>
+      resolveId(index, { id, target: reference.target, also: reference.also }));
   };
   const [from, to] = [read('from'), read('to')];
   return from && to ? { from, to } : undefined;
@@ -143,8 +146,8 @@ export function sortByStart(
 
 export interface GroupedRelations {
   relationships: Relationship[];
-  /** Entries that name the current organization in their `organizations` field. */
-  members: IndexedEntry[];
+  /** Direct members of the current group, then those who belong to it through other groups. */
+  members: GroupMember[];
   /** Everything that the other two groups do not show. */
   related: RelatedEntry[];
 }
@@ -187,13 +190,11 @@ export function groupRelations(index: ProjectIndex, current: IndexedEntry): Grou
   const relationships = findRelationships(index, current);
   const isShown = new Set(relationships.map(({ entry }) => entry));
   const all = findRelatedEntries(index, current);
-  const members = current.type === 'organization'
-    ? all.filter(({ kind, field }) => kind === 'backlink' && field === 'organizations')
-      .map(({ entry }) => entry)
-    : [];
-  members.forEach((entry) => isShown.add(entry));
+  const members = current.type === GROUP_TYPE ? listMembers(index, current) : [];
+  const isDirect = new Set(members.filter(({ via }) => !via).map(({ entry }) => entry));
   return {
     relationships, members,
-    related: all.filter(({ entry, kind }) => kind !== 'backlink' || !isShown.has(entry)),
+    related: all.filter(({ entry, kind, field }) => kind !== 'backlink' ||
+      !isShown.has(entry) && !(field === GROUP_FIELD && isDirect.has(entry))),
   };
 }

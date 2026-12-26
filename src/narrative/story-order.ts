@@ -2,9 +2,9 @@ import type { SourcePosition } from '../core/entry-parser';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
 
-/** The author's statement that one entry happens after another. */
+/** The author's statement that one entry comes after another, or belongs to it. */
 export interface OrderLink extends SourcePosition {
-  /** The later entry, which holds the statement. */
+  /** The later entry or the member, which holds the statement. */
   from: IndexedEntry;
   field: string;
   to: IndexedEntry;
@@ -18,13 +18,16 @@ export interface StoryOrder {
   undecided: IndexedEntry[];
 }
 
-interface OrderGraph {
+/** Files and not IDs identify entries here, because several files can share an ID. */
+export interface EntryGraph {
+  /** Links by the entry that holds the statement. */
   before: ReadonlyMap<string, readonly OrderLink[]>;
+  /** Links by the entry to which they lead. */
   after: ReadonlyMap<string, readonly OrderLink[]>;
 }
 
-const cache = new WeakMap<ProjectIndex, OrderGraph>();
-const levels = new WeakMap<OrderGraph, ReadonlyMap<string, number>>();
+const cache = new WeakMap<ProjectIndex, EntryGraph>();
+const levels = new WeakMap<EntryGraph, ReadonlyMap<string, number>>();
 
 function push<T>(map: Map<string, T[]>, key: string, value: T): void {
   const values = map.get(key);
@@ -35,16 +38,24 @@ function push<T>(map: Map<string, T[]>, key: string, value: T): void {
   }
 }
 
-/** Files and not IDs identify entries here, because several files can share an ID. */
-function getGraph(index: ProjectIndex): OrderGraph {
+export function linkEntries(links: readonly OrderLink[]): EntryGraph {
+  const before = new Map<string, OrderLink[]>();
+  const after = new Map<string, OrderLink[]>();
+  for (const link of links) {
+    push(before, link.from.path, link);
+    push(after, link.to.path, link);
+  }
+  return { before, after };
+}
+
+function getGraph(index: ProjectIndex): EntryGraph {
   const known = cache.get(index);
   if (known) {
     return known;
   }
   const fields = new Map(index.config.types.map(({ key, references }) =>
     [key, new Set(references.filter((item) => item.isStoryOrder).map(({ field }) => field))]));
-  const before = new Map<string, OrderLink[]>();
-  const after = new Map<string, OrderLink[]>();
+  const links: OrderLink[] = [];
   for (const from of index.entries) {
     for (const { field, target, values } of from.references) {
       if (!fields.get(from.type ?? '')?.has(field)) {
@@ -53,15 +64,13 @@ function getGraph(index: ProjectIndex): OrderGraph {
       for (const { id, line, column } of values) {
         for (const to of resolveId(index, { id, target })) {
           if (to.type === from.type) {
-            const link = { from, field, to, line, column };
-            push(before, from.path, link);
-            push(after, to.path, link);
+            links.push({ from, field, to, line, column });
           }
         }
       }
     }
   }
-  const graph = { before, after };
+  const graph = linkEntries(links);
   cache.set(index, graph);
   return graph;
 }
@@ -101,7 +110,7 @@ export function compareStoryOrder(
 }
 
 /** Counts the longest way back from each entry. Entries that depend on a circle have no level. */
-function getLevels(graph: OrderGraph): ReadonlyMap<string, number> {
+function getLevels(graph: EntryGraph): ReadonlyMap<string, number> {
   const known = levels.get(graph);
   if (known) {
     return known;
@@ -184,7 +193,7 @@ export function findStoryOrder(index: ProjectIndex, entry: IndexedEntry): StoryO
 
 /** Shortest way back to the start, if there is one. */
 function findCircle(
-  graph: OrderGraph, start: IndexedEntry, isDone: (path: string) => boolean,
+  graph: EntryGraph, start: IndexedEntry, isDone: (path: string) => boolean,
 ): OrderLink[] | undefined {
   const cameBy = new Map<string, OrderLink | undefined>([[start.path, undefined]]);
   const queue = [start.path];
@@ -235,12 +244,13 @@ function trim(
   return entries.filter(({ path }) => isIn.has(path));
 }
 
-/** Lists circles, in which every entry would have to happen after itself. */
-export function findOrderCircles(index: ProjectIndex): OrderLink[][] {
-  const graph = getGraph(index);
+/** Lists circles, in which every entry leads back to itself. */
+export function findCircles(
+  entries: readonly IndexedEntry[], graph: EntryGraph,
+): OrderLink[][] {
   // What has no earlier or no later entry cannot be part of a circle, so a long and correct
   // story costs a single pass.
-  const rest = trim(trim(index.entries, graph.before, graph.after, 'to'),
+  const rest = trim(trim(entries, graph.before, graph.after, 'to'),
     graph.after, graph.before, 'from');
   const open = new Set(rest.map(({ path }) => path));
   const circles: OrderLink[][] = [];
@@ -255,4 +265,9 @@ export function findOrderCircles(index: ProjectIndex): OrderLink[][] {
     }
   }
   return circles;
+}
+
+/** Lists circles, in which every entry would have to happen after itself. */
+export function findOrderCircles(index: ProjectIndex): OrderLink[][] {
+  return findCircles(index.entries, getGraph(index));
 }

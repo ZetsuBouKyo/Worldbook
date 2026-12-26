@@ -1,8 +1,10 @@
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
+import { acceptsType } from '../core/project-config';
 import { findDeclaredTargets } from '../core/related-entries';
 import { isRelationType } from '../core/relation-kinds';
 import { isReadType } from '../core/story-fields';
+import { GROUP_FIELD, GROUP_TYPE, listMembers } from './groups';
 import { getNature, getRelationState } from './relations';
 import type { RelationState } from './relations';
 import { findCast } from './scenes';
@@ -28,7 +30,7 @@ export interface GraphRelation {
   state?: RelationState;
 }
 
-/** All shown relations between the same two characters. */
+/** All shown relations between the same two. */
 export interface GraphLine {
   key: string;
   ends: readonly [IndexedEntry, IndexedEntry];
@@ -38,10 +40,13 @@ export interface GraphLine {
   toSecond: boolean;
 }
 
+/** A character, or another entry at the end of a relation, such as an organization. */
 export interface GraphCharacter {
   entry: IndexedEntry;
   /** Steps from the middle. */
   distance: number;
+  /** It belongs to the entry in the middle, which is no character. */
+  isMember?: true;
 }
 
 /** Characters who are connected with each other, or with the same entry in the middle. */
@@ -60,12 +65,17 @@ export interface BrokenRelation {
 }
 
 export interface RelationGraph {
-  /** Set when the middle is no character, such as a country. All at distance 1 belong to it. */
+  /**
+   * Set when the middle is no character, such as a country. It is in none of the groups, but lines
+   * can lead to it when it has relations of its own.
+   */
   hub?: IndexedEntry;
   groups: GraphGroup[];
   broken: BrokenRelation[];
-  /** What belongs to the scope, before the limits. */
+  /** What belongs to the scope, before the limits and without the hub. */
   characterCount: number;
+  /** The same for ends of relations that are no characters, by type. */
+  otherCounts: ReadonlyMap<string, number>;
   lineCount: number;
   /** Relations of the scope that the story position hides. */
   hiddenCount: number;
@@ -73,25 +83,47 @@ export interface RelationGraph {
   unrelatedCount: number;
 }
 
-/** Types that relations connect, usually only characters. */
-function listCharacterTypes({ config }: ProjectIndex): Set<string> {
-  return new Set(config.types.filter(isRelationType).flatMap(({ references }) =>
-    references.filter(({ field }) => field === 'from' || field === 'to')
-      .map(({ target }) => target)));
+/** Types that relations connect. */
+interface EndTypes {
+  /** The main types of both ends, usually only characters. */
+  main: Set<string>;
+  characters: Set<string>;
+  /** Organizations, and further types that the ends accept as well. */
+  others: Set<string>;
+}
+
+function listEndTypes({ config }: ProjectIndex): EndTypes {
+  const ends = config.types.filter(isRelationType).flatMap(({ references }) =>
+    references.filter(({ field }) => field === 'from' || field === 'to'));
+  const main = new Set(ends.map(({ target }) => target));
+  const all = new Set([...main, ...ends.flatMap(({ also = [] }) => also)]);
+  const isCharacter = (type: string) =>
+    type === 'character' || type !== GROUP_TYPE && main.has(type);
+  return {
+    main,
+    characters: new Set([...all].filter(isCharacter)),
+    others: new Set([...all].filter((type) => !isCharacter(type))),
+  };
+}
+
+/** Whether an entry of this type is drawn as a character. */
+export function isCharacterType(index: ProjectIndex, type: string | undefined): boolean {
+  return listEndTypes(index).characters.has(type ?? '');
 }
 
 /** Types whose entries can be in the middle: characters, and what declared fields link with them. */
 export function listCenterTypes(index: ProjectIndex): string[] {
   const { config } = index;
-  const characters = listCharacterTypes(index);
-  if (!characters.size) {
+  const { main, characters, others } = listEndTypes(index);
+  if (!main.size) {
     return [];
   }
-  const named = new Set(config.types.filter(({ key }) => characters.has(key))
+  const named = new Set(config.types.filter(({ key }) => main.has(key))
     .flatMap(({ references }) => references.map(({ target }) => target)));
   return config.types.filter((type) => !isRelationType(type) && (
-    characters.has(type.key) || named.has(type.key) || isReadType(config, type.key) ||
-    type.references.some(({ target }) => characters.has(target)))).map(({ key }) => key);
+    characters.has(type.key) || others.has(type.key) || named.has(type.key) ||
+    isReadType(config, type.key) ||
+    type.references.some(({ target }) => main.has(target)))).map(({ key }) => key);
 }
 
 interface Link {
@@ -103,12 +135,12 @@ interface Link {
 function readEnd(
   index: ProjectIndex, entry: IndexedEntry, name: string,
 ): { found: IndexedEntry[]; cause?: BrokenCause } {
-  const { target, values } = entry.references.find(({ field }) => field === name)!;
+  const { target, also, values } = entry.references.find(({ field }) => field === name)!;
   if (!values.length) {
     return { found: [], cause: 'empty' };
   }
   const matches = values.map(({ id }) =>
-    resolveId(index, { id, target }).filter(({ type }) => type === target));
+    resolveId(index, { id, target, also }).filter(({ type }) => acceptsType({ target, also }, type)));
   return {
     found: matches.flatMap((items) => items.length === 1 ? items : []),
     ...(matches.some(({ length }) => !length) ? { cause: 'missing' as const }
@@ -187,25 +219,37 @@ function spread(distances: Map<IndexedEntry, number>, neighbors: Neighbors, limi
   }
 }
 
-/** Characters whom declared fields link with an entry, whichever side names the other. */
+/** Everyone whom declared fields link with an entry, whichever side names the other. */
 function findMembers(
-  index: ProjectIndex, center: IndexedEntry, types: ReadonlySet<string>,
+  index: ProjectIndex, center: IndexedEntry, canShow: (entry: IndexedEntry) => boolean,
 ): Set<IndexedEntry> {
-  const isCharacter = ({ type }: IndexedEntry) => types.has(type ?? '');
-  const named = findDeclaredTargets(index, center).map(({ entry }) => entry);
-  const naming = index.entries.filter((entry) => isCharacter(entry) &&
-    entry.references.some(({ target, values }) => values.some(({ id }) =>
-      id === center.id && resolveId(index, { id, target }).includes(center))));
+  const isGroup = center.type === GROUP_TYPE;
+  // A group belongs to those that it names in this field, and not the other way round.
+  const named = findDeclaredTargets(index, center)
+    .filter(({ field }) => !(isGroup && field === GROUP_FIELD)).map(({ entry }) => entry);
+  const naming = index.entries.filter((entry) => canShow(entry) &&
+    entry.references.some(({ target, also, values }) => values.some(({ id }) =>
+      id === center.id && resolveId(index, { id, target, also }).includes(center))));
   return new Set([
     ...(center.story ? findCast(index, center) : []), ...named, ...naming,
-  ].filter(isCharacter));
+    ...(isGroup ? listMembers(index, center).map(({ entry }) => entry) : []),
+  ].filter((entry) => entry !== center && canShow(entry)));
+}
+
+/** Counts entries by type, in the order in which the types appear. */
+export function countTypes(entries: readonly IndexedEntry[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const { type = '' } of entries) {
+    counts.set(type, (counts.get(type) ?? 0) + 1);
+  }
+  return counts;
 }
 
 /** Collects what to draw. It never changes the order of equal characters, so graphs stay alike. */
 export function buildRelationGraph(
   index: ProjectIndex, { center, isWide, getTime, showsAll }: GraphScope = {},
 ): RelationGraph {
-  const types = listCharacterTypes(index);
+  const { characters: characterTypes, others } = listEndTypes(index);
   const { links, broken } = readLinks(index);
   const timed = links.map((link) => {
     const state = getTime && getRelationState(index, link.entry, getTime);
@@ -217,7 +261,10 @@ export function buildRelationGraph(
   const neighbors = mapNeighbors(all);
   const places = new Map(index.entries.map((entry, place) => [entry, place]));
   const countLines = (entry: IndexedEntry) => neighbors.get(entry)?.length ?? 0;
-  const isCharacter = (entry: IndexedEntry) => types.has(entry.type ?? '');
+  const isCharacter = (entry: IndexedEntry) => characterTypes.has(entry.type ?? '');
+  // Organizations and the like only matter here when a relation leads to them.
+  const canShow = (entry: IndexedEntry) =>
+    isCharacter(entry) || others.has(entry.type ?? '') && neighbors.has(entry);
   const sort = (distances: ReadonlyMap<IndexedEntry, number>): GraphCharacter[] =>
     [...distances].map(([entry, distance]) => ({ entry, distance })).sort((a, b) =>
       a.distance - b.distance || countLines(b.entry) - countLines(a.entry) ||
@@ -226,11 +273,15 @@ export function buildRelationGraph(
   const clusters: GraphCharacter[][] = [];
   const hub = center && !isCharacter(center) ? center : undefined;
   if (center) {
-    const distances = new Map<IndexedEntry, number>(hub
-      ? [...findMembers(index, hub, types)].map((entry) => [entry, 1])
-      : [[center, 0]]);
+    const members = hub ? findMembers(index, hub, canShow) : new Set<IndexedEntry>();
+    const distances = new Map<IndexedEntry, number>([
+      [center, 0], ...[...members].map((entry) => [entry, 1] as const)]);
     spread(distances, neighbors, isWide ? 2 : 1);
-    clusters.push(sort(distances));
+    if (hub) {
+      distances.delete(hub);
+    }
+    clusters.push(sort(distances).map((item) =>
+      members.has(item.entry) ? { ...item, isMember: true } : item));
   } else {
     const done = new Set<IndexedEntry>();
     // The one with the most lines comes first and becomes the middle of its group.
@@ -245,11 +296,15 @@ export function buildRelationGraph(
     clusters.sort((a, b) => b.length - a.length);
   }
 
-  const inScope = new Set(clusters.flat().map(({ entry }) => entry));
+  const everyone = clusters.flat().map(({ entry }) => entry);
+  const inScope = new Set([...(hub ? [hub] : []), ...everyone]);
   const touchesScope = ({ from, to }: Link) =>
     !center || [...from, ...to].some((entry) => inScope.has(entry));
   const kept = clusters.flat().slice(0, MAX_CHARACTERS);
-  const distances = new Map(kept.map(({ entry, distance }) => [entry, distance]));
+  const distances = new Map([
+    ...(hub ? [[hub, 0] as const] : []),
+    ...kept.map(({ entry, distance }) => [entry, distance] as const),
+  ]);
   const scoped = all.filter(({ ends }) => ends.every((entry) => inScope.has(entry)));
   // First one line toward the middle for each character, so that nobody seems unconnected.
   const isReached = new Set<IndexedEntry>();
@@ -271,14 +326,15 @@ export function buildRelationGraph(
     .slice(0, MAX_LINES).map(({ line }) => line);
   const groups = clusters.map((characters): GraphGroup => {
     const shown = characters.filter(({ entry }) => distances.has(entry));
-    const members = new Set(shown.map(({ entry }) => entry));
-    return { characters: shown, lines: drawn.filter(({ ends }) => members.has(ends[0])) };
+    const ends = new Set([...(hub ? [hub] : []), ...shown.map(({ entry }) => entry)]);
+    return { characters: shown, lines: drawn.filter((line) => ends.has(line.ends[0])) };
   }).filter(({ characters }) => characters.length);
   return {
     ...(hub ? { hub } : {}),
     groups,
     broken: broken.filter(touchesScope).map(({ entry, cause }) => ({ entry, cause })),
-    characterCount: inScope.size,
+    characterCount: everyone.filter(isCharacter).length,
+    otherCounts: countTypes(everyone.filter((entry) => !isCharacter(entry))),
     lineCount: scoped.length,
     hiddenCount: timed.filter((link) => isHidden(link) && touchesScope(link)).length,
     unrelatedCount: center ? 0 : index.entries.filter((entry) =>

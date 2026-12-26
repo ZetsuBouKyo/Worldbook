@@ -13,9 +13,11 @@ types:
       chapters: {target: chapter, many: true, reading_order: true}
   organization:
     template: organization.md
-    label: 組織
+    label: 群組
     prefix: org
     directory: notes/content/organizations
+    references:
+      organizations: {target: organization, many: true}
   character:
     template: character.md
     label: 角色
@@ -40,8 +42,8 @@ types:
     prefix: rel
     directory: notes/lore/relationships
     references:
-      from: {target: character, many: false}
-      to: {target: character, many: false}
+      from: {target: character, also: [organization], many: false}
+      to: {target: character, also: [organization], many: false}
       event: {target: event, many: false, valid_from: true}
       ended_by: {target: event, many: false, valid_until: true}
     kinds:

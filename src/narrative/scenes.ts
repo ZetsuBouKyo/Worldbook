@@ -16,17 +16,21 @@ export interface ScenePlace {
 }
 
 /**
- * Characters who appear in a chapter: those in its fields, and those who take part in the events
- * of its scenes. Entries that must not lead anywhere, such as secrets, can be left out.
+ * What appears in a chapter: entries in its fields, and in those of the events of its scenes.
+ * Entries that must not lead anywhere, such as secrets, can be left out.
  */
-export function findCast(
+export function findPresent(
   index: ProjectIndex, chapter: IndexedEntry, canLead: (entry: IndexedEntry) => boolean = () => true,
 ): IndexedEntry[] {
   const events = (chapter.story?.scenes ?? []).flatMap((scene) =>
     scene.events.flatMap(({ id }) => resolveId(index, { id })));
   return [...new Set([chapter, ...events.filter(canLead)].flatMap((entry) =>
-    findDeclaredTargets(index, entry).map((item) => item.entry)))]
-    .filter(({ type }) => type === 'character');
+    findDeclaredTargets(index, entry).map((item) => item.entry)))];
+}
+
+/** The characters among them. */
+export function findCast(index: ProjectIndex, chapter: IndexedEntry): IndexedEntry[] {
+  return findPresent(index, chapter).filter(({ type }) => type === 'character');
 }
 
 /** A scene that names an entry, with what it does with it. */

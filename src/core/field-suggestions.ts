@@ -7,6 +7,8 @@ export interface FieldSuggestion {
   field: string;
   /** The type whose entries the field holds. Empty when any type fits. */
   target?: string;
+  /** Further types that the field accepts. */
+  also?: readonly string[];
   /** Set when an ID, a list of IDs or a kind comes next, so that it can be suggested at once. */
   shape?: 'one' | 'many' | 'kind';
 }
@@ -55,8 +57,8 @@ export function suggestFields(
       items.set(item.field, item);
     }
   };
-  for (const { field, target, isMany } of declared) {
-    add({ field, target, shape: isMany ? 'many' : 'one' });
+  for (const { field, target, also, isMany } of declared) {
+    add({ field, target, ...(also ? { also } : {}), shape: isMany ? 'many' : 'one' });
   }
   if (isRelation) {
     add({ field: 'kind', shape: 'kind' });

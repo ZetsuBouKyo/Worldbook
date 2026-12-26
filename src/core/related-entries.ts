@@ -21,11 +21,11 @@ export function findDeclaredTargets(index: ProjectIndex, current: IndexedEntry):
   const type = index.config.types.find(({ key }) => key === current.type);
   const seen = new Set([current.path]);
   const related: RelatedEntry[] = [];
-  for (const { field, target, values } of current.references) {
+  for (const { field, target, also, values } of current.references) {
     if (type?.references.find((reference) => reference.field === field)?.isReadingOrder) {
       continue;
     }
-    for (const entry of values.flatMap(({ id }) => resolveId(index, { id, target }))) {
+    for (const entry of values.flatMap(({ id }) => resolveId(index, { id, target, also }))) {
       if (!seen.has(entry.path)) {
         seen.add(entry.path);
         related.push({ entry, kind: 'reference', field });
@@ -45,9 +45,9 @@ export function findRelatedEntries(index: ProjectIndex, current: IndexedEntry): 
       related.push(item);
     }
   };
-  for (const { field, target, values } of current.references) {
+  for (const { field, target, also, values } of current.references) {
     for (const { id } of values) {
-      resolveId(index, { id, target }).forEach((entry) =>
+      resolveId(index, { id, target, also }).forEach((entry) =>
         add({ entry, kind: 'reference', field }));
     }
   }

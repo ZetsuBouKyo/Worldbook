@@ -5,6 +5,7 @@ import type {
 } from './entry-parser';
 import { findSection } from './headings';
 import { listRecordIds } from './knowledge-fields';
+import { acceptsType } from './project-config';
 import type { ProjectConfig } from './project-config';
 import { isLinkableId } from './wikilinks';
 
@@ -38,6 +39,8 @@ export type ProjectDiagnosticCode =
   | 'scene-order-differs'
   /** Checks of the whole story, which narrative/story-check.ts adds. */
   | 'story-order-cycle'
+  /** A group belongs to itself, directly or through other groups. */
+  | 'group-cycle'
   | 'validity-reversed'
   /** Two relations of the same characters record the same shared number. */
   | 'shared-number-repeated'
@@ -71,6 +74,8 @@ export interface ProjectDiagnostic extends Omit<EntryDiagnostic, 'code'> {
   names?: string[];
   /** Entry type required by the reference field. */
   target?: string;
+  /** Further types that the field accepts. */
+  also?: readonly string[];
   /** Other places that belong to the problem, such as entries using the same ID. */
   related?: (SourcePosition & { path: string })[];
 }
@@ -157,7 +162,7 @@ function checkRelations(
   if (!isLinkableId(entry.id)) {
     diagnostics.push({ code: 'id-not-linkable', field: 'id', id: entry.id, ...entry.idPosition });
   }
-  for (const { field, target, values, isText } of entry.references) {
+  for (const { field, target, also, values, isText } of entry.references) {
     for (const { id, line, column } of values) {
       const matches = entriesById.get(id);
       if (!matches) {
@@ -165,8 +170,11 @@ function checkRelations(
         if (!unidentified.has(id) && (!isText || isGeneratedId(id))) {
           diagnostics.push({ code: 'reference-missing', field, id, target, line, column });
         }
-      } else if (target && matches.every(({ type }) => type !== undefined && type !== target)) {
-        diagnostics.push({ code: 'reference-type-mismatch', field, id, target, line, column });
+      } else if (target && matches.every(({ type }) =>
+        type !== undefined && !acceptsType({ target, also }, type))) {
+        diagnostics.push({
+          code: 'reference-type-mismatch', field, id, target, ...(also ? { also } : {}), line, column,
+        });
       }
     }
   }

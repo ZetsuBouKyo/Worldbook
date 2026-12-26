@@ -48,8 +48,9 @@ function suggestFieldNames(
   const start = document.positionAt(result.start);
   const range = new vscode.Range(start, document.positionAt(result.end));
   const typed = document.getText(new vscode.Range(start, position));
-  return new vscode.CompletionList(result.items.map(({ field, target, shape }, order) => {
-    const label = index.config.types.find(({ key }) => key === target)?.label;
+  return new vscode.CompletionList(result.items.map(({ field, target, also = [], shape }, order) => {
+    const label = [target, ...also].flatMap((type) =>
+      index.config.types.find(({ key }) => key === type)?.label ?? []).join(vscode.l10n.t(', '));
     const item = new vscode.CompletionItem(
       label ? { label: field, description: label } : field, vscode.CompletionItemKind.Property);
     item.insertText = new vscode.SnippetString().appendText(field + ': ');

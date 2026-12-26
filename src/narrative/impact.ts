@@ -3,6 +3,7 @@ import { listRecordIds } from '../core/knowledge-fields';
 import { listUndeclaredReferences } from '../core/project-index';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
+import type { IdToken } from '../core/reference-lookup';
 import { findTextMentions } from '../core/text-mentions';
 import type { TextMention } from '../core/text-mentions';
 
@@ -39,8 +40,10 @@ function mapDependents(index: ProjectIndex): Dependents {
     return known;
   }
   const dependents = new Map<string, Dependence[]>();
-  const add = (place: Dependence, id: string, target?: string) => {
-    for (const { path } of resolveId(index, { id, target })) {
+  const add = (
+    place: Dependence, id: string, types: Pick<IdToken, 'target' | 'also'> = {},
+  ) => {
+    for (const { path } of resolveId(index, { ...types, id })) {
       const places = dependents.get(path);
       if (places) {
         places.push(place);
@@ -50,11 +53,11 @@ function mapDependents(index: ProjectIndex): Dependents {
     }
   };
   for (const from of index.entries) {
-    for (const { field, target, values } of from.references) {
+    for (const { field, target, also, values } of from.references) {
       for (const { id, line, column, scene } of values) {
         add({
           from, kind: 'reference', field, line, column, ...(scene === undefined ? {} : { scene }),
-        }, id, target);
+        }, id, { target, also });
       }
     }
     for (const { id, field, line, column } of listUndeclaredReferences(index, from)) {
@@ -63,7 +66,7 @@ function mapDependents(index: ProjectIndex): Dependents {
     // Who knows something is no relation, but moving the event changes when they learn it.
     // The same goes for the numbers between characters.
     for (const { id, field, target, line, column } of listRecordIds(from, index.config)) {
-      add({ from, kind: 'reference', field, line, column }, id, target);
+      add({ from, kind: 'reference', field, line, column }, id, { target });
     }
     for (const { id, line, column } of from.links) {
       add({ from, kind: 'link', line, column }, id);

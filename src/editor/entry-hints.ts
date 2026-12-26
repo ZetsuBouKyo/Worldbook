@@ -2,9 +2,11 @@ import * as vscode from 'vscode';
 import { readFrontMatter } from '../core/entry';
 import { getEntryExcerpt } from '../core/entry-name';
 import { parseEntry } from '../core/entry-parser';
+import type { ParsedReference } from '../core/entry-parser';
 import { listRecordIds } from '../core/knowledge-fields';
 import { findFrontMatterIds } from '../core/front-matter-ids';
 import { findIdAt, resolveId } from '../core/reference-lookup';
+import type { IdToken } from '../core/reference-lookup';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { findWikilinks } from '../core/wikilinks';
 import { getEntryLabel, getTypeLabel } from './entry-label';
@@ -68,8 +70,11 @@ export function registerEntryHints(
         const { index } = project;
         const text = document.getText();
         const hints: vscode.InlayHint[] = [];
-        const add = (position: vscode.Position, id: string, target?: string, shown?: string) => {
-          const matches = resolveId(index, { id, target });
+        const add = (
+          position: vscode.Position, token: Pick<IdToken, 'id' | 'target' | 'also'>, shown?: string,
+        ) => {
+          const { id } = token;
+          const matches = resolveId(index, token);
           // A duplicate ID has no single name to show; the Problems panel reports it.
           const [entry] = matches;
           if (entry && matches.length === 1 && range.contains(position)) {
@@ -82,29 +87,29 @@ export function registerEntryHints(
           }
         };
         const { entry } = parseEntry(text, index.config);
-        const fields = [
+        const fields: (Pick<ParsedReference, 'also' | 'values'> & { target?: string })[] = [
           ...(entry?.references ?? []),
           { target: undefined, values: entry?.knownBy ?? [] },
           ...(entry ? listRecordIds(entry, index.config) : [])
             .map((value) => ({ target: value.target || undefined, values: [value] })),
         ];
         const listed = new Set<string>();
-        for (const { target, values } of fields) {
+        for (const { target, also, values } of fields) {
           for (const { id, line, column } of values) {
             listed.add(line + ':' + id);
-            add(new vscode.Position(line - 1, column - 1 + id.length), id, target);
+            add(new vscode.Position(line - 1, column - 1 + id.length), { id, target, also });
           }
         }
         for (const { id, end } of findFrontMatterIds(text)) {
           const position = document.positionAt(end);
           // A declared field already added its hint, using the target type.
           if (!listed.has(position.line + 1 + ':' + id)) {
-            add(position, id);
+            add(position, { id });
           }
         }
         const body = readFrontMatter(text)?.body ?? text;
         for (const { id, end, text: shown } of findWikilinks(body)) {
-          add(document.positionAt(text.length - body.length + end), id, undefined, shown);
+          add(document.positionAt(text.length - body.length + end), { id }, shown);
         }
         return hints;
       },

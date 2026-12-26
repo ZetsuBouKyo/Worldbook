@@ -2,8 +2,9 @@ import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
 import { findDeclaredTargets } from '../core/related-entries';
 import type { SceneList } from '../core/story-fields';
+import { GROUP_TYPE } from '../narrative/groups';
 import { findEnds } from '../narrative/relations';
-import { findCast } from '../narrative/scenes';
+import { findPresent } from '../narrative/scenes';
 import type { ContextTask } from './task';
 
 /** What the scenes of one chapter are about. Everything else only surrounds them. */
@@ -13,7 +14,7 @@ export interface SceneFocus {
   named: ReadonlyMap<string, IndexedEntry>;
   /** Characters who appear, by path, with how many of the named entries involve them. */
   cast: ReadonlyMap<string, { entry: IndexedEntry; count: number }>;
-  /** Relations between two characters who appear, by path. */
+  /** Relations between two who appear, by path. Groups count when a scene or its events name them. */
   relations: ReadonlyMap<string, IndexedEntry>;
 }
 
@@ -42,7 +43,9 @@ export function findSceneFocus(
   const findCharacters = (entry: IndexedEntry) => findDeclaredTargets(index, entry)
     .flatMap(({ entry: target }) => target.type === 'character' ? [target] : []);
 
-  const cast = new Map(findCast(index, chapter, canLead)
+  const present = findPresent(index, chapter, canLead);
+  const groups = new Set([...present, ...named.values()].filter(({ type }) => type === GROUP_TYPE));
+  const cast = new Map(present.filter(({ type }) => type === 'character')
     .map((entry) => [entry.path, { entry, count: 0 }]));
   // Two versions of one character can both appear. The one that events and facts name more
   // often is more likely to be meant.
@@ -58,7 +61,8 @@ export function findSceneFocus(
 
   // A relation to someone the author left out would bring that character back in by name.
   const appears = (entries: IndexedEntry[]) =>
-    entries.length > 0 && entries.every((entry) => cast.has(entry.path) && canLead(entry));
+    entries.length > 0 && entries.every((entry) =>
+      (cast.has(entry.path) || groups.has(entry)) && canLead(entry));
   const relations = new Map(index.entries.filter((entry) => {
     const ends = findEnds(index, entry);
     return ends && appears(ends.from) && appears(ends.to);

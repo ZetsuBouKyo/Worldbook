@@ -3,6 +3,7 @@ import type {
   FileProblem, IndexedEntry, ProjectDiagnostic, ProjectDiagnosticCode, ProjectIndex,
 } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
+import { findGroupCircles } from './groups';
 import { listSharedNumbers } from './numbers';
 import { findDeadlocks } from './reading-order';
 import { checkRequirements, getScenePosition } from './scenes';
@@ -46,10 +47,14 @@ export function checkStory(index: ProjectIndex): FileProblem[] {
   const report = ({ path }: IndexedEntry, problem: ProjectDiagnostic) => {
     problems.set(path, [...problems.get(path) ?? [], problem]);
   };
-  for (const circle of findOrderCircles(index)) {
+  const circles = [
+    ...findOrderCircles(index).map((circle) => ({ code: 'story-order-cycle' as const, circle })),
+    ...findGroupCircles(index).map((circle) => ({ code: 'group-cycle' as const, circle })),
+  ];
+  for (const { code, circle } of circles) {
     const { from, field, to, line, column } = circle[0]!;
     report(from, {
-      code: 'story-order-cycle', field, id: to.id, line, column,
+      code, field, id: to.id, line, column,
       names: [...circle.map((link) => link.from.name), from.name],
       related: circle.slice(1).map((link) => at(link.from, link)),
     });

@@ -18,7 +18,7 @@ export interface ConfigWarning extends ConfigPlace {
 }
 
 const REFERENCE = [
-  'target', 'many', 'story_order', 'reading_order', 'valid_from', 'valid_until', 'knows',
+  'target', 'also', 'many', 'story_order', 'reading_order', 'valid_from', 'valid_until', 'knows',
 ];
 const NUMBER = ['label', 'min', 'max'];
 /** Settings of each part. `*` stands for names and positions that the author chooses. */

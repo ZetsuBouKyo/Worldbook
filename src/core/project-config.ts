@@ -10,6 +10,8 @@ export interface EntryReference {
   /** Front matter key that stores plain IDs, kept as written in YAML. */
   field: string;
   target: string;
+  /** Further types that fit as well. Never set together with one of the marks below. */
+  also?: readonly string[];
   isMany: boolean;
   /** The entries in this field happen before the entry that holds it. */
   isStoryOrder?: true;
@@ -21,6 +23,13 @@ export interface EntryReference {
   isValidUntil?: true;
   /** The characters in this field know the entry that holds it. */
   isKnown?: true;
+}
+
+/** Whether entries of a type fit a reference field. */
+export function acceptsType(
+  { target, also }: Pick<EntryReference, 'also'> & { target?: string }, type: string | undefined,
+): boolean {
+  return type === target || type !== undefined && also !== undefined && also.includes(type);
 }
 
 /** A number that authors give to a character or a relation, such as affection. */
@@ -115,7 +124,7 @@ export type ConfigReason =
   | 'path' | 'prefix' | 'mode' | 'image-path' | 'range'
   | 'taken' | 'nested' | 'repeated' | 'once' | 'both-ends'
   | 'target-unknown' | 'target-same-type' | 'target-character' | 'target-without-order'
-  | 'needs-many' | 'needs-one' | 'needs-ends' | 'character-only';
+  | 'also-marked' | 'needs-many' | 'needs-one' | 'needs-ends' | 'character-only';
 
 export class ConfigError extends Error {
   /** Set once the whole file is known. */
@@ -165,7 +174,9 @@ function flag(value: unknown, field: string): boolean {
   return value === true;
 }
 
-function references(value: unknown, owner: string): EntryReference[] {
+function references(
+  value: unknown, owner: string, types: readonly string[],
+): EntryReference[] {
   if (value === undefined) {
     return [];
   }
@@ -177,6 +188,15 @@ function references(value: unknown, owner: string): EntryReference[] {
       throw new ConfigError(name, field.includes('.') ? 'nested' : 'taken');
     }
     const target = text(data.target, name + '.target');
+    const further = list(data.also, name + '.also').map((item, position) => {
+      const place = name + '.also[' + position + ']';
+      const type = text(item, place);
+      if (!types.includes(type)) {
+        throw new ConfigError(place, 'target-unknown');
+      }
+      return type;
+    });
+    const also = [...new Set(further)].filter((type) => type !== target);
     const isMany = flag(data.many, name + '.many');
     const isStoryOrder = flag(data.story_order, name + '.story_order');
     const isReadingOrder = flag(data.reading_order, name + '.reading_order');
@@ -201,8 +221,13 @@ function references(value: unknown, owner: string): EntryReference[] {
     if (isValidFrom && isValidUntil) {
       throw new ConfigError(name + '.valid_until', 'both-ends');
     }
+    // Order, time and knowledge only make sense for entries of one type.
+    if (also.length && (isStoryOrder || isReadingOrder || isValidFrom || isValidUntil || isKnown)) {
+      throw new ConfigError(name + '.also', 'also-marked');
+    }
     return {
       field, target, isMany,
+      ...(also.length ? { also } : {}),
       ...(isStoryOrder ? { isStoryOrder } : {}),
       ...(isReadingOrder ? { isReadingOrder } : {}),
       ...(isValidFrom ? { isValidFrom } : {}),
@@ -448,7 +473,7 @@ function readConfig(doc: Document.Parsed): Omit<ProjectConfig, 'warnings'> {
     if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(prefix)) {
       throw new ConfigError(key + '.prefix', 'prefix');
     }
-    const declared = references(item.references, key);
+    const declared = references(item.references, key, entries.map(([type]) => type.trim()));
     return {
       key: text(key, 'types'),
       label: text(item.label, key + '.label'),

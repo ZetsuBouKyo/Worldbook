@@ -2,6 +2,7 @@ import { searchEntries } from './entry-search';
 import { getKnowledgeTarget } from './knowledge-fields';
 import { listStoryFields } from './story-fields';
 import { findFrontMatterIds } from './front-matter-ids';
+import { acceptsType } from './project-config';
 import type { EntryReference, ProjectConfig } from './project-config';
 import type { IndexedEntry, ProjectIndex } from './project-index';
 import { findWikilinks, isInTable, isLinkableId } from './wikilinks';
@@ -10,6 +11,8 @@ import type { LinkToken } from './wikilinks';
 export interface IdToken extends LinkToken {
   /** Set for reference fields; links in the text can point to any type. */
   target?: string;
+  /** Further types that the field accepts. */
+  also?: readonly string[];
 }
 
 export interface ReferenceSuggestion {
@@ -28,7 +31,7 @@ export interface ReferenceSuggestions {
 
 interface FieldToken extends IdToken {
   field: string;
-  reference?: Pick<EntryReference, 'target' | 'isMany'>;
+  reference?: Pick<EntryReference, 'target' | 'also' | 'isMany'>;
   /** Text between the field name and the token, on the same line. */
   before?: string;
 }
@@ -112,7 +115,7 @@ function readField(text: string, offset: number, index: ProjectIndex): FieldToke
   const storyField = listStoryFields(index.config, type)
     .find(({ path }) => path === [field, ...(nested ? [nested.name] : [])].join('.'));
   // Any entry can record who knows it, without declaring the field for each type.
-  const reference = field === 'known_by'
+  const reference: FieldToken['reference'] = field === 'known_by'
     ? getKnowledgeField(index.config, nested?.name)
     : types.find((item) => item.key === type)?.references.find((item) => item.field === field) ??
       storyField ?? getNumberField(index.config, type, field, nested?.name);
@@ -123,6 +126,7 @@ function readField(text: string, offset: number, index: ProjectIndex): FieldToke
     reference,
     // An empty target fits any type, like a link.
     target: reference?.target || undefined,
+    ...(reference?.also ? { also: reference.also } : {}),
     id: left + right,
     start,
     end: offset + right.length,
@@ -137,8 +141,8 @@ function readField(text: string, offset: number, index: ProjectIndex): FieldToke
 export function findIdAt(text: string, offset: number, index: ProjectIndex): IdToken | undefined {
   const field = readField(text, offset, index);
   if (field && (field.reference || field.field === 'id')) {
-    const { id, start, end, target } = field;
-    return id ? { id, start, end, target } : undefined;
+    const { id, start, end, target, also } = field;
+    return id ? { id, start, end, target, ...(also ? { also } : {}) } : undefined;
   }
   return (field ? findFrontMatterIds(text) : findWikilinks(text))
     .find(({ start, end, section }) => offset >= start && offset <= (section?.end ?? end));
@@ -147,16 +151,19 @@ export function findIdAt(text: string, offset: number, index: ProjectIndex): IdT
 /** Returns every entry the ID can mean. The caller must not pick one of several. */
 export function resolveId(
   index: ProjectIndex,
-  { id, target }: Pick<IdToken, 'id' | 'target'>,
+  { id, target, also }: Pick<IdToken, 'id' | 'target' | 'also'>,
 ): readonly IndexedEntry[] {
   const matches = index.entriesById.get(id) ?? [];
-  const typed = matches.filter(({ type }) => type === target);
+  const typed = matches.filter(({ type }) => acceptsType({ target, also }, type));
   return typed.length ? typed : matches;
 }
 
-function suggest(index: ProjectIndex, query: string, target?: string): IndexedEntry[] {
+function suggest(
+  index: ProjectIndex, query: string, { target, also }: Pick<IdToken, 'target' | 'also'> = {},
+): IndexedEntry[] {
   return searchEntries(index, query)
-    .filter(({ entry, field }) => field !== 'text' && (!target || entry.type === target))
+    .filter(({ entry, field }) =>
+      field !== 'text' && (!target || acceptsType({ target, also }, entry.type)))
     .map(({ entry }) => entry);
 }
 
@@ -189,8 +196,8 @@ function suggestSections(
 }
 
 /**
- * Suggests entries for a reference field, by its target type, or for a `[[` link. After the `#`
- * of a link, it suggests headings.
+ * Suggests entries for a reference field, by the types that it accepts, or for a `[[` link. After
+ * the `#` of a link, it suggests headings.
  */
 export function suggestReferences(
   text: string,
@@ -202,14 +209,14 @@ export function suggestReferences(
     if (!field.reference) {
       return undefined;
     }
-    const { isMany, target } = field.reference;
+    const { isMany } = field.reference;
     const query = text.slice(field.start, offset);
     // A list written on the line of its field needs brackets to stay a list.
     const needsBrackets = isMany && field.before !== undefined && !field.before.trim();
     return {
       start: field.start,
       end: field.end,
-      items: suggest(index, query, target).map((entry) =>
+      items: suggest(index, query, field.reference).map((entry) =>
         ({ entry, insertText: needsBrackets ? '[' + entry.id + ']' : entry.id })),
     };
   }

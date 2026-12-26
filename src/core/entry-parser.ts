@@ -80,6 +80,8 @@ export interface ParsedReference {
   field: string;
   /** Empty when entries of any type fit. */
   target: string;
+  /** Further types that fit as well. */
+  also?: readonly string[];
   values: ReferenceValue[];
   /** Values can also be plain sentences, so only a generated ID must have an entry. */
   isText?: true;
@@ -345,9 +347,10 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
   const knownBy = readKnowledge(reader);
   const attitudes = readAttitudes(reader, typeConfig);
   const sharedNumbers = readSharedNumbers(reader, typeConfig);
-  const declared: ParsedReference[] = (typeConfig?.references ?? []).map(({ field, target, isMany }) => ({
+  const declared: ParsedReference[] = (typeConfig?.references ?? []).map(({ field, target, also, isMany }) => ({
     field,
     target,
+    ...(also ? { also } : {}),
     values: isMany ? reader.list(field) : reader.single(field),
   }));
   // Fields with another meaning never hold references, whatever their text looks like.

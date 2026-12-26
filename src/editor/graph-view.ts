@@ -6,7 +6,9 @@ import { describeRelation } from '../context/relation-text';
 import { getKind } from '../core/relation-kinds';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { listCharacterNumbers } from '../narrative/numbers';
-import { buildRelationGraph, listCenterTypes } from '../narrative/relation-graph';
+import {
+  buildRelationGraph, countTypes, isCharacterType, listCenterTypes,
+} from '../narrative/relation-graph';
 import type { BrokenCause, GraphLine, RelationGraph } from '../narrative/relation-graph';
 import { findRelationships, getNature } from '../narrative/relations';
 import type { RelationState } from '../narrative/relations';
@@ -91,7 +93,7 @@ function describeCause(cause: BrokenCause): string {
   }[cause];
 }
 
-/** Everything between two characters, including what the graph hides at the story position. */
+/** Everything between two ends, including what the graph hides at the story position. */
 function describePair(
   index: ProjectIndex, { ends: [first, second], key }: GraphLine, getTime?: Timeline,
 ): GraphDetails {
@@ -130,15 +132,27 @@ function describeCharacter(
   };
 }
 
-function describeSummary(graph: RelationGraph, characters: number, lines: number): string[] {
+function describeSummary(
+  index: ProjectIndex, graph: RelationGraph, shown: readonly IndexedEntry[], lines: number,
+): string[] {
   const { l10n } = vscode;
-  const { characterCount, lineCount, hiddenCount, unrelatedCount } = graph;
+  const { characterCount, otherCounts, lineCount, hiddenCount, unrelatedCount } = graph;
+  const characters = shown.filter(({ type }) => isCharacterType(index, type)).length;
+  const counts = countTypes(shown);
+  const others = [...otherCounts].map(([type, count]) => {
+    const label = index.config.types.find(({ key }) => key === type)?.label ?? type;
+    const number = counts.get(type) ?? 0;
+    return number < count
+      ? l10n.t('{0}: {1} of {2}', label, number, count) : l10n.t('{0}: {1}', label, number);
+  });
+  const total = [characterCount, ...otherCounts.values()].reduce((sum, count) => sum + count, 0);
   return [
     characters < characterCount
       ? l10n.t('{0} of {1} characters', characters, characterCount)
       : l10n.t('Characters: {0}', characters),
+    ...others,
     lines < lineCount ? l10n.t('{0} of {1} lines', lines, lineCount) : l10n.t('Lines: {0}', lines),
-    ...(characters < characterCount || lines < lineCount
+    ...(shown.length < total || lines < lineCount
       ? [l10n.t('The graph is limited so that it stays readable. Choose a middle to see the others.')]
       : []),
     ...(hiddenCount
@@ -370,12 +384,13 @@ export class GraphView {
     return {
       ...common,
       notice: isEmpty ? l10n.t('There are no relationships to show yet.') : '',
-      summary: describeSummary(graph, characters.length, lines.length).join(' · '),
+      summary: describeSummary(index, graph, characters, lines.length).join(' · '),
       middle: middle?.path ?? '',
       current: shown.some((entry) => entry.path === path) ? path! : '',
       cards: shown.map((entry) => ({
         path: entry.path, label: getEntryLabel(entry),
-        ...(entry === hub ? { type: getTypeLabel(entry, index) ?? '' } : {}),
+        ...(entry === hub || !isCharacterType(index, entry.type)
+          ? { type: getTypeLabel(entry, index) ?? '' } : {}),
       })),
       lines: lines.map((line) => ({
         key: line.key, text: describeLine(line), ends: line.ends.map((entry) => entry.path),

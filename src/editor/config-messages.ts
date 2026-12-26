@@ -65,6 +65,9 @@ export function describeConfigError({ field, reason, detail = '' }: ConfigError)
       return l10n.t('"{0}" needs the target "character".', field);
     case 'target-without-order':
       return l10n.t('"{0}" needs a target type that has a field with "story_order".', field);
+    case 'also-marked':
+      return l10n.t('"{0}" cannot be combined with "story_order", "reading_order", "valid_from", ' +
+        '"valid_until" or "knows".', field);
     case 'needs-many':
       return l10n.t('"{0}" needs "many: true".', field);
     case 'needs-one':

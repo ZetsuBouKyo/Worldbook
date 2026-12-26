@@ -242,7 +242,7 @@ test('the steps of the example about maintenance give the described results', as
 
   deepStrictEqual(names(filterEntries(index, { tags: ['夜市'] })), ['守夜會', '賣燈人']);
   deepStrictEqual(names(filterEntries(index, { tags: ['夜市'], types: ['character'] })), ['賣燈人']);
-  deepStrictEqual(names(groupRelations(index, find('守夜會')).members), ['修鐘人', '賣燈人']);
+  deepStrictEqual(names(groupRelations(index, find('守夜會')).members.map(({ entry }) => entry)), ['修鐘人', '賣燈人']);
   deepStrictEqual(groupRelations(index, find('修鐘人')).relationships.map((item) =>
     [item.kind, item.isOutgoing, ...names(item.others)]), [['等待', false, '賣燈人']]);
 
@@ -774,4 +774,38 @@ test('the example page lists entries as its guide describes', async () => {
   deepStrictEqual(queries.map(names), [['修鐘人', '賣燈人'], ['停鐘的人', '敲鐘的規矩']]);
   const { problem } = parseQuery(queries[0]!.replace('SORT', 'GROUP BY'));
   deepStrictEqual([problem?.code, problem?.text, problem?.line], ['unsupported', 'GROUP BY', 3]);
+});
+
+test('the steps of the example about groups give the described results', async () => {
+  const { index, get, codes } = await loadStory('night-crossing');
+  deepStrictEqual(codes, []);
+  const read = (name: string) => {
+    const { members, relationships } = groupRelations(index, get(name));
+    return [
+      members.map(({ entry, via }) => entry.name + (via ? '（' + via.name + '）' : '')).sort(),
+      relationships.map(({ kind, isOutgoing, others }) =>
+        [kind, isOutgoing ? '→' : '←', others[0]!.name].join(' ')).sort(),
+    ];
+  };
+  deepStrictEqual(read('夜航隊'), [
+    ['守燈的位置', '掌舵人', '添油的弟弟（守燈的位置）', '點燈的姊姊（守燈的位置）'].sort(), ['追查 ← 霧稅關'],
+  ]);
+  deepStrictEqual(read('守燈的位置'), [['添油的弟弟', '點燈的姊姊'].sort(), []]);
+  deepStrictEqual(read('霧稅關'), [['查夜人'], ['敵視 ← 掌舵人', '追查 → 夜航隊'].sort()]);
+  deepStrictEqual(read('添油的弟弟'), [[], []]);
+
+  const relation = readFileSync('examples/night-crossing/' + get('掌舵人敵視霧稅關').path, 'utf8')
+    .replace(/^to: .*$/m, 'to: ');
+  deepStrictEqual([...new Set(suggestReferences(relation, relation.indexOf('to: ') + 4, index)!.items
+    .map(({ entry }) => entry.type))].sort(), ['character', 'organization']);
+
+  const count = (graph: ReturnType<typeof buildRelationGraph>) => [
+    graph.characterCount, graph.otherCounts.get('organization'), graph.lineCount];
+  deepStrictEqual(count(buildRelationGraph(index, { center: get('夜航隊') })), [3, 1, 2]);
+  deepStrictEqual(count(buildRelationGraph(index)), [3, 2, 3]);
+
+  const circle = await loadStory('night-crossing', {
+    夜航隊: (text) => text.replace('kind: 隊伍', 'kind: 隊伍\norganizations: [org_4qaa9i1n5hjh]'),
+  });
+  deepStrictEqual(circle.codes.map((code) => code.split(' ').at(-1)), ['group-cycle']);
 });

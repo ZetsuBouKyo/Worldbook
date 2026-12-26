@@ -1,3 +1,4 @@
+import { acceptsType } from '../core/project-config';
 import { listUndeclaredReferences } from '../core/project-index';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
@@ -38,8 +39,10 @@ export interface EventTimeline {
 
 /** Lists the characters in the declared fields of an event. */
 export function listParticipants(index: ProjectIndex, event: IndexedEntry): IndexedEntry[] {
-  return [...new Set(event.references.filter(({ target }) => target === 'character')
-    .flatMap(({ target, values }) => values.flatMap(({ id }) => resolveId(index, { id, target })))
+  return [...new Set(event.references
+    .filter((reference) => acceptsType(reference, 'character'))
+    .flatMap(({ target, also, values }) =>
+      values.flatMap(({ id }) => resolveId(index, { id, target, also })))
     .filter(({ type }) => type === 'character'))];
 }
 

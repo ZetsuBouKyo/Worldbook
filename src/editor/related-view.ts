@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { describeRange } from '../context/number-text';
 import type { ProjectIndex } from '../core/project-index';
+import type { GroupMember } from '../narrative/groups';
 import { listCharacterNumbers } from '../narrative/numbers';
 import type { CharacterNumber } from '../narrative/numbers';
 import { getRelationState, groupRelations } from '../narrative/relations';
@@ -115,6 +116,12 @@ export class RelatedView implements vscode.TreeDataProvider<RelatedNode> {
         folder, index, entry, label: getEntryLabel(entry),
         description: [getTypeLabel(entry, index), field].filter(Boolean).join(' · '),
       }));
+    const toMember = ({ entry, via }: GroupMember): Related => ({
+      folder, index, entry, label: getEntryLabel(entry),
+      description: [
+        getTypeLabel(entry, index), via && l10n.t('through {0}', getEntryLabel(via)),
+      ].filter(Boolean).join(' · '),
+    });
     const when = place && getTime && getEntryLabel(place) + ' · ' + getSideLabel(positionSide);
     return [
       {
@@ -138,10 +145,11 @@ export class RelatedView implements vscode.TreeDataProvider<RelatedNode> {
       },
       {
         label: l10n.t('Members'),
-        items: members.map((entry) => ({
-          folder, index, entry, label: getEntryLabel(entry),
-          description: getTypeLabel(entry, index) ?? '',
-        })),
+        items: members.filter(({ via }) => !via).map(toMember),
+      },
+      {
+        label: l10n.t('Members through other groups'),
+        items: members.filter(({ via }) => via).map(toMember),
       },
       { label: l10n.t('References'), items: list('reference') },
       { label: l10n.t('Links in the text'), items: list('link') },

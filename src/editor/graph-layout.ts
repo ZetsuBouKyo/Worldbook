@@ -10,7 +10,7 @@ export interface GraphLayout {
   width: number;
   height: number;
   cards: (GraphPoint & { path: string })[];
-  /** Lines from an entry that is no character to those who belong to it. */
+  /** Lines from an entry that is no character to those who only belong to it. */
   spokes: { path: string; from: GraphPoint; to: GraphPoint }[];
   lines: {
     key: string; from: GraphPoint; to: GraphPoint;
@@ -183,12 +183,15 @@ function layOutGroup(
 ): GraphLayout {
   const nodes = new Map(group.characters.map(({ entry: { path } }): [string, Node] =>
     [path, { path, x: 0, y: 0, neighbors: [] }]));
+  const middle: Node | undefined = hub === undefined
+    ? undefined : { path: hub, x: 0, y: 0, neighbors: [] };
+  if (middle) {
+    nodes.set(middle.path, middle);
+  }
   for (const { ends: [a, b] } of group.lines) {
     nodes.get(a.path)!.neighbors.push(nodes.get(b.path)!);
     nodes.get(b.path)!.neighbors.push(nodes.get(a.path)!);
   }
-  const middle: Node | undefined = hub === undefined
-    ? undefined : { path: hub, x: 0, y: 0, neighbors: [] };
   const placed: Node[] = middle ? [middle] : [];
   const rings = splitRings(group, nodes, middle !== undefined).map((ring, radius) => {
     const free = radius && ring.length ? placeRing(ring, radius, placed) : [];
@@ -234,7 +237,9 @@ function layOutGroup(
     width: Math.max(...cards.map(({ x }) => x)) + CARD.width / 2,
     height: Math.max(...cards.map(({ y }) => y)) + CARD.height / 2,
     cards, lines,
-    spokes: hub === undefined ? [] : group.characters.filter(({ distance }) => distance === 1)
+    // A relation to the middle already shows a line at the same place.
+    spokes: hub === undefined ? [] : group.characters.filter(({ entry, isMember }) => isMember &&
+      !group.lines.some(({ ends }) => ends.includes(entry) && ends.some(({ path }) => path === hub)))
       .map(({ entry: { path } }) => ({ path, ...connect(hub, path) })),
   };
 }

@@ -69,7 +69,7 @@ test('relations show their direction and other end, and organizations their memb
     return {
       relationships: relationships.map(({ entry, others, isOutgoing, kind }) =>
         [entry.id, isOutgoing, kind, ...others.map((other) => other.id)]),
-      members: members.map((entry) => entry.id),
+      members: members.map(({ entry }) => entry.id),
       related: related.map(({ entry, kind }) => [entry.id, kind]),
     };
   };

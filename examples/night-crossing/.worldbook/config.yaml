@@ -1,0 +1,28 @@
+schema_version: 1
+project_id: example-night-crossing
+language: zh_tw
+name_field: name_zh_tw
+exclude: [notes/proposals]
+types:
+  organization:
+    label: 群組
+    prefix: org
+    directory: notes/organizations
+    references:
+      organizations: {target: organization, many: true}
+  character:
+    label: 角色
+    prefix: chr
+    directory: notes/characters
+    references:
+      organizations: {target: organization, many: true}
+  relationship:
+    label: 關係
+    prefix: rel
+    directory: notes/relationships
+    references:
+      from: {target: character, also: [organization]}
+      to: {target: character, also: [organization]}
+    kinds:
+      - 信任
+      - 敵視

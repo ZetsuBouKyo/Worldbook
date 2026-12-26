@@ -72,6 +72,13 @@ test('draw the relationships around an entry', () =>
     return root;
   }));
 
+test('list the members and relationships of groups', () =>
+  runInHost('integration/groups.test.js', 'en', (profile) => {
+    const root = join(profile, 'night-crossing');
+    cpSync('examples/night-crossing', root, { recursive: true });
+    return root;
+  }));
+
 // One orange pixel.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64');
