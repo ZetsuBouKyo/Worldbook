@@ -72,6 +72,12 @@
         "icon": "$(open-preview)"
       },
       {
+        "command": "worldbook.showTimeline",
+        "title": "%showTimeline%",
+        "category": "Worldbook",
+        "icon": "$(timeline-open)"
+      },
+      {
         "command": "worldbook.createCharacter",
         "title": "%createCharacter%",
         "category": "Worldbook"
@@ -386,6 +392,11 @@
         }
       ],
       "view/title": [
+        {
+          "command": "worldbook.showTimeline",
+          "when": "view == worldbook.story",
+          "group": "navigation"
+        },
         {
           "command": "worldbook.showImpact",
           "when": "view == worldbook.related || view == worldbook.impact",

@@ -90,6 +90,11 @@ function mapClues(index: ProjectIndex): Clues {
   return clues;
 }
 
+/** Lists the places of a storyline without checking them. */
+export function listClues(index: ProjectIndex, storyline: IndexedEntry): readonly CluePlace[] {
+  return mapClues(index).get(storyline.path) ?? [];
+}
+
 /** Whether readers may reach a resolving scene without any clue before it. */
 function isEarly(index: ProjectIndex, end: CluePlace, clues: readonly CluePlace[]): boolean {
   const { entry: chapter, scene, position } = end;
@@ -109,7 +114,7 @@ function isEarly(index: ProjectIndex, end: CluePlace, clues: readonly CluePlace[
 }
 
 export function describeStoryline(index: ProjectIndex, storyline: IndexedEntry): Storyline {
-  const clues = [...mapClues(index).get(storyline.path) ?? []];
+  const clues = [...listClues(index, storyline)];
   const ends = clues.filter(({ role }) => role === 'pays_off');
   const starts = clues.filter(({ role }) => role !== 'pays_off');
   const { progress } = storyline.fields;

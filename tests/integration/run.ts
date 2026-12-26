@@ -44,6 +44,13 @@ test('show the place of an entry in the story', () =>
     return root;
   }));
 
+test('show the events from early to late', () =>
+  runInHost('integration/timeline.test.js', 'en', (profile) => {
+    const root = join(profile, 'hourglass-inn');
+    cpSync('examples/hourglass-inn', root, { recursive: true });
+    return root;
+  }));
+
 // One orange pixel.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64');

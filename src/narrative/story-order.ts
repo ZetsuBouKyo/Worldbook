@@ -125,6 +125,27 @@ function getLevels(graph: OrderGraph): ReadonlyMap<string, number> {
   return result;
 }
 
+/** What the author wrote directly before an entry, and how far it is from the start of the story. */
+export interface OrderPlace {
+  level: number;
+  earlier: IndexedEntry[];
+}
+
+/** Undefined when the entry is part of a circle or follows one, so that no place is reliable. */
+export function getOrderPlace(index: ProjectIndex, entry: IndexedEntry): OrderPlace | undefined {
+  const graph = getGraph(index);
+  const links = graph.before.get(entry.path);
+  const level = links ? getLevels(graph).get(entry.path) : 0;
+  return level === undefined
+    ? undefined
+    : { level, earlier: [...new Set((links ?? []).map(({ to }) => to))] };
+}
+
+/** Whether an entry would have to happen before itself. */
+export function isInOrderCircle(index: ProjectIndex, entry: IndexedEntry): boolean {
+  return follow(getGraph(index).before, entry, 'to').has(entry.path);
+}
+
 /** Whether one entry certainly happens before another. Fast enough to ask for every entry. */
 export function isEarlier(index: ProjectIndex, first: IndexedEntry, second: IndexedEntry): boolean {
   const graph = getGraph(index);

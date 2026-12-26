@@ -16,6 +16,7 @@ import { ProposalView } from './editor/proposal-view';
 import { registerReferenceProviders } from './editor/reference-providers';
 import { RelatedView } from './editor/related-view';
 import { StoryView } from './editor/story-view';
+import { TimelineView } from './editor/timeline-view';
 
 /** Views exposed so that host tests can read what they show. */
 export interface WorldbookViews {
@@ -27,6 +28,7 @@ export interface WorldbookViews {
   background: ContextView;
   handoff: HandoffService;
   preview: EntryPreview;
+  timeline: TimelineView;
 }
 
 export function activate(context: vscode.ExtensionContext): WorldbookViews {
@@ -49,6 +51,7 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
   const review = new ProposalReview(projects, proposals, impact);
   registerProposalReview(context, review);
   const preview = new EntryPreview(context, projects);
+  const timeline = new TimelineView(context, projects);
   context.subscriptions.push(
     projects,
     vscode.commands.registerCommand('worldbook.openGuide', () =>
@@ -60,5 +63,5 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
       return message;
     }),
   );
-  return { related, story, impact, proposals, review, background, handoff, preview };
+  return { related, story, impact, proposals, review, background, handoff, preview, timeline };
 }

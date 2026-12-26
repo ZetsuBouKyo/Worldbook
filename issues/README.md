@@ -91,6 +91,7 @@
 | [U11](U11-guide-context-example.md) | 創作背景與手動交付的說明 | `decided` | 補上用途與完整例子，任務為 [H5](../tasks/H.md) |
 | [U31](U31-config-check-and-format-freeze.md) | 設定檔檢查與格式凍結 | `decided` | 拼錯的設定只警告，1.x 只新增可省略的欄位，任務為 [H7、H8](../tasks/H.md) |
 | [U32](U32-allow-forbidden-once.md) | 單次允許禁止外送的條目 | `decided` | 逐條指定並確認，交付一次後失效，任務為 [I1](../tasks/I.md) |
+| [U33](U33-event-timeline.md) | 事件時間線 | `decided` | 先做時間線，只放事件且只供閱讀，關係圖延後，任務為 [J1～J3](../tasks/J.md) |
 
 ## 改用 GitHub Issues 時
 

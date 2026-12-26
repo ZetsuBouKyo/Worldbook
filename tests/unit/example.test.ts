@@ -26,6 +26,7 @@ import { findRelatedEntries } from '../../src/core/related-entries';
 import { renameEntry } from '../../src/core/rename';
 import { hashBody } from '../../src/core/summary-hash';
 import { findTextMentions } from '../../src/core/text-mentions';
+import { buildEventTimeline } from '../../src/narrative/event-timeline';
 import { findImpact } from '../../src/narrative/impact';
 import { findInformed, getAwareness } from '../../src/narrative/knowledge';
 import { findReadings } from '../../src/narrative/reading-order';
@@ -585,4 +586,47 @@ test('the prequel chapter brings in its characters without any pin', async () =>
   }
   strictEqual(chapter.references.some(({ values }) =>
     values.some(({ id }) => id.startsWith('chr_'))), false);
+});
+
+test('the steps of the example about the timeline give the described results', async () => {
+  const names = (entries: readonly { name: string }[]) => entries.map(({ name }) => name);
+  const show = async (edits: Record<string, (text: string) => string> = {}, by = {}) => {
+    const { index, codes } = await loadStory('hourglass-inn', edits);
+    const { groups, undecided, circles } = buildEventTimeline(index, by);
+    return {
+      codes, undecided: names(undecided), circles: names(circles.map(({ entry }) => entry)),
+      layers: groups.map(({ layers }) => layers.map(names)),
+      links: groups.flatMap(({ links }) =>
+        links.map(({ earlier, later }) => earlier.name + '→' + later.name)),
+    };
+  };
+  const loop = [['沙鐘第一次翻轉'], ['旅人在第一天醒來'], ['沙鐘再次翻轉', '老闆想起上一輪'], ['沙鐘停止']];
+  const start = await show();
+  deepStrictEqual([start.codes, start.circles], [[], []]);
+  deepStrictEqual(start.layers, [[['旅店開張'], ['鐘匠留下沙鐘'], ...loop]]);
+  deepStrictEqual(start.undecided.sort(), ['信差在雪中迷路', '寄出求助信']);
+
+  // The letter first joins the events, and then goes before the loop.
+  const letter = (text: string) => text.replace('status: draft', 'status: draft\nafter: [evt_8q2xd6w4mk9t]');
+  const joined = await show({ 寄出求助信: letter });
+  deepStrictEqual(joined.layers[0]![2]!.sort(), ['寄出求助信', '沙鐘第一次翻轉']);
+  const placed = await show({
+    寄出求助信: letter,
+    沙鐘第一次翻轉: (text) => text.replace('after: [evt_8q2xd6w4mk9t]', 'after: [evt_8q2xd6w4mk9t, evt_5k9tw3m7dq4x]'),
+  });
+  deepStrictEqual(placed.layers, [[['旅店開張'], ['鐘匠留下沙鐘'], ['寄出求助信'], ...loop]]);
+  ok(placed.links.includes('寄出求助信→沙鐘第一次翻轉') && !placed.links.includes('鐘匠留下沙鐘→沙鐘第一次翻轉'));
+
+  const guest = await show({}, { character: 'chr_2k6xw8m4tq7d' });
+  deepStrictEqual([guest.layers, guest.undecided],
+    [[[['旅人在第一天醒來'], ['沙鐘再次翻轉'], ['沙鐘停止']]], ['寄出求助信']]);
+  const clues = await show({}, { storyline: 'stl_8k4mt6x2qw7d' });
+  deepStrictEqual([clues.layers, clues.undecided],
+    [[[['旅人在第一天醒來'], ['沙鐘停止']]], ['寄出求助信']]);
+
+  const circle = await show({
+    旅人在第一天醒來: (text) => text.replace('after: [evt_2m6qx8k4wt7d]', 'after: [evt_2m6qx8k4wt7d, evt_4d7xq9m5kt3w]'),
+  });
+  deepStrictEqual(circle.codes.map((code) => code.split(' ')[1]), ['story-order-cycle']);
+  deepStrictEqual(circle.circles.sort(), ['旅人在第一天醒來', '沙鐘停止', '沙鐘再次翻轉', '老闆想起上一輪'].sort());
 });
