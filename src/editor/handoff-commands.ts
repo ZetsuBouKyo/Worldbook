@@ -46,12 +46,12 @@ const dialogs: HandoffPrompts = {
   },
 };
 
-function describeLeak({ kind, entry }: Leak): string {
+function describeLeak({ kind, entry, clause = '' }: Leak): string {
   const { l10n } = vscode;
   const label = getEntryLabel(entry);
   return {
     id: l10n.t('The output contains the ID of {0}.', label),
-    text: l10n.t('The output repeats a sentence of {0}.', label),
+    text: l10n.t('The output repeats a sentence of {0}: "{1}"', label, clause),
     image: l10n.t('An image belongs to {0}.', label),
     name: l10n.t('The output mentions the name {0}.', label),
   }[kind];
@@ -91,6 +91,7 @@ export class HandoffService {
       return false;
     }
     await env.clipboard.writeText(checked.handoff.task);
+    this.view.finishHandoff(checked.snapshot);
     void window.showInformationMessage(l10n.t('Copied the background. Images are not included.'));
     return true;
   }
@@ -123,7 +124,9 @@ export class HandoffService {
       }
     }
     try {
-      const target = await this.write(checked.folder.uri.fsPath, parent, checked.handoff);
+      const target = await this.write(
+        checked.snapshot.folder.uri.fsPath, parent, checked.handoff);
+      this.view.finishHandoff(checked.snapshot);
       void window.showInformationMessage(l10n.t('Exported the background to {0}', target));
       return target;
     } catch {
@@ -137,7 +140,7 @@ export class HandoffService {
     prompts: HandoffPrompts,
     images: readonly string[],
     action: string,
-  ): Promise<{ folder: vscode.WorkspaceFolder; handoff: Handoff } | undefined> {
+  ): Promise<{ snapshot: ContextSnapshot; handoff: Handoff } | undefined> {
     const { l10n, window } = vscode;
     const read = async () => {
       const snapshot = await this.view.getSnapshot();
@@ -169,24 +172,30 @@ export class HandoffService {
     }
     await this.view.showPreview(snapshot.folder);
     const names = leaks.map(describeLeak).join('\n');
+    const { allowed } = snapshot;
     const detail = [
+      allowed.length ? l10n.t('Normally these entries must not leave the project:') + '\n' +
+        allowed.map((entry) => '• ' + getEntryLabel(entry)).join('\n') : '',
       names && l10n.t('Check these names of entries that must not leave the project:') +
         '\n' + names,
       l10n.t('Sources:') + '\n' + describeSources(snapshot),
       handoff.images.length ? l10n.t('Images: {0}', handoff.images.length) : '',
     ].filter(Boolean).join('\n\n');
     if (!await prompts.confirm(
-      l10n.t('Hand over exactly the text shown in the preview?'), detail, action)) {
+      l10n.t('Hand over exactly the text shown in the preview?'), detail, allowed.length
+        ? l10n.t('Hand over {0} forbidden entries anyway', allowed.length)
+        : action)) {
       return undefined;
     }
     // Files can change while the author reads, and only the confirmed text may leave.
     const latest = await read();
-    if (latest?.handoff.task !== handoff.task || latest.handoff.sources !== handoff.sources) {
+    if (latest?.handoff.task !== handoff.task || latest.handoff.sources !== handoff.sources ||
+        latest.snapshot.allowed.map(({ id }) => id).join() !== allowed.map(({ id }) => id).join()) {
       void window.showWarningMessage(
         l10n.t('The background changed after you confirmed it. Review it again.'));
       return undefined;
     }
-    return { folder: snapshot.folder, handoff };
+    return { snapshot, handoff };
   }
 
   private async write(root: string, parent: string, handoff: Handoff): Promise<string> {

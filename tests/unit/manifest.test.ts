@@ -29,6 +29,8 @@ test('each entry of the background has one button, which pins or unpins it', () 
   for (const state of ['included', 'omitted']) {
     deepStrictEqual(listInline(state), ['Pin', 'Exclude']);
     deepStrictEqual(listInline(state + 'Pinned'), ['Unpin', 'Exclude']);
+    deepStrictEqual(listInline(state + 'Forbidden'), ['Pin', 'Exclude']);
+    deepStrictEqual(listInline(state + 'PinnedForbidden'), ['Unpin', 'Exclude']);
   }
 });
 

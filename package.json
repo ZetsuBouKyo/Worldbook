@@ -160,6 +160,18 @@
         "icon": "$(pinned)"
       },
       {
+        "command": "worldbook.contextAllowOnce",
+        "title": "%contextAllowOnce%",
+        "category": "Worldbook",
+        "icon": "$(unlock)"
+      },
+      {
+        "command": "worldbook.contextDisallow",
+        "title": "%contextDisallow%",
+        "category": "Worldbook",
+        "icon": "$(lock)"
+      },
+      {
         "command": "worldbook.contextRequire",
         "title": "%contextRequire%",
         "category": "Worldbook",
@@ -345,6 +357,10 @@
           "when": "false"
         },
         {
+          "command": "worldbook.contextDisallow",
+          "when": "false"
+        },
+        {
           "command": "worldbook.contextPin",
           "when": "false"
         },
@@ -443,48 +459,63 @@
           "group": "worldbook"
         },
         {
+          "command": "worldbook.contextAllowOnce",
+          "when": "view == worldbook.context && viewItem =~ /^omitted(Pinned)?Forbidden$/",
+          "group": "worldbook"
+        },
+        {
+          "command": "worldbook.contextDisallow",
+          "when": "view == worldbook.context && viewItem == allowed",
+          "group": "worldbook"
+        },
+        {
+          "command": "worldbook.contextDisallow",
+          "when": "view == worldbook.context && viewItem == allowed",
+          "group": "inline@1"
+        },
+        {
           "command": "worldbook.contextPin",
-          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Forbidden)?$/",
           "group": "worldbook"
         },
         {
           "command": "worldbook.contextPin",
-          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)$/",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Forbidden)?$/",
           "group": "inline@1"
         },
         {
           "command": "worldbook.contextUnpin",
-          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)Pinned$/",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)Pinned(Forbidden)?$/",
           "group": "worldbook"
         },
         {
           "command": "worldbook.contextUnpin",
-          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)Pinned$/",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)Pinned(Forbidden)?$/",
           "group": "inline@1"
         },
         {
           "command": "worldbook.contextRequire",
-          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Pinned)?$/",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Pinned)?(Forbidden)?$/",
           "group": "worldbook"
         },
         {
           "command": "worldbook.contextExclude",
-          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Pinned)?$/",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Pinned)?(Forbidden)?$/",
           "group": "worldbook"
         },
         {
           "command": "worldbook.contextExclude",
-          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Pinned)?$/",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Pinned)?(Forbidden)?$/",
           "group": "inline@2"
         },
         {
           "command": "worldbook.contextSummarize",
-          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Pinned)?$/",
+          "when": "view == worldbook.context && viewItem =~ /^((included|omitted)(Pinned)?(Forbidden)?|allowed)$/",
           "group": "worldbook"
         },
         {
           "command": "worldbook.contextClearChoice",
-          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Pinned)?$/",
+          "when": "view == worldbook.context && viewItem =~ /^(included|omitted)(Pinned)?(Forbidden)?$/",
           "group": "worldbook"
         }
       ]

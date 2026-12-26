@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { allowEntries, pinAllowed } from '../../src/context/allowance';
 import { buildContext } from '../../src/context/build-context';
 import { renderContext } from '../../src/context/render-context';
 import { getParagraphAt } from '../../src/context/scan';
@@ -65,6 +66,17 @@ test('the example project is valid and shows what its guide describes', async ()
   const handoff = buildHandoff(index, task, result, []);
   deepStrictEqual(findLeaks(index, handoff), []);
   strictEqual(handoff.task.includes(secret.name), false);
+
+  // Allowed once, the secret joins the output, and nothing else in the example repeats it.
+  const once = allowEntries(index, [secret.id]);
+  const chapter = index.entries.find(({ name }) => name === '第十二聲')!;
+  const own = createTask('new-chapter');
+  const told = buildContext(once.index, pinAllowed(own, once.allowed),
+    { text: '', currentPath: chapter.path });
+  ok(told.items.some(({ entry }) => entry.id === secret.id));
+  const output = buildHandoff(once.index, own, told, []);
+  ok(output.task.includes(secret.name));
+  deepStrictEqual(findLeaks(once.index, output), []);
 });
 
 test('the steps of the example about images give the described results', async () => {

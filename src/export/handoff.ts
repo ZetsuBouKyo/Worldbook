@@ -26,6 +26,8 @@ export interface Leak {
   kind: 'id' | 'text' | 'image' | 'name';
   /** Forbidden entry whose content would leave the project. */
   entry: IndexedEntry;
+  /** The repeated words, as they stand in the forbidden entry. */
+  clause?: string;
 }
 
 export function buildHandoff(
@@ -73,12 +75,12 @@ function normalize(text: string): string {
   return text.normalize('NFKC').toLowerCase().replace(/[\s*_`~>#|[\]()-]+/g, '');
 }
 
-function listClauses(entry: IndexedEntry): string[] {
+function listClauses(entry: IndexedEntry): { clause: string; term: string }[] {
   return [entry.body, entry.summary ?? '', entry.summaryShort ?? '']
     .flatMap((text) => text.split(/[。！？!?；;，,：:\r\n]+/))
-    .map(normalize)
-    .filter((clause) => [...clause].length >=
-      (/\p{Script=Han}/u.test(clause) ? MIN_COPIED_CJK_LENGTH : MIN_COPIED_LENGTH));
+    .map((clause) => ({ clause: clause.trim(), term: normalize(clause) }))
+    .filter(({ term }) => [...term].length >=
+      (/\p{Script=Han}/u.test(term) ? MIN_COPIED_CJK_LENGTH : MIN_COPIED_LENGTH));
 }
 
 /**
@@ -99,8 +101,9 @@ export function findLeaks(index: ProjectIndex, handoff: Handoff): Leak[] {
     if (has(entry.id)) {
       leaks.push({ kind: 'id', entry });
     }
-    if (listClauses(entry).some((clause) => output.includes(clause))) {
-      leaks.push({ kind: 'text', entry });
+    const copied = listClauses(entry).find(({ term }) => output.includes(term));
+    if (copied) {
+      leaks.push({ kind: 'text', entry, clause: copied.clause });
     }
     const body = entry.body.normalize('NFKC');
     if (handoff.images.some(({ source }) => {

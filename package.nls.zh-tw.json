@@ -35,6 +35,8 @@
   "confirmSummary": "確認此條目的摘要",
   "contextPin": "釘選",
   "contextUnpin": "取消釘選",
+  "contextAllowOnce": "這次允許交付",
+  "contextDisallow": "取消允許",
   "contextRequire": "設為必帶",
   "contextExclude": "排除",
   "contextSummarize": "切換摘要或全文",

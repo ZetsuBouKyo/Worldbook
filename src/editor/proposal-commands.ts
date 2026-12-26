@@ -41,8 +41,11 @@ export function registerProposalCommands(
         const content = renderProposal(config.language, now, reply, {
           mode: snapshot ? getModeLabel(snapshot.task.mode) : '—',
           instruction: snapshot?.task.instruction ?? '',
-          sources: Object.fromEntries((snapshot?.result.items ?? [])
-            .map(({ entry }) => [entry.id, hashEntry(entry)])),
+          sources: {
+            ...Object.fromEntries((snapshot?.result.items ?? [])
+              .map(({ entry }) => [entry.id, hashEntry(entry)])),
+            ...view.getHandedOver(folder),
+          },
         });
         const directory = await ensureDirectory(folder.uri.fsPath, PROPOSAL_DIRECTORY);
         const name = join(directory, getTimestamp(now));

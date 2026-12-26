@@ -12,6 +12,7 @@ import {
   describeBlocker, getModeLabel, getModePurpose, getSectionLabel, getSideLabel,
 } from './context-labels';
 import type { ContextSnapshot, ContextView, EntryNode } from './context-view';
+import { getEntryLabel, getTypeLabel } from './entry-label';
 import { pickEntry } from './entry-picker';
 import type { LiveProjects } from './live-projects';
 
@@ -248,6 +249,23 @@ async function changePosition(
   return side && { ...task, position: id, positionSide: side.value };
 }
 
+/** Offers only the entries that are forbidden now. Nothing is chosen automatically. */
+async function pickForbidden({ index }: ContextSnapshot): Promise<string | undefined> {
+  const { l10n, window } = vscode;
+  const items = index.entries.filter(({ externalUse }) => externalUse === 'forbidden')
+    .map((entry) => ({
+      label: getEntryLabel(entry), description: getTypeLabel(entry, index),
+      detail: entry.path, id: entry.id,
+    }));
+  if (!items.length) {
+    void window.showInformationMessage(l10n.t('No other entry is forbidden to leave the project.'));
+    return undefined;
+  }
+  return (await window.showQuickPick(items, {
+    title: l10n.t('Choose an entry to allow for one handoff'), matchOnDetail: true,
+  }))?.id;
+}
+
 export function registerContextCommands(
   context: vscode.ExtensionContext,
   view: ContextView,
@@ -336,6 +354,25 @@ export function registerContextCommands(
   });
 
   context.subscriptions.push(
+    commands.registerCommand('worldbook.contextAllowOnce', async (node?: unknown) => {
+      const snapshot = await getSnapshot();
+      const id = snapshot && (idOf(node) ?? await pickForbidden(snapshot));
+      if (!snapshot || id === undefined) {
+        return;
+      }
+      if (snapshot.index.entriesById.get(id)?.length !== 1) {
+        void window.showWarningMessage(
+          l10n.t('The ID "{0}" is used by more than one entry.', id));
+        return;
+      }
+      view.setAllowed(snapshot.folder, id, true);
+    }),
+    commands.registerCommand('worldbook.contextDisallow', (node?: EntryNode) => {
+      const id = idOf(node);
+      if (node && id !== undefined) {
+        view.setAllowed(node.folder, id, false);
+      }
+    }),
     commands.registerCommand('worldbook.contextFreeze', () => view.toggleFrozen()),
     commands.registerCommand('worldbook.previewContext', async () => {
       const snapshot = await getSnapshot();

@@ -1,5 +1,7 @@
 import { relative } from 'node:path';
 import * as vscode from 'vscode';
+import { allowEntries, pinAllowed } from '../context/allowance';
+import type { Allowance } from '../context/allowance';
 import { buildContext } from '../context/build-context';
 import type { ContextBelief, ContextItem, ContextResult, OmittedEntry } from '../context/build-context';
 import { renderContext } from '../context/render-context';
@@ -8,7 +10,8 @@ import type { ScanInput } from '../context/scan';
 import { createTask, getSettings } from '../context/task';
 import type { ContextTask } from '../context/task';
 import { readFrontMatter } from '../core/entry';
-import type { ProjectIndex } from '../core/project-index';
+import type { IndexedEntry, ProjectIndex } from '../core/project-index';
+import { hashEntry } from '../core/summary-hash';
 import {
   describeBlocker, describeCause, describeNotice, describeReason, describeTime, describeWay,
   getModeLabel, getSectionLabel, getSideLabel,
@@ -46,6 +49,7 @@ export interface EntryNode {
   folder: vscode.WorkspaceFolder;
   item: ContextItem | ContextBelief | OmittedEntry;
   isPinned: boolean;
+  isAllowed: boolean;
 }
 
 export type ContextNode = SettingNode | GroupNode | MessageNode | EntryNode;
@@ -55,6 +59,8 @@ export interface ContextSnapshot {
   index: ProjectIndex;
   task: ContextTask;
   result: ContextResult;
+  /** Forbidden entries that the author allows for the next handoff. */
+  allowed: IndexedEntry[];
   /** What the author asks replies to look like, without their own notes. */
   replyFormat: string;
 }
@@ -75,6 +81,12 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
   readonly onDidChange = this.previewChanged.event;
   private readonly scans = new Map<string, ScanInput>();
   private readonly tasks = new Map<string, ContextTask>();
+  // Kept in memory only, so that no permission outlives the window.
+  private readonly allowedIds = new Map<string, ReadonlySet<string>>();
+  private readonly allowances = new Map<string, {
+    source: ProjectIndex; ids: ReadonlySet<string>; allowance: Allowance;
+  }>();
+  private readonly handedOver = new Map<string, Readonly<Record<string, string>>>();
   private folder?: vscode.WorkspaceFolder;
   private isFrozen = false;
   private timer?: NodeJS.Timeout;
@@ -139,15 +151,47 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
   }
 
   async getSnapshot(folder = this.folder): Promise<ContextSnapshot | undefined> {
-    const index = folder && await this.projects.current(folder).catch(() => undefined);
-    if (!folder || !index) {
+    const source = folder && await this.projects.current(folder).catch(() => undefined);
+    if (!folder || !source) {
       return undefined;
     }
+    const { index, allowed } = this.lift(folder, source);
     const task = this.getTask(folder);
     const scan = this.scans.get(this.keyOf(folder)) ?? { text: '' };
     const replyFormat = await readReplyFormat(folder.uri.fsPath).catch(() => '');
-    const result = buildContext(index, task, scan, replyFormat);
-    return { folder, index, task, result, replyFormat };
+    const result = buildContext(index, pinAllowed(task, allowed), scan, replyFormat);
+    return { folder, index, task, result, allowed, replyFormat };
+  }
+
+  /** Allows a forbidden entry until the next handoff, or takes that back. */
+  setAllowed(folder: vscode.WorkspaceFolder, id: string, isAllowed: boolean): void {
+    const key = this.keyOf(folder);
+    const ids = new Set(this.allowedIds.get(key));
+    if (isAllowed) {
+      ids.add(id);
+    } else {
+      ids.delete(id);
+    }
+    this.allowedIds.set(key, ids);
+    this.refresh();
+  }
+
+  /** Ends every permission, and remembers what it was used for until the next handoff. */
+  finishHandoff({ folder, allowed, result }: ContextSnapshot): void {
+    const key = this.keyOf(folder);
+    this.handedOver.set(key, Object.fromEntries(result.items
+      .filter(({ entry }) => allowed.includes(entry))
+      .map(({ entry }) => [entry.id, hashEntry(entry)])));
+    this.allowedIds.delete(key);
+    this.allowances.delete(key);
+    if (allowed.length) {
+      this.refresh();
+    }
+  }
+
+  /** Allowed entries of the last handoff with their fingerprints. The list no longer has them. */
+  getHandedOver(folder: vscode.WorkspaceFolder): Readonly<Record<string, string>> {
+    return this.handedOver.get(this.keyOf(folder)) ?? {};
   }
 
   getPreviewUri(folder: vscode.WorkspaceFolder): vscode.Uri {
@@ -203,7 +247,9 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
     return item;
   }
 
-  private getEntryItem({ folder, item: selected, isPinned }: EntryNode): vscode.TreeItem {
+  private getEntryItem(
+    { folder, item: selected, isPinned, isAllowed }: EntryNode,
+  ): vscode.TreeItem {
     const { l10n, ThemeIcon } = vscode;
     const { entry, reasons, priority, via } = selected;
     const isOmitted = 'cause' in selected;
@@ -225,8 +271,8 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
             : []),
         ].join(' · ');
     const item = new vscode.TreeItem(getEntryLabel(entry));
-    item.description = ['P' + priority, outcome,
-      via.length ? describeWay(selected) : describeReason(reasons[0]!)].join(' · ');
+    item.description = ['P' + priority, outcome, isAllowed ? l10n.t('Allowed for one handoff')
+      : via.length ? describeWay(selected) : describeReason(reasons[0]!)].join(' · ');
     item.tooltip = [
       entry.path, ...('relation' in selected && selected.relation ? [selected.relation] : []),
       ...('attitudes' in selected ? selected.attitudes ?? [] : []),
@@ -238,8 +284,10 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
     const needsCare = notices.some((notice) =>
       notice !== 'confirm-external' && notice !== 'learning-unrecorded');
     item.iconPath = new ThemeIcon(isOmitted ? 'circle-slash'
-      : needsCare ? 'warning' : 'belief' in selected ? 'comment' : 'check');
-    item.contextValue = (isOmitted ? 'omitted' : 'included') + (isPinned ? 'Pinned' : '');
+      : needsCare || isAllowed ? 'warning' : 'belief' in selected ? 'comment' : 'check');
+    item.contextValue = isAllowed ? 'allowed'
+      : (isOmitted ? 'omitted' : 'included') + (isPinned ? 'Pinned' : '') +
+        (entry.externalUse === 'forbidden' ? 'Forbidden' : '');
     item.command = {
       command: 'vscode.open',
       title: l10n.t('Open source'),
@@ -248,7 +296,9 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
     return item;
   }
 
-  private listNodes({ folder, index, task, result, replyFormat }: ContextSnapshot): ContextNode[] {
+  private listNodes(
+    { folder, index, task, result, allowed, replyFormat }: ContextSnapshot,
+  ): ContextNode[] {
     const { l10n } = vscode;
     const settings = getSettings(task, index.config);
     const none = l10n.t('Not set');
@@ -262,13 +312,18 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       ({ kind: 'setting', label, value, command: 'worldbook.' + command });
     const message = (label: string, isError = false): MessageNode =>
       ({ kind: 'message', label, isError });
-    const isPinned = ({ entry }: EntryNode['item']) => task.pinned.includes(entry.id);
+    const isAllowed = ({ entry }: EntryNode['item']) => allowed.includes(entry);
+    const isPinned = (item: EntryNode['item']) =>
+      task.pinned.includes(item.entry.id) && !isAllowed(item);
     const group = (label: string, items: EntryNode['item'][], icon?: string): ContextNode[] => {
-      const children = items.map((item): EntryNode =>
-        ({ kind: 'entry', folder, item, isPinned: isPinned(item) }));
+      const children = items.map((item): EntryNode => ({
+        kind: 'entry', folder, item, isPinned: isPinned(item), isAllowed: isAllowed(item),
+      }));
       return children.length ? [{ kind: 'group', label, children, icon }] : [];
     };
-    const rest = <T extends EntryNode['item']>(items: T[]) => items.filter((item) => !isPinned(item));
+    const rest = <T extends EntryNode['item']>(items: T[]) =>
+      items.filter((item) => !isPinned(item) && !isAllowed(item));
+    const all = [...result.items, ...result.beliefs, ...result.omitted];
     const { background, available } = result.tokens;
     const images = result.imagesOfUnknownCost;
     return [
@@ -299,9 +354,9 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
         'contextOrder'),
       setting(l10n.t('Follow the cursor'), this.isFrozen ? l10n.t('Paused') : l10n.t('On'),
         'contextFreeze'),
+      ...group(l10n.t('Allowed for one handoff'), all.filter(isAllowed), 'unlock'),
       // One place for every pin, also for those that cannot be included, so that each can be undone.
-      ...group(l10n.t('Pinned by you'),
-        [...result.items, ...result.beliefs, ...result.omitted].filter(isPinned), 'pinned'),
+      ...group(l10n.t('Pinned by you'), all.filter(isPinned), 'pinned'),
       ...group(l10n.t('Included, in output order'), rest(result.items)),
       ...group(l10n.t('Only what the character believes, without the entry'), rest(result.beliefs)),
       ...group(l10n.t('Left out, only shown here'), rest(result.omitted)),
@@ -311,6 +366,22 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
   private hasSide(index: ProjectIndex, { position }: ContextTask): boolean {
     const entry = position === undefined ? undefined : index.entriesById.get(position)?.[0];
     return entry !== undefined && listPositionTypes(index).includes(entry.type ?? '');
+  }
+
+  // Other modules cache their results for each index, so the same input must give the same one.
+  private lift(folder: vscode.WorkspaceFolder, source: ProjectIndex): Allowance {
+    const key = this.keyOf(folder);
+    const ids = this.allowedIds.get(key);
+    if (!ids?.size) {
+      return { index: source, allowed: [] };
+    }
+    const known = this.allowances.get(key);
+    if (known?.source === source && known.ids === ids) {
+      return known.allowance;
+    }
+    const allowance = allowEntries(source, ids);
+    this.allowances.set(key, { source, ids, allowance });
+    return allowance;
   }
 
   private keyOf(folder: vscode.WorkspaceFolder): string {

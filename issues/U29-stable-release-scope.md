@@ -59,4 +59,6 @@ source: 0.4 完成後規劃 1.0 日用穩定版
 | 1.1 | [U28](U28-custom-modes.md)、[U7](U07-change-entry-type.md)、[U9](U09-unique-custom-fields.md)、[U13](U13-entry-images.md) 的其餘部分 |
 | 不處理 | [U8](U08-id-scope.md) |
 
+2026-12-25 補充：1.1 改為[單次允許](U32-allow-forbidden-once.md)，上述原定 1.1 的項目順延到 1.2。
+
 順序為試用 0.4、確認工作、建立 H 階段任務並實作。任務表等試用後再建。

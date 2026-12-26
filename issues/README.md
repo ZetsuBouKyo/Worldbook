@@ -84,12 +84,13 @@
 | [U25](U25-relationship-attributes.md) | 關係的自訂數值與好感度 | `decided` | 好感度寫在角色檔，羈絆寫在關係條目，任務為 [G10](../tasks/G.md) |
 | [U26](U26-relationship-kinds.md) | 常用的關係種類 | `decided` | 設定檔列出種類供補全，可標記雙向，任務為 [G6](../tasks/G.md) |
 | [U27](U27-common-names.md) | 內文的常用詞帶進無關條目 | `decided` | 名稱命中不帶進引用它的條目，並可關閉內文比對，任務為 [G12](../tasks/G.md) |
-| [U29](U29-stable-release-scope.md) | 1.0 日用穩定版的範圍 | `decided` | 專注穩定性，關係圖與時間線移到 1.1，任務待試用 0.4 後建立 |
+| [U29](U29-stable-release-scope.md) | 1.0 日用穩定版的範圍 | `decided` | 專注穩定性，關係圖與時間線移到 1.1，後順延到 1.2，任務待試用 0.4 後建立 |
 | [U30](U30-scene-priority.md) | 篇章背景的預設挑選 | `decided` | 場景寫到的條目與出場角色優先，任務為 [H1、H2](../tasks/H.md) |
 | [U5](U05-template-front-matter.md) | 範本包含 front matter 欄位 | `decided` | 欄位與順序照範本，ID、類型與名稱由工具填寫，任務為 [H4](../tasks/H.md) |
 | [U6](U06-default-status.md) | 新條目的預設狀態 | `decided` | 寫在範本的 `status`，任務為 [H4](../tasks/H.md) |
 | [U11](U11-guide-context-example.md) | 創作背景與手動交付的說明 | `decided` | 補上用途與完整例子，任務為 [H5](../tasks/H.md) |
 | [U31](U31-config-check-and-format-freeze.md) | 設定檔檢查與格式凍結 | `decided` | 拼錯的設定只警告，1.x 只新增可省略的欄位，任務為 [H7、H8](../tasks/H.md) |
+| [U32](U32-allow-forbidden-once.md) | 單次允許禁止外送的條目 | `decided` | 逐條指定並確認，交付一次後失效，任務為 [I1](../tasks/I.md) |
 
 ## 改用 GitHub Issues 時
 

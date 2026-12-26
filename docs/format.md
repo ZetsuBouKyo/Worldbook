@@ -366,7 +366,7 @@ countries: [cty_f3w8ma2k7d9p]
 | `summary`、`summary_short` | 摘要與短摘要，空間不足時可替代全文 |
 | `summary_hash` | 由「確認此條目的摘要」寫入，請勿手改。原文變動後會標示摘要過期 |
 | `visibility` | `author` 或 `player`，未填視為 `author`。目前只檢查填寫是否有效 |
-| `external_use` | `allowed`、`confirm`、`forbidden`。未填視為 `confirm`，無法辨識的值按 `forbidden` 處理 |
+| `external_use` | `allowed`、`confirm`、`forbidden`。未填視為 `confirm`，無法辨識的值按 `forbidden` 處理。`forbidden` 的條目不會交付，可以[只允許一次](guide.md#這次允許交付) |
 | `known_by` | 知道這項內容的角色 ID 清單，也可寫出[狀態與強度](#角色的認知)。未填表示沒有記錄，除了設定檔標記的參與者，不推定任何角色知情 |
 
 其他欄位可自由增加，工具會原樣保留。其中符合工具產生格式且找得到條目的 ID [也算引用](guide.md#顯示名稱與相關條目)，巢狀欄位也一樣。自訂 ID 須放在 `references` 宣告的欄位才算。列入 `search_fields` 的欄位可供搜尋，每欄填一段文字。YAML 有誤時該檔暫不索引，並在「問題」面板指出位置，原稿不會被改寫。

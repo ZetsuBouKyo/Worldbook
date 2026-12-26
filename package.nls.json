@@ -35,6 +35,8 @@
   "confirmSummary": "Confirm Summary of This Entry",
   "contextPin": "Pin",
   "contextUnpin": "Unpin",
+  "contextAllowOnce": "Allow for One Handoff",
+  "contextDisallow": "Forbid Again",
   "contextRequire": "Require",
   "contextExclude": "Exclude",
   "contextSummarize": "Switch Summary or Full Text",

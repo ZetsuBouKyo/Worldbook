@@ -417,11 +417,11 @@ async function checkBackground(root: string, { background }: WorldbookViews): Pr
   await vscode.window.showTextDocument(diary, { selection: new vscode.Range(0, 0, 0, 0) });
   await waitFor({});
   await vscode.window.showTextDocument(diary, { selection: new vscode.Range(2, 0, 2, 0) });
-  await waitFor({ fct_tide: 'included', fct_secret: 'omitted' });
+  await waitFor({ fct_tide: 'included', fct_secret: 'omittedForbidden' });
 
   // Pinning a forbidden entry changes nothing. Requiring it is reported as a problem.
   await vscode.commands.executeCommand('worldbook.contextPin', await entryNode('fct_secret'));
-  deepStrictEqual(await states(), { fct_tide: 'included', fct_secret: 'omittedPinned' });
+  deepStrictEqual(await states(), { fct_tide: 'included', fct_secret: 'omittedPinnedForbidden' });
   // Every pin stays in one place, so that it can be undone even when it had no effect.
   await vscode.commands.executeCommand('worldbook.contextPin', await entryNode('fct_tide'));
   const groups = async () => (await background.getChildren()).flatMap((node) =>
@@ -438,10 +438,10 @@ async function checkBackground(root: string, { background }: WorldbookViews): Pr
   strictEqual(/鐘匠|NO_EXPORT|fct_/.test(preview.getText()), false);
   strictEqual(preview.isDirty, false);
   // Moving to the preview keeps the scene that was scanned.
-  deepStrictEqual(await states(), { fct_tide: 'included', fct_secret: 'omitted' });
+  deepStrictEqual(await states(), { fct_tide: 'included', fct_secret: 'omittedForbidden' });
 
   await vscode.commands.executeCommand('worldbook.contextExclude', await entryNode('fct_tide'));
-  deepStrictEqual(await states(), { fct_secret: 'omitted', fct_tide: 'omitted' });
+  deepStrictEqual(await states(), { fct_secret: 'omittedForbidden', fct_tide: 'omitted' });
   await vscode.commands.executeCommand('worldbook.contextClearChoice', await entryNode('fct_tide'));
   await vscode.commands.executeCommand('worldbook.contextClearChoice',
     await entryNode('fct_secret'));
@@ -453,7 +453,7 @@ async function checkBackground(root: string, { background }: WorldbookViews): Pr
   deepStrictEqual(await states(), {});
   await acceptItem('contextSettings', 1);
   deepStrictEqual(background.getTask(folder).overrides, { matchText: true });
-  deepStrictEqual(await states(), { fct_tide: 'included', fct_secret: 'omitted' });
+  deepStrictEqual(await states(), { fct_tide: 'included', fct_secret: 'omittedForbidden' });
   // The list of layers opens next, with its first item selected.
   await acceptItem('contextSettings', 0);
   deepStrictEqual(background.getTask(folder).overrides, { matchText: true, depth: 0 });
@@ -622,6 +622,70 @@ async function checkSearch(): Promise<void> {
   deepStrictEqual([...twins, other].map(({ path }) => readFileSync(path, 'utf8')), sources);
 }
 
+/** One handoff may include a secret, after which it is forbidden again. */
+async function checkAllowance(root: string, views: WorldbookViews): Promise<void> {
+  const { background, handoff } = views;
+  const folder = vscode.workspace.workspaceFolders![0]!;
+  const twin = join(root, 'notes/lore/facts/fct_twin.md');
+  const secret = join(root, 'notes/lore/facts/fct_secret.md');
+  const [source, stored] = [readFileSync(secret, 'utf8'), background.getTask(folder)];
+  const sentence = '鐘匠其實是上一任鎮長的女兒';
+  writeFileSync(secret, source + sentence + '。\n');
+  writeFileSync(twin, '---\nid: fct_twin\ntype: fact\nstatus: spec\nname_zh_tw: 鎮長的女兒\n' +
+    'external_use: forbidden\n---\n\n' + sentence + '。\n');
+  await vscode.commands.executeCommand('worldbook.rebuildIndex');
+  const find = async (id: string) => (await background.getChildren()).flatMap((node) =>
+    node.kind === 'group' ? node.children : []).find((node) =>
+    node.kind === 'entry' && node.item.entry.id === id);
+  const stateOf = async (id: string) => {
+    const node = await find(id);
+    return node && background.getTreeItem(node).contextValue;
+  };
+  const asked: [string, string][] = [];
+  const copy = (answer: boolean) => handoff.copy({
+    confirm: async (_, detail, action) => { asked.push([detail, action]); return answer; },
+    chooseFolder: async () => undefined, includeImage: async () => false,
+  });
+
+  strictEqual(await stateOf('fct_secret'), 'omittedForbidden');
+  await vscode.commands.executeCommand('worldbook.contextAllowOnce', await find('fct_secret'));
+  strictEqual(await stateOf('fct_secret'), 'allowed');
+  deepStrictEqual(background.getTask(folder), stored);
+  // Another secret with the same words still stops the handoff.
+  await vscode.env.clipboard.writeText('before');
+  strictEqual(await copy(true), false);
+  strictEqual(asked.length, 0);
+  await vscode.commands.executeCommand('worldbook.contextAllowOnce', await find('fct_twin') ??
+    { item: { entry: { id: 'fct_twin' } } });
+  await vscode.commands.executeCommand('worldbook.contextDisallow', await find('fct_twin'));
+  strictEqual(await copy(true), false);
+  rmSync(twin);
+  await vscode.commands.executeCommand('worldbook.rebuildIndex');
+
+  // Cancelling keeps the permission, and handing over ends it.
+  strictEqual(await copy(false), false);
+  strictEqual(await vscode.env.clipboard.readText(), 'before');
+  strictEqual(await stateOf('fct_secret'), 'allowed');
+  strictEqual(await copy(true), true);
+  strictEqual((await vscode.env.clipboard.readText()).includes(sentence), true);
+  match(asked[1]![0], /鐘匠身世/);
+  match(asked[1]![1], vscode.env.language === 'zh-tw' ? /1 個禁止外送/ : /1 forbidden entries anyway/);
+  strictEqual(await stateOf('fct_secret'), 'omittedForbidden');
+  strictEqual(await copy(true), true);
+  strictEqual((await vscode.env.clipboard.readText()).includes(sentence), false);
+
+  // A reply is saved after the handoff, and its record still names the entry.
+  background.setAllowed(folder, 'fct_secret', true);
+  strictEqual(await copy(true), true);
+  const proposal = (await vscode.commands.executeCommand<string>('worldbook.saveProposal', '回覆'))!;
+  match(readFileSync(proposal, 'utf8'), /fct_secret: sha256-/);
+  await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  rmSync(proposal);
+  writeFileSync(secret, source);
+  await vscode.commands.executeCommand('worldbook.rebuildIndex');
+}
+
+
 export async function run(): Promise<void> {
   const extension = vscode.extensions.getExtension('worldbook-local.worldbook');
   ok(extension, 'Worldbook was not discovered');
@@ -681,6 +745,7 @@ export async function run(): Promise<void> {
   await checkNamesFollowRename(extension.exports as WorldbookViews);
   await checkBackground(root, extension.exports as WorldbookViews);
   await checkHandoff(root, extension.exports as WorldbookViews);
+  await checkAllowance(root, extension.exports as WorldbookViews);
   await checkProposal(root, extension.exports as WorldbookViews);
   await checkGuide();
   writeFileSync(report, vscode.env.language, { flag: 'wx' });
