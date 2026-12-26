@@ -87,6 +87,7 @@
 | [U32](U32-allow-forbidden-once.md) | 單次允許禁止外送的條目 | `decided` | 逐條指定並確認，交付一次後失效，任務為 [I1](../tasks/I.md) |
 | [U33](U33-event-timeline.md) | 事件時間線 | `decided` | 先做時間線，只放事件且只供閱讀，關係圖延後，任務為 [J1～J3](../tasks/J.md) |
 | [U28](U28-custom-modes.md) | 自訂創作模式 | `decided` | 寫在設定檔的 `context.modes`，內建維持三種，任務為 [K1～K3](../tasks/K.md) |
+| [U34](U34-entry-queries.md) | 用查詢條列條目 | `decided` | 支援 Dataview 查詢語法的子集，顯示在 Markdown 預覽，任務為 [L1～L4](../tasks/L.md) |
 
 ## 改用 GitHub Issues 時
 
