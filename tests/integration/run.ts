@@ -51,6 +51,13 @@ test('keep the writing tasks of each file apart', () =>
     return root;
   }));
 
+test('list entries with queries in the built-in preview', () =>
+  runInHost('integration/query.test.js', 'en', (profile) => {
+    const root = join(profile, 'clock-tower');
+    cpSync('examples/clock-tower', root, { recursive: true });
+    return root;
+  }));
+
 test('show the events from early to late', () =>
   runInHost('integration/timeline.test.js', 'en', (profile) => {
     const root = join(profile, 'hourglass-inn');

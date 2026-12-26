@@ -18,6 +18,8 @@ import { findSection } from '../../src/core/headings';
 import { markLinks } from '../../src/core/preview-links';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
 import { findMissingEntries, readProposal } from '../../src/core/proposal';
+import { parseQuery } from '../../src/core/query-parser';
+import { runQuery } from '../../src/core/query-run';
 import { readProperties } from '../../src/core/properties';
 import type { Property } from '../../src/core/properties';
 import { suggestFields } from '../../src/core/field-suggestions';
@@ -695,4 +697,16 @@ test('the steps of the example about the timeline give the described results', a
   });
   deepStrictEqual(circle.codes.map((code) => code.split(' ')[1]), ['story-order-cycle']);
   deepStrictEqual(circle.circles.sort(), ['旅人在第一天醒來', '沙鐘停止', '沙鐘再次翻轉', '老闆想起上一輪'].sort());
+});
+
+test('the example page lists entries as its guide describes', async () => {
+  const index = (await new ProjectIndexes().get('examples/clock-tower'))!;
+  const page = readFileSync('examples/clock-tower/notes/views/characters.md', 'utf8')
+    .replace(/\r\n/g, '\n');
+  const queries = [...page.matchAll(/```dataview\n([\s\S]*?)```/g)].map(([, source]) => source!);
+  const names = (source: string) =>
+    runQuery(index, parseQuery(source).query!).rows.map(({ entry }) => entry.name).sort();
+  deepStrictEqual(queries.map(names), [['修鐘人', '賣燈人'], ['停鐘的人', '敲鐘的規矩']]);
+  const { problem } = parseQuery(queries[0]!.replace('SORT', 'GROUP BY'));
+  deepStrictEqual([problem?.code, problem?.text, problem?.line], ['unsupported', 'GROUP BY', 3]);
 });

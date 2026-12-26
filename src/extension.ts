@@ -13,6 +13,7 @@ import { registerProjectCommands } from './editor/project-commands';
 import { registerProposalCommands } from './editor/proposal-commands';
 import { ProposalReview, registerProposalReview } from './editor/proposal-review';
 import { ProposalView } from './editor/proposal-view';
+import { QueryPreview } from './editor/query-preview';
 import { registerReferenceProviders } from './editor/reference-providers';
 import { RelatedView } from './editor/related-view';
 import { StoryView } from './editor/story-view';
@@ -30,6 +31,9 @@ export interface WorldbookViews {
   handoff: HandoffService;
   preview: EntryPreview;
   timeline: TimelineView;
+  queries: QueryPreview;
+  /** Entry point for the built-in Markdown extension. */
+  extendMarkdownIt: QueryPreview['extendMarkdownIt'];
 }
 
 export function activate(context: vscode.ExtensionContext): WorldbookViews {
@@ -52,7 +56,8 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
   const proposals = new ProposalView(context, projects);
   const review = new ProposalReview(projects, proposals, impact);
   registerProposalReview(context, review);
-  const preview = new EntryPreview(context, projects);
+  const queries = new QueryPreview(context, projects);
+  const preview = new EntryPreview(context, projects, queries);
   const timeline = new TimelineView(context, projects);
   context.subscriptions.push(
     projects,
@@ -65,5 +70,8 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
       return message;
     }),
   );
-  return { related, story, impact, proposals, review, background, handoff, preview, timeline };
+  return {
+    related, story, impact, proposals, review, background, handoff, preview, timeline, queries,
+    extendMarkdownIt: queries.extendMarkdownIt,
+  };
 }

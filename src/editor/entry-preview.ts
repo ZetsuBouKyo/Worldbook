@@ -3,9 +3,10 @@ import { posix, relative } from 'node:path';
 import * as vscode from 'vscode';
 import type { SourcePosition } from '../core/entry-parser';
 import { findSection } from '../core/headings';
+import { readFrontMatter } from '../core/entry';
 import { escapeHtml } from '../core/html';
 import { markLinks, placeLinks } from '../core/preview-links';
-import type { IndexedEntry, ProjectIndex } from '../core/project-index';
+import type { ProjectIndex } from '../core/project-index';
 import { getEntryLabel, getTypeLabel } from './entry-label';
 import { renderEntryLink } from './entry-link';
 import { isGalleryAction, readGallery, renderGallery } from './gallery';
@@ -14,11 +15,12 @@ import type { LiveProjects } from './live-projects';
 import { renderPreviewPage } from './preview-page';
 import type { PreviewContent } from './preview-page';
 import { renderProperties } from './properties';
+import type { QueryPreview } from './query-preview';
 import { findProject } from './reference-providers';
 
 export interface Preview {
   title: string;
-  /** Name and type of the entry. */
+  /** Name and type of the entry, or the name of a file that is not an entry. */
   heading: string;
   /** Rendered text of the entry. */
   text: string;
@@ -36,25 +38,34 @@ export interface Preview {
 const LOAD_ONLINE_IMAGES = 'worldbook.preview.loadOnlineImages';
 const OUTLINE_SCROLLS_EDITOR = 'worldbook.preview.outlineScrollsEditor';
 
+interface PageText {
+  path: string;
+  body: string;
+  /** Line of the file on which `body` starts. */
+  bodyLine: number;
+}
+
 async function renderText(
-  entry: IndexedEntry,
+  { path, body, bodyLine }: PageText,
   index: ProjectIndex,
+  queries: QueryPreview,
 ): Promise<{ text: string; headings: number[] }> {
   const { l10n } = vscode;
   const explain = (message: string) =>
     ({ text: `<p class="empty">${escapeHtml(message)}</p>`, headings: [] });
-  if (!entry.body.trim()) {
-    return explain(l10n.t('This entry has no text yet.'));
+  if (!body.trim()) {
+    return explain(index.entries.some((entry) => entry.path === path)
+      ? l10n.t('This entry has no text yet.') : l10n.t('This page has no text yet.'));
   }
-  const marked = markLinks(entry.body);
+  const marked = markLinks(body);
   try {
-    const html = await vscode.commands.executeCommand<string>('markdown.api.render', marked.text);
+    const html = await queries.renderText(marked.text, { index, path, linesBefore: bodyLine - 1 });
     // The page finds a heading by its position. Line numbers stay here, because in the page they
     // would make every block after a new line look changed.
     const headings: number[] = [];
     const plain = html.replace(/(<h[1-6]\b[^>]*?) data-line="(\d+)"/g,
       (_, tag: string, line: string) => {
-        headings.push(entry.bodyLine + Number(line));
+        headings.push(bodyLine + Number(line));
         return tag + ' data-heading=""';
       }).replace(/ data-line="\d+"/g, '');
     return {
@@ -68,7 +79,7 @@ async function renderText(
   }
 }
 
-/** Shows the text, the properties and the images of the entry in the active editor. It never changes a file. */
+/** Shows the entry or page in the active editor, with fields and images. It never changes a file. */
 export class EntryPreview {
   private panel?: vscode.WebviewPanel;
   private document = vscode.window.activeTextEditor?.document;
@@ -78,7 +89,11 @@ export class EntryPreview {
   private content?: PreviewContent;
   private shown?: Preview;
 
-  constructor(context: vscode.ExtensionContext, private readonly projects: LiveProjects) {
+  constructor(
+    context: vscode.ExtensionContext,
+    private readonly projects: LiveProjects,
+    private readonly queries: QueryPreview,
+  ) {
     context.subscriptions.push(
       { dispose: () => this.panel?.dispose() },
       vscode.commands.registerCommand('worldbook.previewEntry', () => this.open()),
@@ -112,19 +127,36 @@ export class EntryPreview {
     const path = project &&
       relative(project.folder.uri.fsPath, document.uri.fsPath).replaceAll('\\', '/');
     const entry = project?.index.entries.find((item) => item.path === path);
+    // Other pages of the project can hold queries and notes. They have no fields or images.
+    const isPage = path && document.languageId === 'markdown' &&
+      !project.index.problems.some((file) => file.path === path);
+    if (project && !entry && isPage) {
+      const { folder, index } = project;
+      const name = posix.basename(path);
+      const written = document.getText();
+      const body = readFrontMatter(written)?.body ?? written;
+      const bodyLine = written.slice(0, written.length - body.length).split('\n').length;
+      const notice = l10n.t('This page is not an entry.');
+      return {
+        title: l10n.t('Preview: {0}', name), heading: name,
+        ...await renderText({ path, body, bodyLine }, index, this.queries),
+        properties: `<p class="empty">${escapeHtml(notice)}</p>`,
+        gallery: { groups: [], notice }, source: { folder, path },
+      };
+    }
     if (!project || !entry) {
       return {
         title: l10n.t('Preview'), heading: '', text: '', headings: [], properties: '',
         gallery: { groups: [] },
         notice: project?.index.problems.some((file) => file.path === path)
           ? l10n.t('This entry cannot be read. See the Problems panel.')
-          : l10n.t('Open an entry to preview it.'),
+          : l10n.t('Open an entry or another Markdown page of the project to preview it.'),
       };
     }
     const { folder, index } = project;
     const label = getEntryLabel(entry);
     const [{ text, headings }, gallery] = await Promise.all([
-      renderText(entry, index), readGallery(folder, entry, index),
+      renderText(entry, index, this.queries), readGallery(folder, entry, index),
     ]);
     return {
       title: l10n.t('Preview: {0}', label),

@@ -17,6 +17,7 @@
   "main": "./out/src/extension.js",
   "l10n": "./l10n",
   "contributes": {
+    "markdown.markdownItPlugins": true,
     "commands": [
       {
         "command": "worldbook.showStatus",
