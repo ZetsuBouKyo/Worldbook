@@ -1,0 +1,43 @@
+name: 回報問題 Bug report
+description: 功能出錯，或結果和說明不符。Something fails or differs from the guide.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **議題是公開的。請勿貼上未公開的劇情、設定、截圖或含有帳戶名稱的路徑。** 請用虛構的條目重現問題，或改用[範例專案](https://github.com/ZetsuBouKyo/Worldbook/blob/main/examples/README.md)。
+
+        **Issues are public. Do not post unpublished stories, settings, screenshots, or paths that contain your account name.** Reproduce the problem with made-up entries or one of the [example projects](https://github.com/ZetsuBouKyo/Worldbook/blob/main/examples/README.md).
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟 Steps to reproduce
+      description: 附上重現所需的最少設定與條目，內容請改成虛構的。Include the smallest configuration and entries needed, with made-up content.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 預期與實際的結果 Expected and actual results
+    validations:
+      required: true
+  - type: input
+    id: worldbook
+    attributes:
+      label: Worldbook 版本 Worldbook version
+      placeholder: 1.11.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: VS Code 版本與作業系統 VS Code version and operating system
+      placeholder: 1.151.1, Windows 10
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 送出前確認 Before submitting
+      options:
+        - label: 內容不含未公開的作品或個人資料。This report contains no unpublished work or personal data.
+          required: true

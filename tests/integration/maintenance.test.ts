@@ -375,7 +375,7 @@ async function checkReplyFormat({ background }: WorldbookViews): Promise<void> {
 }
 
 export async function run(): Promise<void> {
-  const extension = vscode.extensions.getExtension<WorldbookViews>('worldbook-local.worldbook')!;
+  const extension = vscode.extensions.getExtension<WorldbookViews>('ZetsuBouKyo.worldbook')!;
   const views = await extension.activate();
   const root = vscode.workspace.workspaceFolders![0]!.uri.fsPath;
   await checkRelations(root, views);

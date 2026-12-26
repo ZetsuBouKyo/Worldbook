@@ -47,12 +47,6 @@
 |---|---|---|
 | [U13](U13-entry-images.md) | 瀏覽條目的圖片 | |
 
-### 公開與發布
-
-| 編號 | 問題 | 優先 |
-|---|---|---|
-| [U40](U40-public-use.md) | 讓其他人能夠使用 | `high` |
-
 ## 已結案
 
 | 編號 | 問題 | 狀態 | 結果 |
@@ -95,6 +89,7 @@
 | [U38](U38-membership-and-inherited-relations.md) | 隸屬的畫法與上層關係的沿用 | `decided` | 以外框表示隸屬，群組的關係可沿用到成員，並支援世界線與迴圈，任務為 [V](../tasks/V.md)、[W](../tasks/W.md)、[X](../tasks/X.md)、[Y](../tasks/Y.md) |
 | [U39](U39-force-directed-layout.md) | 關係圖的力導向排列 | `decided` | 與放射狀並存，先用於整個專案，任務為 [R7](../tasks/R.md) |
 | [U41](U41-count-references.md) | 在查詢中計算引用數量 | `decided` | 支援 Dataview 的分組與展開語法，不自訂計數函式，任務為 [L5](../tasks/L.md) |
+| [U40](U40-public-use.md) | 讓其他人能夠使用 | `decided` | 全部採用 MIT，在 GitHub 發布 VSIX，暫不上架，任務為 [Z1～Z6](../tasks/Z.md) |
 
 ## 改用 GitHub Issues 時
 

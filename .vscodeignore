@@ -3,6 +3,8 @@
 !package.json
 !package.nls.json
 !package.nls.zh-tw.json
+!LICENSE
+!CHANGELOG.md
 !l10n/bundle.l10n.zh-tw.json
 !docs/guide.md
 !docs/format.md

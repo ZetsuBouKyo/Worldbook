@@ -9,6 +9,8 @@ const ALLOWED: readonly RegExp[] = [
   /^extension\/package(?:\.nls(?:\.zh-tw)?)?\.json$/,
   /^extension\/l10n\/bundle\.l10n\.zh-tw\.json$/,
   /^extension\/readme\.md$/i,
+  /^extension\/changelog\.md$/i,
+  /^extension\/LICENSE\.txt$/,
   /^extension\/docs\/(?:guide|format)\.md$/,
   /^extension\/resources\/worldbook\.svg$/,
   /^extension\/templates\/(?:config\.yaml|[a-z-]+\.md)$/,
@@ -17,6 +19,7 @@ const ALLOWED: readonly RegExp[] = [
 ];
 
 const REQUIRED = [
+  'extension/LICENSE.txt', 'extension/changelog.md',
   'extension/package.json', 'extension/out/src/extension.js', 'extension/docs/guide.md',
   'extension/docs/format.md', 'extension/templates/config.yaml',
   'extension/node_modules/yaml/LICENSE', 'extension/l10n/bundle.l10n.zh-tw.json',

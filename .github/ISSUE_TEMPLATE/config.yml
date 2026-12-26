@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 操作指南 Guide
+    url: https://github.com/ZetsuBouKyo/Worldbook/blob/main/docs/guide.md
+    about: 安裝、寫作與交付的步驟。Written in Traditional Chinese.

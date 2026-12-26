@@ -26,7 +26,7 @@ export async function run(): Promise<void> {
   const folder = vscode.workspace.workspaceFolders![0]!;
   const root = folder.uri.fsPath;
   const directory = join(root, '.worldbook/writing-tasks');
-  const extension = vscode.extensions.getExtension<WorldbookViews>('worldbook-local.worldbook')!;
+  const extension = vscode.extensions.getExtension<WorldbookViews>('ZetsuBouKyo.worldbook')!;
   const { background, handoff } = await extension.activate();
   const uri = (path: string) => vscode.Uri.file(join(root, path));
   const open = async (path: string) => {

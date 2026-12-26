@@ -15,7 +15,7 @@ const HELM = 'notes/characters/chr_fpxumdljvegs.md';
 /** Runs in the example about a crew. */
 export async function run(): Promise<void> {
   const root = vscode.workspace.workspaceFolders![0]!.uri.fsPath;
-  const extension = vscode.extensions.getExtension<WorldbookViews>('worldbook-local.worldbook')!;
+  const extension = vscode.extensions.getExtension<WorldbookViews>('ZetsuBouKyo.worldbook')!;
   const { graph, related } = await extension.activate();
   const open = (path: string) => vscode.window.showTextDocument(
     vscode.Uri.file(join(root, path)), { preview: false, viewColumn: vscode.ViewColumn.One });

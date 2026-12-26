@@ -1,0 +1,28 @@
+name: 提出建議 Suggestion
+description: 寫作時遇到的不便，或希望增加的功能。A difficulty while writing, or a feature you would like.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **議題是公開的。請用虛構的例子說明，勿貼上未公開的劇情或設定。**
+
+        **Issues are public. Use made-up examples, not unpublished stories or settings.**
+  - type: textarea
+    id: situation
+    attributes:
+      label: 遇到的情形 Situation
+      description: 你想完成什麼，目前卡在哪裡？What are you trying to do, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 想法 Idea
+      description: 可以留空。Optional.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 送出前確認 Before submitting
+      options:
+        - label: 內容不含未公開的作品或個人資料。This suggestion contains no unpublished work or personal data.
+          required: true

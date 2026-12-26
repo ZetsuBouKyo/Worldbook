@@ -10,7 +10,7 @@ const LAMP_SELLER = 'notes/content/characters/chr_5w8jm4r7hq2c.md';
 export async function run(): Promise<void> {
   const root = vscode.workspace.workspaceFolders![0]!.uri.fsPath;
   const { queries, preview } = await vscode.extensions
-    .getExtension<WorldbookViews>('worldbook-local.worldbook')!.activate();
+    .getExtension<WorldbookViews>('ZetsuBouKyo.worldbook')!.activate();
   const open = (path: string) => vscode.workspace.openTextDocument(vscode.Uri.file(path));
   const render = (input: vscode.TextDocument | string) =>
     vscode.commands.executeCommand<string>('markdown.api.render', input);

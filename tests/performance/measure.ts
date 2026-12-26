@@ -23,7 +23,7 @@ export async function run(): Promise<void> {
     return result;
   };
 
-  const extension = vscode.extensions.getExtension<WorldbookViews>('worldbook-local.worldbook')!;
+  const extension = vscode.extensions.getExtension<WorldbookViews>('ZetsuBouKyo.worldbook')!;
   const views = await extension.activate();
   const last = join(root, 'notes/lore/facts', getSyntheticId(count - 1) + '.md');
   const editor = await vscode.window.showTextDocument(vscode.Uri.file(last));

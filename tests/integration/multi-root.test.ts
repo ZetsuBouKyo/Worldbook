@@ -12,7 +12,7 @@ const projects = {
 export async function run(): Promise<void> {
   const folders = vscode.workspace.workspaceFolders ?? [];
   deepStrictEqual(folders.map(({ name }) => name), process.env.WORLDBOOK_TEST_ROOTS?.split(','));
-  await vscode.extensions.getExtension('worldbook-local.worldbook')?.activate();
+  await vscode.extensions.getExtension('ZetsuBouKyo.worldbook')?.activate();
   for (const folder of folders) {
     const { event, names } = projects[folder.name as keyof typeof projects];
     const eventUri = vscode.Uri.joinPath(folder.uri, 'notes/lore/events', event + '.md');

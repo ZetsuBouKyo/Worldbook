@@ -32,7 +32,7 @@ async function until(check: () => boolean, message: string): Promise<void> {
 /** Runs in the example whose chapters can be read in several orders. */
 export async function run(): Promise<void> {
   const root = vscode.workspace.workspaceFolders![0]!.uri.fsPath;
-  const extension = vscode.extensions.getExtension<WorldbookViews>('worldbook-local.worldbook')!;
+  const extension = vscode.extensions.getExtension<WorldbookViews>('ZetsuBouKyo.worldbook')!;
   const { story, impact, background, related } = await extension.activate();
   const open = (path: string) => vscode.window.showTextDocument(
     vscode.Uri.file(join(root, path)), { preview: false });

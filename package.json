@@ -2,9 +2,16 @@
   "name": "worldbook",
   "displayName": "Worldbook",
   "description": "%description%",
-  "version": "1.1.0",
-  "publisher": "worldbook-local",
+  "version": "1.11.0",
+  "publisher": "ZetsuBouKyo",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ZetsuBouKyo/Worldbook.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ZetsuBouKyo/Worldbook/issues"
+  },
   "private": true,
   "packageManager": "npm@11.6.2",
   "engines": {
@@ -695,7 +702,7 @@
     "test:unit": "node --test --test-reporter=tap \"out/tests/unit/**/*.test.js\"",
     "test:integration": "node --test --test-reporter=tap out/tests/integration/run.js",
     "benchmark": "node out/tests/performance/run.js",
-    "package:vsix": "npm run clean && npm run build -- --sourceMap false && vsce package --skip-license --allow-missing-repository --no-rewrite-relative-links --readme-path docs/overview.md --out worldbook.vsix && node out/tests/package/check.js worldbook.vsix"
+    "package:vsix": "npm run clean && npm run build -- --sourceMap false && vsce package --no-rewrite-relative-links --readme-path docs/overview.md --out worldbook.vsix && node out/tests/package/check.js worldbook.vsix"
   },
   "devDependencies": {
     "@types/node": "22.18.6",

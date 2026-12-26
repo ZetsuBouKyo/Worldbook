@@ -600,7 +600,7 @@ async function checkProposal(root: string, { background }: WorldbookViews): Prom
 }
 
 async function checkGuide(): Promise<void> {
-  const { extensionUri } = vscode.extensions.getExtension('worldbook-local.worldbook')!;
+  const { extensionUri } = vscode.extensions.getExtension('ZetsuBouKyo.worldbook')!;
   for (const file of ['guide.md', 'format.md']) {
     const text = readFileSync(vscode.Uri.joinPath(extensionUri, 'docs', file).fsPath, 'utf8');
     // The package has no other pages, so every link has to stay inside these two.
@@ -725,7 +725,7 @@ async function checkAllowance(root: string, views: WorldbookViews): Promise<void
 
 
 export async function run(): Promise<void> {
-  const extension = vscode.extensions.getExtension('worldbook-local.worldbook');
+  const extension = vscode.extensions.getExtension('ZetsuBouKyo.worldbook');
   ok(extension, 'Worldbook was not discovered');
   const result = await vscode.commands.executeCommand<string>('worldbook.showStatus');
   strictEqual(extension.isActive, true);

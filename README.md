@@ -37,8 +37,17 @@ Worldbook 是為遊戲編劇與世界觀設定作者規劃的 VS Code 桌面擴�
 - 內建 AI 聊天、直接連接模型、精確計算所有模型的 Token 用量。
 - 全面遷移舊專案、相容 SillyTavern 世界書檔案格式或執行遊戲。
 
+## 回報問題與建議
+
+在 [GitHub Issues](https://github.com/ZetsuBouKyo/Worldbook/issues) 選擇表單填寫。議題是公開的，請用虛構的條目重現問題，勿貼上未公開的劇情、設定或截圖。目前只接受問題回報與建議，暫不接受程式與翻譯。
+
+## 授權
+
+程式、文件與範例故事都採用 [MIT 授權](LICENSE)。你用 Worldbook 寫的作品屬於你自己，不受這份授權影響。
+
 ## 專案文件
 
+- [更新紀錄](CHANGELOG.md)
 - [版本管理與開發路線圖](ROADMAP.md)
 - [開發任務與進度](tasks/README.md)
 - [程式碼與架構規範](ARCHITECTURE.md)
