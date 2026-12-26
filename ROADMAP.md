@@ -21,7 +21,7 @@
 | 1.2 事件時間線 | [J1～J3](tasks/J.md) | 依先後排列事件，可用角色與劇情線篩選，範圍見 [U33](issues/U33-event-timeline.md) |
 | 1.2 自訂創作模式 | [K1～K3](tasks/K.md) | 在設定檔新增創作模式，範圍見 [U28](issues/U28-custom-modes.md) |
 | 1.3 創作任務 | [M1～M4](tasks/M.md) | 每個檔案保存一個或多個創作任務，側欄隨檔案切換，範圍見 [U35](issues/U35-multiple-writing-tasks.md) |
-| 1.4 條目查詢 | [L1～L4](tasks/L.md) | 在 Markdown 中以 Dataview 查詢語法的子集條列條目，範圍見 [U34](issues/U34-entry-queries.md) |
+| 1.4 條目查詢 | [L1～L5](tasks/L.md) | 在 Markdown 中以 Dataview 查詢語法的子集條列條目，並可計算引用數量，範圍見 [U34](issues/U34-entry-queries.md) 與 [U41](issues/U41-count-references.md) |
 | 1.5 識別欄位查重 | [N1～N3](tasks/N.md) | 自訂的識別欄位重複時警告，範圍見 [U9](issues/U09-unique-custom-fields.md) |
 | 1.6 互動關係圖 | [R1～R8](tasks/R.md) | 以角色、篇章、國度、組織或整個專案為範圍顯示角色關係，可選擇故事位置，範圍見 [U36](issues/U36-relationship-graph.md) 與 [U39](issues/U39-force-directed-layout.md) |
 | 1.7 群組 | [T1～T5](tasks/T.md) | 組織、隊伍等共用一種群組，成員可為角色或其他群組，關係也可連到群組，範圍見 [U37](issues/U37-groups.md) |
