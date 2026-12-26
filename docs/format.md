@@ -408,6 +408,8 @@ known_by:
 | `sources` | 保存時背景條目的 ID 與指紋，用來判斷原稿後來是否改過 |
 | `items` | 標記的段落。`kind` 為 `new`、`change`、`assumption` 或 `impact`，`text` 是段落原文，`decision` 為 `adopted`、`adapted`、`idea` 或 `rejected`，未填表示尚未決定。另記錄日期 `decided`、更動對象 `target`、對象當時的狀態 `target_status` 與建立的草稿 `entry` |
 
+你自己加在檔案開頭或段落裡的欄位與註解，審閱時會保留。
+
 ## 匯出檔
 
 `sources.json` 的 `schema_version` 目前為 `1`。

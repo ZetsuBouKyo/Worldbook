@@ -1,5 +1,5 @@
-import { isMap, parseDocument, stringify } from 'yaml';
-import type { Document } from 'yaml';
+import { isMap, isSeq, parseDocument, stringify } from 'yaml';
+import type { Document, YAMLSeq } from 'yaml';
 import { readFrontMatter } from './entry';
 import type { TextChange } from './summary-hash';
 
@@ -133,6 +133,22 @@ export function readProposal(markdown: string): Proposal | undefined {
   };
 }
 
+/** Changes only what differs, so that fields and comments of the author stay with each passage. */
+function updateItems(doc: Document, listed: YAMLSeq, items: readonly ProposalItem[]): void {
+  items.forEach((item, at) => {
+    const node = listed.items[at];
+    if (!isMap(node)) {
+      listed.set(at, doc.createNode(item));
+      return;
+    }
+    for (const [key, value] of Object.entries(item)) {
+      if (node.get(key) !== value) {
+        node.set(key, value);
+      }
+    }
+  });
+}
+
 /** Records the review in the front matter. The reply below it is never touched. */
 export function writeProposal(
   markdown: string,
@@ -141,7 +157,10 @@ export function writeProposal(
   const header = readHeader(markdown);
   const doc = header?.doc ?? parseDocument('proposal_status: pending\n');
   doc.set('proposal_status', status);
-  if (items.length) {
+  const listed = doc.get('items');
+  if (isSeq(listed)) {
+    updateItems(doc, listed, items);
+  } else if (items.length) {
     doc.set('items', doc.createNode(items));
   }
   const newline = markdown.includes('\r\n') ? '\r\n' : '\n';

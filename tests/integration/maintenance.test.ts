@@ -1,5 +1,5 @@
 import { deepStrictEqual, match, ok, strictEqual } from 'node:assert';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import type { WorldbookViews } from '../../src/extension';
@@ -255,6 +255,42 @@ async function checkReview(root: string, views: WorldbookViews): Promise<void> {
     tabs.some(({ label }) => path.endsWith(label))), false);
   deepStrictEqual(await proposals.getChildren(), []);
   writeFileSync(event, source);
+}
+
+/** The steps of the guide for taking back an adopted passage. */
+async function checkUndoneAdoption(root: string, { proposals, review }: WorldbookViews): Promise<void> {
+  const path = (await vscode.commands.executeCommand<string>('worldbook.saveProposal', '燈會每年換一盞燈。'))!;
+  const document = await vscode.workspace.openTextDocument(path);
+  const editor = await vscode.window.showTextDocument(document, { preview: false });
+  const start = document.positionAt(document.getText().lastIndexOf('燈會'));
+  editor.selection = new vscode.Selection(start, document.lineAt(start.line).range.end);
+  strictEqual(await review.mark({ kind: 'new', name: '燈會' }), true);
+  const before = document.getText();
+  const adopt = async () => {
+    const node = (await proposals.getChildren((await proposals.getChildren())[0]))
+      .find((child) => child.kind === 'item')!;
+    strictEqual(await review.decide(node, 'adopted', {
+      warn: async () => 'continue', chooseType: async () => 'character', chooseName: async (name) => name,
+    }), true);
+    return /entry: (\S+)/.exec(readFileSync(path, 'utf8'))![1]!;
+  };
+  const fileOf = (id: string) => join(root, 'notes/content/characters', id + '.md');
+  const first = await adopt();
+  const draft = readFileSync(fileOf(first), 'utf8');
+  for (let attempt = 0; attempt < 50 && document.getText() !== before; attempt++) {
+    await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.One });
+    await vscode.commands.executeCommand('undo');
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  strictEqual(document.getText(), before);
+  strictEqual(await document.save(), true);
+  // Undoing the decision never removes the draft, which may hold new text by now.
+  strictEqual(readFileSync(fileOf(first), 'utf8'), draft);
+  rmSync(fileOf(first));
+  const second = await adopt();
+  strictEqual(second === first, false);
+  match(readFileSync(fileOf(second), 'utf8'), /燈會每年換一盞燈。/);
+  strictEqual(existsSync(join(root, '.worldbook/used-ids', first)), true);
 }
 
 async function checkReplyFormat({ background }: WorldbookViews): Promise<void> {

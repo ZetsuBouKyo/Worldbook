@@ -100,6 +100,19 @@ test('decisions are kept in the front matter, and the reply below stays as it wa
   strictEqual(readProposal('---\nproposal_status: [\n---\n'), undefined);
 });
 
+test('a decision keeps the fields and comments that the author added to a passage', () => {
+  const text = [
+    '---', 'proposal_status: pending', 'mood: 平靜', 'items:', '  # 先問過編輯',
+    '  - kind: new', '    text: 守夜人 # 暫名', '    note: 我的筆記', '---', '', '守夜人', '',
+  ].join('\n');
+  const [item] = readProposal(text)!.items;
+  const added: ProposalItem = { kind: 'assumption', text: '也許' };
+  const { start, end, text: header } = writeProposal(text,
+    { status: 'pending', items: [{ ...item!, decision: 'idea' }, added] });
+  strictEqual(text.slice(0, start) + header + text.slice(end), text.replace('我的筆記\n',
+    '我的筆記\n    decision: idea\n  - kind: assumption\n    text: 也許\n'));
+});
+
 test('names new entries that a passage needs and that are not adopted yet', () => {
   const items: ProposalItem[] = [
     { kind: 'new', name: '守夜人', text: '守夜人' },
