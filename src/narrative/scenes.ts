@@ -3,6 +3,7 @@ import { isGeneratedId } from '../core/entry';
 import { findSection } from '../core/headings';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
+import { findDeclaredTargets } from '../core/related-entries';
 import type { Scene, SceneList } from '../core/story-fields';
 import { findReadings } from './reading-order';
 import type { Seen } from './reading-order';
@@ -12,6 +13,20 @@ export interface ScenePlace {
   scene: Scene;
   /** Place in the list of the chapter, from 0. */
   position: number;
+}
+
+/**
+ * Characters who appear in a chapter: those in its fields, and those who take part in the events
+ * of its scenes. Entries that must not lead anywhere, such as secrets, can be left out.
+ */
+export function findCast(
+  index: ProjectIndex, chapter: IndexedEntry, canLead: (entry: IndexedEntry) => boolean = () => true,
+): IndexedEntry[] {
+  const events = (chapter.story?.scenes ?? []).flatMap((scene) =>
+    scene.events.flatMap(({ id }) => resolveId(index, { id })));
+  return [...new Set([chapter, ...events.filter(canLead)].flatMap((entry) =>
+    findDeclaredTargets(index, entry).map((item) => item.entry)))]
+    .filter(({ type }) => type === 'character');
 }
 
 /** A scene that names an entry, with what it does with it. */

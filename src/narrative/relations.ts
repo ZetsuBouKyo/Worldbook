@@ -150,7 +150,7 @@ export interface GroupedRelations {
 }
 
 /** Trust and its answer can differ, so both directions stay separate. */
-function findRelationships(index: ProjectIndex, current: IndexedEntry): Relationship[] {
+export function findRelationships(index: ProjectIndex, current: IndexedEntry): Relationship[] {
   const found = index.entries.flatMap((entry): Relationship[] => {
     const ends = entry === current ? undefined : findEnds(index, entry);
     const isOutgoing = ends?.from.includes(current) ?? false;

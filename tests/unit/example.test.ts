@@ -29,6 +29,8 @@ import { renameEntry } from '../../src/core/rename';
 import { hashBody } from '../../src/core/summary-hash';
 import { findTextMentions } from '../../src/core/text-mentions';
 import { buildEventTimeline } from '../../src/narrative/event-timeline';
+import { buildRelationGraph } from '../../src/narrative/relation-graph';
+import type { GraphScope } from '../../src/narrative/relation-graph';
 import { findImpact } from '../../src/narrative/impact';
 import { findInformed, getAwareness } from '../../src/narrative/knowledge';
 import { findReadings } from '../../src/narrative/reading-order';
@@ -713,6 +715,53 @@ test('the steps of the example about the timeline give the described results', a
   });
   deepStrictEqual(circle.codes.map((code) => code.split(' ')[1]), ['story-order-cycle']);
   deepStrictEqual(circle.circles.sort(), ['旅人在第一天醒來', '沙鐘停止', '沙鐘再次翻轉', '老闆想起上一輪'].sort());
+});
+
+test('the steps of the examples about the relationship graph give the described results', async () => {
+  const draw = async (name: string, center?: string, position?: string, options: GraphScope = {},
+    edits: Record<string, (text: string) => string> = {}) => {
+    const { index, get, codes } = await loadStory(name, edits);
+    const getTime = position && createTimeline(index, get(position));
+    const graph = buildRelationGraph(index, {
+      ...options, ...(center ? { center: get(center) } : {}), ...(getTime ? { getTime } : {}),
+    });
+    const lines = graph.groups.flatMap((group) => group.lines);
+    return {
+      codes, graph,
+      people: graph.groups.flatMap(({ characters }) => characters.map(({ entry }) => entry.name)).sort(),
+      lines: lines.map(({ relations }) => relations.map(({ entry, state }) => entry.fields.kind +
+        (state ? ' ' + state.state + (state.endsHere ? ' here' : '') : '')).sort().join('+')).sort(),
+    };
+  };
+  const isles = 'lantern-isles';
+  const keeper = await draw(isles, '守燈人');
+  deepStrictEqual([keeper.codes, keeper.people.length], [[], 5]);
+  ok(keeper.lines.includes(['質疑', '信任', '隱瞞'].sort().join('+')));
+  deepStrictEqual((await draw(isles, '熄燈的夜晚')).people,
+    ['守燈人', '老會長', '掌舵的姊姊', '划槳的弟弟'].sort());
+  const south = await draw(isles, '南灣');
+  deepStrictEqual([south.people.length, south.people.includes('抄信人')], [6, true]);
+  strictEqual(south.graph.groups[0]!.lines.some(({ ends }) =>
+    ends.some(({ name }) => name === '抄信人')), false);
+  const guild = ['守燈人', '領燈的學徒', '老會長'];
+  deepStrictEqual((await draw(isles, '燈塔會')).people, [...guild].sort());
+  deepStrictEqual((await draw(isles, '燈塔會', undefined, { isWide: true })).people,
+    [...guild, '修燈匠', '掌舵的姊姊'].sort());
+  const whole = await draw(isles);
+  deepStrictEqual([whole.people.length, whole.lines.length, whole.graph.unrelatedCount], [9, 10, 1]);
+  const cut = await draw(isles, undefined, undefined, {},
+    { 姊弟: (text) => text.replace(/^to: .*$/m, 'to:') });
+  deepStrictEqual(cut.graph.broken.map(({ entry, cause }) => [entry.name, cause]), [['姊弟', 'empty']]);
+
+  const at = (position: string, options?: GraphScope) =>
+    draw('snow-line-post', '守站人', position, options);
+  deepStrictEqual((await at('學徒來到驛站')).lines, ['信任 undecided', '師徒 active']);
+  deepStrictEqual((await at('封山前夜')).lines, ['信任 active here+懷疑 active', '師徒 active']);
+  deepStrictEqual((await at('雪崩')).lines, ['師徒 active here', '懷疑 active']);
+  const closed = await at('驛站關門');
+  deepStrictEqual([closed.lines, closed.people.includes('學徒')],
+    [['懷疑 active here+虧欠 active'], false]);
+  ok((await at('驛站關門', { showsAll: true })).lines.includes('師徒 ended'));
 });
 
 test('the example page lists entries as its guide describes', async () => {

@@ -79,6 +79,12 @@
         "icon": "$(timeline-open)"
       },
       {
+        "command": "worldbook.showRelationGraph",
+        "title": "%showRelationGraph%",
+        "category": "Worldbook",
+        "icon": "$(type-hierarchy)"
+      },
+      {
         "command": "worldbook.createCharacter",
         "title": "%createCharacter%",
         "category": "Worldbook"
@@ -438,6 +444,11 @@
         {
           "command": "worldbook.showTimeline",
           "when": "view == worldbook.story",
+          "group": "navigation"
+        },
+        {
+          "command": "worldbook.showRelationGraph",
+          "when": "view == worldbook.related",
           "group": "navigation"
         },
         {

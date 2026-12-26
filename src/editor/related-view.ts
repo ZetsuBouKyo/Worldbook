@@ -36,7 +36,7 @@ function describeRelationship({ entry, others, isOutgoing, isMutual, kind, role 
 }
 
 /** Tells when a relation holds. A project that records no time gets no such words. */
-function describeTime(
+export function describeTime(
   { entry, start, end, isOrderUndecided }: Relationship, index: ProjectIndex, getTime?: Timeline,
 ): string[] {
   const { l10n } = vscode;
@@ -58,7 +58,7 @@ function describeNumber({ field, value, other, direction }: CharacterNumber): st
   ].join(' ');
 }
 
-function describeNumberSource({ field, value, since, isRepeated }: CharacterNumber): string {
+export function describeNumberSource({ field, value, since, isRepeated }: CharacterNumber): string {
   const { l10n } = vscode;
   return [
     isRepeated ? l10n.t('Recorded more than once') : value === undefined ? l10n.t('Undecided') : '',

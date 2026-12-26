@@ -4,6 +4,7 @@ import { registerContextCommands } from './editor/context-commands';
 import { ContextView } from './editor/context-view';
 import { registerEntryHints } from './editor/entry-hints';
 import { EntryPreview } from './editor/entry-preview';
+import { GraphView } from './editor/graph-view';
 import { HandoffService, registerHandoffCommands } from './editor/handoff-commands';
 import { ImpactView } from './editor/impact-view';
 import { LiveProjects } from './editor/live-projects';
@@ -31,6 +32,7 @@ export interface WorldbookViews {
   handoff: HandoffService;
   preview: EntryPreview;
   timeline: TimelineView;
+  graph: GraphView;
   queries: QueryPreview;
   /** Entry point for the built-in Markdown extension. */
   extendMarkdownIt: QueryPreview['extendMarkdownIt'];
@@ -59,6 +61,7 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
   const queries = new QueryPreview(context, projects);
   const preview = new EntryPreview(context, projects, queries);
   const timeline = new TimelineView(context, projects);
+  const graph = new GraphView(context, projects);
   context.subscriptions.push(
     projects,
     vscode.commands.registerCommand('worldbook.openGuide', () =>
@@ -71,7 +74,8 @@ export function activate(context: vscode.ExtensionContext): WorldbookViews {
     }),
   );
   return {
-    related, story, impact, proposals, review, background, handoff, preview, timeline, queries,
+    related, story, impact, proposals, review, background, handoff, preview, timeline, graph,
+    queries,
     extendMarkdownIt: queries.extendMarkdownIt,
   };
 }

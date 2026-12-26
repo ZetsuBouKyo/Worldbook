@@ -65,6 +65,13 @@ test('show the events from early to late', () =>
     return root;
   }));
 
+test('draw the relationships around an entry', () =>
+  runInHost('integration/graph.test.js', 'en', (profile) => {
+    const root = join(profile, 'lantern-isles');
+    cpSync('examples/lantern-isles', root, { recursive: true });
+    return root;
+  }));
+
 // One orange pixel.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64');

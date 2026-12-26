@@ -3,6 +3,7 @@ import { resolveId } from '../core/reference-lookup';
 import { findDeclaredTargets } from '../core/related-entries';
 import type { SceneList } from '../core/story-fields';
 import { findEnds } from '../narrative/relations';
+import { findCast } from '../narrative/scenes';
 import type { ContextTask } from './task';
 
 /** What the scenes of one chapter are about. Everything else only surrounds them. */
@@ -41,7 +42,7 @@ export function findSceneFocus(
   const findCharacters = (entry: IndexedEntry) => findDeclaredTargets(index, entry)
     .flatMap(({ entry: target }) => target.type === 'character' ? [target] : []);
 
-  const cast = new Map([chapter, ...read(['events']).filter(canLead)].flatMap(findCharacters)
+  const cast = new Map(findCast(index, chapter, canLead)
     .map((entry) => [entry.path, { entry, count: 0 }]));
   // Two versions of one character can both appear. The one that events and facts name more
   // often is more likely to be meant.

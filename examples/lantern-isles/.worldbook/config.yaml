@@ -1,0 +1,55 @@
+schema_version: 1
+project_id: example-lantern-isles
+language: zh_tw
+name_field: name_zh_tw
+exclude: [notes/proposals]
+types:
+  novel:
+    label: 小說
+    prefix: nov
+    directory: notes/novels
+    references:
+      chapters: {target: chapter, many: true, reading_order: true}
+  chapter:
+    label: 篇章
+    prefix: chp
+    directory: notes/chapters
+  character:
+    label: 角色
+    prefix: chr
+    directory: notes/characters
+    references:
+      countries: {target: country, many: true}
+      organizations: {target: organization, many: true}
+    attitudes:
+      affection: {label: 好感度, min: 0, max: 100}
+  country:
+    label: 國度
+    prefix: cty
+    directory: notes/countries
+  organization:
+    label: 組織
+    prefix: org
+    directory: notes/organizations
+  event:
+    label: 事件
+    prefix: evt
+    directory: notes/events
+    references:
+      participants: {target: character, many: true, knows: true}
+      after: {target: event, many: true, story_order: true}
+  relationship:
+    label: 關係
+    prefix: rel
+    directory: notes/relationships
+    references:
+      from: {target: character}
+      to: {target: character}
+      event: {target: event, valid_from: true}
+      ended_by: {target: event, valid_until: true}
+    kinds:
+      - {label: 師徒, from: 徒弟, to: 師父}
+      - {label: 手足, mutual: true}
+      - 信任
+    shared_values:
+      bond: {label: 羈絆, min: 0, max: 100}
