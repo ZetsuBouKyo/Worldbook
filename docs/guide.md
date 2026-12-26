@@ -394,7 +394,7 @@ AI 因此知道兩人是師徒、守站人正在懷疑商隊長，也知道不�
 2. 採用的是新條目時，草稿仍在原處。確認不需要後，自行刪除該檔。它的 ID 保留在 `.worldbook/used-ids/`，不會再使用。
 3. 採用的是既有資料更動時，到該條目按 Ctrl+Z，或用 `git restore <檔案>` 還原。此指令會捨棄該檔所有未提交的修改，請先用 `git diff <檔案>` 查看。
 
-提案檔已關閉而無法按 Ctrl+Z 時，從檔案開頭的 `items` 刪除該段的 `decision`、`decided`、`target_status` 與 `entry`，再存檔。若只刪除草稿而留下 `entry`，再次採用時不會建立新草稿。
+提案檔已關閉而無法按 Ctrl+Z 時，從檔案開頭的 `items` 刪除該段的 `decision`、`decided`、`target_status` 與 `entry`，再存檔。若只刪除草稿而留下 `entry`，再次採用時會詢問要建立新草稿，還是只記錄決定。
 
 ### `used-ids` 遺失
 

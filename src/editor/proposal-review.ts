@@ -19,10 +19,13 @@ import {
 import type { ProposalFileNode, ProposalItemNode, ProposalView } from './proposal-view';
 
 type WarningAnswer = 'continue' | 'impact' | undefined;
+type MissingDraftAnswer = 'create' | 'record' | undefined;
 
 /** Questions that only the author can answer. Host tests replace them. */
 export interface ReviewPrompts {
   warn(message: string, detail: string, canShowImpact: boolean): Promise<WarningAnswer>;
+  /** The draft of an earlier adoption is gone, or stored where the index does not look. */
+  replaceDraft(id: string): Promise<MissingDraftAnswer>;
   chooseType(index: ProjectIndex): Promise<string | undefined>;
   chooseName(suggested: string): Promise<string | undefined>;
 }
@@ -35,6 +38,18 @@ const dialogs: ReviewPrompts = {
     const choice = await window.showWarningMessage(message, { modal: true, detail },
       ...(canShowImpact ? [proceed, impact] : [proceed]));
     return choice === proceed ? 'continue' : choice === impact ? 'impact' : undefined;
+  },
+  async replaceDraft(id) {
+    const { l10n, window } = vscode;
+    const create = l10n.t('Create a new draft');
+    const record = l10n.t('Only record the decision');
+    const choice = await window.showWarningMessage(
+      l10n.t('The draft "{0}" of this passage was not found.', id), {
+        modal: true,
+        detail: l10n.t('It may be deleted, archived or have invalid fields. ' +
+          'A new draft gets a new ID, and an existing file stays as it is.'),
+      }, create, record);
+    return choice === create ? 'create' : choice === record ? 'record' : undefined;
   },
   async chooseType({ config }) {
     return (await vscode.window.showQuickPick(
@@ -132,7 +147,17 @@ export class ProposalReview {
       decision, decided: formatDay(new Date()),
       ...(target?.status ? { target_status: target.status } : {}),
     };
-    if (isAdopting && item.kind === 'new' && !item.entry) {
+    let needsDraft = isAdopting && item.kind === 'new';
+    if (needsDraft && item.entry) {
+      const answer = index.entriesById.has(item.entry)
+        ? 'record'
+        : await prompts.replaceDraft(item.entry);
+      if (!answer) {
+        return false;
+      }
+      needsDraft = answer === 'create';
+    }
+    if (needsDraft) {
       const entry = await this.createDraft(folder, index, item, prompts);
       if (!entry) {
         return false;

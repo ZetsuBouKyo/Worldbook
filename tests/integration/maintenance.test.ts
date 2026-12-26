@@ -1,5 +1,5 @@
 import { deepStrictEqual, match, ok, strictEqual } from 'node:assert';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import type { WorldbookViews } from '../../src/extension';
@@ -203,6 +203,7 @@ async function checkReview(root: string, views: WorldbookViews): Promise<void> {
   const asked: string[] = [];
   const prompts = (answer: 'continue' | 'impact' | undefined): ReviewPrompts => ({
     warn: async (_, detail) => { asked.push(detail); return answer; },
+    replaceDraft: async () => { throw new Error('The draft still exists.'); },
     chooseType: async () => 'character',
     chooseName: async (name) => name,
   });
@@ -266,12 +267,14 @@ async function checkUndoneAdoption(root: string, { proposals, review }: Worldboo
   editor.selection = new vscode.Selection(start, document.lineAt(start.line).range.end);
   strictEqual(await review.mark({ kind: 'new', name: '燈會' }), true);
   const before = document.getText();
-  const adopt = async () => {
+  const asked: string[] = [];
+  const adopt = async (answer?: 'create' | 'record', isSaved = true) => {
     const node = (await proposals.getChildren((await proposals.getChildren())[0]))
       .find((child) => child.kind === 'item')!;
     strictEqual(await review.decide(node, 'adopted', {
-      warn: async () => 'continue', chooseType: async () => 'character', chooseName: async (name) => name,
-    }), true);
+      warn: async () => 'continue', replaceDraft: async (id) => { asked.push(id); return answer; },
+      chooseType: async () => 'character', chooseName: async (name) => name,
+    }), isSaved);
     return /entry: (\S+)/.exec(readFileSync(path, 'utf8'))![1]!;
   };
   const fileOf = (id: string) => join(root, 'notes/content/characters', id + '.md');
@@ -291,6 +294,22 @@ async function checkUndoneAdoption(root: string, { proposals, review }: Worldboo
   strictEqual(second === first, false);
   match(readFileSync(fileOf(second), 'utf8'), /燈會每年換一盞燈。/);
   strictEqual(existsSync(join(root, '.worldbook/used-ids', first)), true);
+  deepStrictEqual(asked, []);
+
+  // Without undoing the decision, a missing draft is only replaced when the author agrees.
+  rmSync(fileOf(second));
+  await vscode.commands.executeCommand('worldbook.rebuildIndex');
+  const count = () => readdirSync(join(root, 'notes/content/characters')).length;
+  const present = count();
+  strictEqual(await adopt(undefined, false), second);
+  strictEqual(await adopt('record'), second);
+  strictEqual(count(), present);
+  const third = await adopt('create');
+  strictEqual(third === second, false);
+  strictEqual(count(), present + 1);
+  deepStrictEqual(asked, [second, second, second]);
+  strictEqual(await adopt(), third);
+  strictEqual(asked.length, 3);
 }
 
 async function checkReplyFormat({ background }: WorldbookViews): Promise<void> {
