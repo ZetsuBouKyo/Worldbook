@@ -2,7 +2,7 @@
   "name": "worldbook",
   "displayName": "Worldbook",
   "description": "%description%",
-  "version": "0.4.0",
+  "version": "1.0.0",
   "publisher": "worldbook-local",
   "private": true,
   "packageManager": "npm@11.6.2",
