@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import { escapeHtml } from '../core/html';
-import { CARD, GAP, LABEL_HEIGHT, LABEL_PARTS, MARGIN } from './graph-layout';
-import type { GraphLayout } from './graph-layout';
+import { GEOMETRY_SCRIPT } from './graph-geometry';
+import { CARD, FRAME, GAP, LABEL_HEIGHT, LABEL_PARTS, MARGIN } from './graph-layout';
+import type { GraphArrangement, GraphLayout } from './graph-layout';
 
 /** What decides the middle: the open file, an entry that the author chose, or nothing. */
 export type GraphMode = 'follow' | 'entry' | 'project';
@@ -44,10 +45,24 @@ export interface GraphContent {
   /** Paths of the middle and of the open file, or empty. */
   middle: string;
   current: string;
-  /** Only an entry that is no character shows its type. */
-  cards: { path: string; label: string; type?: string }[];
+  /** Whether the whole project can be drawn with frames, and whether it is. */
+  canFrame: boolean;
+  hasFrames: boolean;
+  arrangement: GraphArrangement;
+  /** Categories that the author can choose. Empty when the project uses none. */
+  categories: { name: string; label: string }[];
+  category: string;
+  /**
+   * Only an entry that is no character shows its type. The tag names groups that are not drawn
+   * around the card. A folded group can be opened again.
+   */
+  cards: { path: string; label: string; type?: string; tag?: string; isFolded?: true }[];
+  /** Groups around their members. The note says what is left out. */
+  frames: { path: string; label: string; type: string; note: string }[];
   lines: {
     key: string; text: string; ends: string[]; style: 'solid' | 'dashed' | 'faint';
+    /** All of it belongs to members that are hidden inside a folded group. */
+    isInner: boolean;
     toFirst: boolean; toSecond: boolean;
   }[];
   layout?: GraphLayout;
@@ -89,7 +104,8 @@ select { padding: 2px 4px; color: var(--vscode-dropdown-foreground);
 .faint .line { stroke-dasharray: 2 4; }
 .relation .tip { stroke-dasharray: none; }
 .faint { opacity: 0.6; }
-.spoke { stroke: var(--vscode-descriptionForeground); stroke-width: 1; opacity: 0.35; }
+.inner .line { stroke-width: 3; opacity: 0.55; }
+.spoke { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1; opacity: 0.35; }
 .hit { fill: none; stroke: transparent; stroke-width: 14; }
 .relation { cursor: pointer; }
 .relation text { font-size: 12px; text-anchor: middle; dominant-baseline: central;
@@ -114,7 +130,33 @@ select { padding: 2px 4px; color: var(--vscode-dropdown-foreground);
 .card.selected { border: 2px solid var(--vscode-focusBorder); }
 .label { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 2; overflow-wrap: anywhere; }
-.hub .label { -webkit-line-clamp: 1; }
+.hub .label, .tagged .label { -webkit-line-clamp: 1; }
+.tag { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.frame { position: absolute; box-sizing: border-box; border-radius: 10px;
+  border: 1.5px solid var(--vscode-contrastBorder, var(--vscode-descriptionForeground)); }
+.frame::before { content: ''; position: absolute; inset: 0; border-radius: 9px; opacity: 0.05;
+  background: var(--vscode-foreground); }
+.frame.near, .frame.selected { border-color: var(--vscode-focusBorder); }
+.frame.selected { border-width: 3px; }
+.title { position: absolute; box-sizing: border-box; height: ${FRAME.title}px; display: flex;
+  align-items: center; gap: 2px; padding-right: 6px; }
+.title.moving { z-index: 1; }
+.title button { font: inherit; font-size: 13px; line-height: 18px; border: 0; border-radius: 3px;
+  padding: 1px 5px; cursor: pointer; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis; color: var(--vscode-foreground);
+  background: var(--vscode-editor-background); }
+.title button:hover, .fold:hover { background: var(--vscode-list-hoverBackground); }
+.title .name { font-weight: bold; min-width: 0; }
+.title.current .name { background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground); }
+.title .type { flex: none; }
+.title .type, .title .fold { white-space: nowrap; }
+.title .type { flex-shrink: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fold { flex: none; }
+.card + .fold { position: absolute; z-index: 1; width: 20px; height: 20px; padding: 0; font: inherit;
+  font-size: 12px; line-height: 18px; cursor: pointer; border-radius: 10px;
+  color: var(--vscode-foreground); background: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-contrastBorder, var(--vscode-descriptionForeground)); }
 .type { font-size: 11px; font-weight: normal; line-height: 14px; }
 #pane { flex: none; max-height: 42%; overflow: auto; padding: 4px 16px 10px;
   border-top: 1px solid var(--vscode-panel-border); }
@@ -134,6 +176,7 @@ button:focus-visible, select:focus-visible, summary:focus-visible, #view:focus-v
 const SCRIPT = `
 const vscode = acquireVsCodeApi();
 const ids = ['back', 'forward', 'mode', 'middle', 'position', 'noPosition', 'wide', 'all', 'allLabel', 'positionGroup',
+  'frames', 'arrangement', 'category',
   'summary', 'message', 'view', 'graph', 'notice', 'pane', 'details', 'list', 'listTitle', 'rows',
   'broken', 'brokenTitle', 'brokenRows', 'smaller', 'larger', 'fit', 'reset',
   'zoom'];
@@ -181,30 +224,42 @@ function drawTip(point, from) {
   return 'M' + at(0.45) + 'L' + point.x + ' ' + point.y + 'L' + at(-0.45);
 }
 
-/** Where the way from one card to another leaves the first one, with a little room. */
-function leaveCard(from, to) {
-  const [x, y] = [to.x - from.x, to.y - from.y];
-  const part = Math.min(x ? ${CARD.width / 2 + GAP} / Math.abs(x) : Infinity,
-    y ? ${CARD.height / 2 + GAP} / Math.abs(y) : Infinity, 0.5);
-  return { x: Math.round(from.x + x * part), y: Math.round(from.y + y * part) };
-}
+${GEOMETRY_SCRIPT}
 
 const setAll = (shape, attributes) =>
   Object.entries(attributes).forEach(([name, value]) => shape.setAttribute(name, value));
 
-function draw({ layout, cards, lines, middle }) {
+function addFold(parent, path, isFolded) {
+  const button = add(parent, 'button', 'fold', isFolded ? '+' : '−');
+  button.title = isFolded ? texts.unfold : texts.fold;
+  button.setAttribute('aria-label', button.title);
+  button.setAttribute('aria-expanded', !isFolded);
+  button.dataset.fold = path;
+  button.addEventListener('click', () => send(isFolded ? 'unfold' : 'fold', path));
+  return button;
+}
+
+/** Names the picture. Another middle or arrangement has other places. */
+const getView = ({ mode, middle, arrangement, hasFrames }) => mode === 'project'
+  ? 'project ' + arrangement + (hasFrames ? ' frames' : '') : middle;
+
+function draw({ layout, cards, frames, lines, middle }) {
   page.graph.replaceChildren();
   scene = undefined;
   if (!layout) {
     return;
   }
+  // Frames lie below the lines, and their names above. Larger ones come first.
+  const byPath = new Map(frames.map((item) => [item.path, item]));
+  const groups = layout.frames.map(({ path, frame }) =>
+    ({ path, frame, border: add(page.graph, 'div', 'frame') }));
   const svg = addShape(page.graph, 'svg', '', { 'aria-hidden': 'true' });
   const spokes = layout.spokes.map(({ path }) =>
-    ({ path, shape: addShape(svg, 'line', 'spoke', {}) }));
+    ({ path, shape: addShape(svg, 'path', 'spoke', {}) }));
   const byKey = new Map(lines.map((line) => [line.key, line]));
   const relations = layout.lines.map(({ key, label, labels }) => {
-    const { style, text, ends, toFirst, toSecond } = byKey.get(key);
-    const group = addShape(svg, 'g', 'relation ' + style, {});
+    const { style, isInner, text, ends, toFirst, toSecond } = byKey.get(key);
+    const group = addShape(svg, 'g', 'relation ' + style + (isInner ? ' inner' : ''), {});
     group.dataset.key = key;
     group.dataset.ends = JSON.stringify(ends);
     addShape(group, 'title', '', {}).textContent = text;
@@ -225,46 +280,85 @@ function draw({ layout, cards, lines, middle }) {
   });
   const places = new Map(layout.cards.map(({ path, x, y }) => [path, { x, y }]));
   // Moved cards keep their place around the middle when others are added.
-  const anchor = { ...places.get(middle || cards[0].path) };
+  const start = [...layout.cards, ...layout.frames].find(({ path }) => path === middle);
+  const { x: startX, y: startY } = start || places.get(cards[0].path);
+  const anchor = { x: startX, y: startY };
   const moved = new Set();
-  Object.entries(saved.moves[middle] || {}).forEach(([path, { x, y }]) => {
+  const view = getView(data);
+  Object.entries(saved.moves[view] || {}).forEach(([path, { x, y }]) => {
     if (places.has(path)) {
       places.set(path, { x: anchor.x + x, y: anchor.y + y });
       moved.add(path);
     }
   });
-  const elements = new Map(cards.map(({ path, label, type }) => {
+  groups.forEach((group) => {
+    const { label, type, note } = byPath.get(group.path);
+    group.title = add(page.graph, 'div', 'title');
+    group.title.dataset.path = group.path;
+    addFold(group.title, group.path, false);
+    const name = add(group.title, 'button', 'name', label);
+    name.title = label;
+    name.addEventListener('click', () => send('card', group.path));
+    add(group.title, 'span', 'type', [type, note].filter(Boolean).join(' · ')).title = note;
+  });
+  const folds = new Map();
+  const elements = new Map(cards.map(({ path, label, type, tag, isFolded }) => {
     const card = add(page.graph, 'button', 'card');
     card.classList.toggle('hub', type !== undefined);
+    card.classList.toggle('tagged', !!tag);
     card.classList.toggle('middle', path === middle);
     card.dataset.path = path;
-    card.title = label;
+    const small = [type, tag].filter(Boolean).join(' · ');
+    card.title = [label, small].filter(Boolean).join('\\n');
     add(card, 'span', 'label', label);
-    if (type) {
-      add(card, 'span', 'type', type);
+    if (small) {
+      add(card, 'span', 'type tag', small);
     }
     card.addEventListener('click', () => send('card', path));
+    if (isFolded) {
+      folds.set(path, addFold(page.graph, path, true));
+    }
     return [path, card];
   }));
-  scene = { svg, spokes, relations, places, anchor, moved, elements, middle };
+  const frameOf = new Map([...layout.cards, ...layout.frames].map(({ path, frame }) => [path, frame]));
+  scene = { svg, spokes, relations, places, anchor, moved, elements, middle, view, groups, frameOf, folds,
+    boxes: new Map() };
+  surround();
   setFrame();
   arrange();
 }
 
+/** Fits every frame around its members, from the inside to the outside. */
+function surround() {
+  const { places, boxes, groups, frameOf } = scene;
+  boxes.clear();
+  places.forEach(({ x, y }, path) =>
+    boxes.set(path, { x, y, width: ${CARD.width}, height: ${CARD.height} }));
+  [...groups].reverse().forEach(({ path }) => boxes.set(path, surroundBoxes(
+    [...boxes].filter(([inside]) => frameOf.get(inside) === path).map(([, box]) => box),
+    ${FRAME.pad}, ${FRAME.title})));
+}
+
+/** Everything inside a frame, or only the card itself. */
+function listInside(path) {
+  const isInside = (item) => item === path || item !== undefined && isInside(scene.frameOf.get(item));
+  return [...scene.places.keys()].filter(isInside);
+}
+
 /** Makes room for every card, wherever it was moved. */
 function setFrame() {
-  const all = [...scene.places.values()];
+  const all = [...scene.boxes.values()];
   const { layout } = data;
-  const [halfX, halfY] = [${CARD.width / 2 + MARGIN}, ${CARD.height / 2 + MARGIN}];
-  const left = Math.min(0, ...all.map(({ x }) => x - halfX));
-  const top = Math.min(0, ...all.map(({ y }) => y - halfY));
-  const width = Math.max(layout.width, ...all.map(({ x }) => x + halfX)) - left;
-  const height = Math.max(layout.height, ...all.map(({ y }) => y + halfY)) - top;
+  const left = Math.min(0, ...all.map(({ x, width }) => x - width / 2 - ${MARGIN}));
+  const top = Math.min(0, ...all.map(({ y, height }) => y - height / 2 - ${MARGIN}));
+  const width = Math.max(layout.width, ...all.map(({ x, width }) => x + width / 2 + ${MARGIN})) - left;
+  const height = Math.max(layout.height, ...all.map(({ y, height }) => y + height / 2 + ${MARGIN})) - top;
   frame = { left, top, width, height };
   page.graph.style.width = width + 'px';
   page.graph.style.height = height + 'px';
   setAll(scene.svg, { width, height, viewBox: [left, top, width, height].join(' ') });
   scene.elements.forEach((card, path) => placeCard(path));
+  placeFrames();
   page.reset.hidden = !scene.moved.size;
 }
 
@@ -273,41 +367,56 @@ function placeCard(path) {
   const { style } = scene.elements.get(path);
   style.left = x - ${CARD.width / 2} - frame.left + 'px';
   style.top = y - ${CARD.height / 2} - frame.top + 'px';
+  const fold = scene.folds.get(path);
+  if (fold) {
+    fold.style.left = x + ${CARD.width / 2 - 14} - frame.left + 'px';
+    fold.style.top = y - ${CARD.height / 2 + 8} - frame.top + 'px';
+  }
 }
 
-/** Draws all lines between the cards, or only those of one card. */
-function arrange(only) {
-  const { spokes, relations, places, moved, middle } = scene;
-  const connect = (a, b) => {
-    const [first, second] = [places.get(a), places.get(b)];
-    return [leaveCard(first, second), leaveCard(second, first)];
-  };
-  spokes.forEach(({ path, shape }) => {
-    const [from, to] = connect(middle, path);
-    setAll(shape, { x1: from.x, y1: from.y, x2: to.x, y2: to.y });
+function placeFrames() {
+  scene.groups.forEach(({ path, border, title }) => {
+    const { x, y, width, height } = scene.boxes.get(path);
+    const [left, top] = [x - width / 2 - frame.left, y - height / 2 - frame.top];
+    Object.assign(border.style, { left: left + 'px', top: top + 'px',
+      width: width + 'px', height: height + 'px' });
+    Object.assign(title.style, { left: left + 8 + 'px', top: top + 5 + 'px',
+      maxWidth: width - 14 + 'px' });
   });
-  const isMoved = ({ ends }) => ends.some((path) => moved.has(path));
-  const changed = relations.filter(({ ends }) => !only || ends.includes(only))
+}
+
+/** Draws all lines between the cards, or only those of the given ones. */
+function arrange(only) {
+  const { spokes, relations, places, moved, middle, boxes, groups } = scene;
+  const frames = groups.map(({ path }) => boxes.get(path));
+  const { goesAround } = data.layout;
+  const cards = goesAround ? [...places.keys()].map((path) => boxes.get(path)) : [];
+  const connect = (a, b) => connectBoxes(boxes.get(a), boxes.get(b), cards, frames, ${GAP});
+  const trace = (way) => 'M' + way.map(({ x, y }) => x + ' ' + y).join('L');
+  spokes.forEach(({ path, shape }) => shape.setAttribute('d', trace(connect(middle, path))));
+  // A line that goes around cards can change with any of them.
+  const isMoved = ({ ends }) => ends.some((path) => moved.has(path)) || goesAround && moved.size > 0;
+  const changed = relations.filter(({ ends }) => !only || ends.some((path) => only.has(path)))
     // Labels that can stay where they were have the first choice.
     .sort((a, b) => isMoved(a) - isMoved(b));
   changed.forEach((relation) => { relation.box = undefined; });
   const taken = [...places.values()].map(({ x, y }) =>
     ({ x, y, width: ${CARD.width}, height: ${CARD.height} }));
+  taken.push(...frames.map(({ x, y, width, height }) =>
+    ({ x, y: y - height / 2 + ${(FRAME.title + 8) / 2}, width, height: ${FRAME.title + 8} })));
   taken.push(...relations.flatMap(({ box }) => box ? [box] : []));
   const isFree = (box) => !taken.some((other) =>
     Math.abs(box.x - other.x) * 2 < box.width + other.width &&
     Math.abs(box.y - other.y) * 2 < box.height + other.height);
   changed.forEach((relation) => {
     const { hit, line, tip, last, back, words, ends, toFirst, toSecond, label, labels } = relation;
-    const [from, to] = connect(...ends);
-    const way = 'M' + from.x + ' ' + from.y + 'L' + to.x + ' ' + to.y;
-    hit.setAttribute('d', way);
-    line.setAttribute('d', way);
-    tip.setAttribute('d', (toFirst ? drawTip(from, to) : '') + (toSecond ? drawTip(to, from) : ''));
-    const choices = labels.flatMap((item) => ${JSON.stringify(LABEL_PARTS)}.map((part) => ({
-      ...item, x: Math.round(from.x + (to.x - from.x) * part),
-      y: Math.round(from.y + (to.y - from.y) * part),
-    })));
+    const way = connect(...ends);
+    hit.setAttribute('d', trace(way));
+    line.setAttribute('d', trace(way));
+    tip.setAttribute('d', (toFirst ? drawTip(way[0], way[1]) : '') +
+      (toSecond ? drawTip(way.at(-1), way.at(-2)) : ''));
+    const choices = labels.flatMap((item) => ${JSON.stringify(LABEL_PARTS)}.map((part) =>
+      ({ ...item, ...findPart(way, part) })));
     const box = (label && !isMoved(relation) ? [label, ...choices] : choices)
       .map((item) => ({ ...item, height: ${LABEL_HEIGHT} })).find(isFree);
     last.toggleAttribute('hidden', !box);
@@ -321,14 +430,30 @@ function arrange(only) {
   });
 }
 
-/** Moves one card. Its place is kept for this middle until the panel is closed. */
+/** Moves a card, or a frame with everyone inside, until the panel is closed. */
 function moveCard(path, x, y) {
-  const { places, moved, anchor, middle } = scene;
-  places.set(path, { x, y });
-  moved.add(path);
-  (saved.moves[middle] ||= {})[path] = { x: x - anchor.x, y: y - anchor.y };
-  placeCard(path);
-  arrange(path);
+  const { places, moved, anchor, view, boxes, frameOf } = scene;
+  const from = boxes.get(path);
+  const [stepX, stepY] = [Math.round(x - from.x), Math.round(y - from.y)];
+  const inside = listInside(path);
+  inside.forEach((item) => {
+    const place = places.get(item);
+    const next = { x: place.x + stepX, y: place.y + stepY };
+    places.set(item, next);
+    moved.add(item);
+    (saved.moves[view] ||= {})[item] = { x: next.x - anchor.x, y: next.y - anchor.y };
+    placeCard(item);
+  });
+  surround();
+  placeFrames();
+  // The frames around change as well, and with them the lines that end there.
+  const changed = new Set(inside);
+  inside.forEach((item) => {
+    for (let step = frameOf.get(item); step !== undefined; step = frameOf.get(step)) {
+      changed.add(step);
+    }
+  });
+  arrange(changed);
 }
 
 /** Settles the graph after a card was moved, without moving what is visible. */
@@ -396,12 +521,14 @@ function showDetails({ details, cards }) {
 }
 
 function mark({ current, details }) {
-  page.graph.querySelectorAll('.card').forEach((card) => {
+  page.graph.querySelectorAll('.card, .title').forEach((card) => {
     const isCurrent = card.dataset.path === current;
     card.classList.toggle('current', isCurrent);
     card.classList.toggle('selected', card.dataset.path === details?.path);
-    card.toggleAttribute('aria-current', isCurrent);
+    (card.querySelector('.name') || card).toggleAttribute('aria-current', isCurrent);
   });
+  scene?.groups.forEach(({ path, border }) =>
+    border.classList.toggle('selected', path === details?.path));
   page.graph.querySelectorAll('.relation').forEach((line) => {
     line.classList.toggle('selected', line.dataset.key === details?.line);
     line.classList.toggle('near', !!details?.path &&
@@ -428,7 +555,7 @@ function setZoom(zoom, fromX = 0, fromY = 0) {
 
 /** Shows the whole graph if it fits, or else as much of it as possible around the middle. */
 function showMiddle({ cards, middle }) {
-  const place = scene?.places.get(middle || cards[0].path);
+  const place = scene?.boxes.get(middle || cards[0].path);
   const center = (at, size, room) => size <= room
     ? size / 2 : Math.min(size - room / 2, Math.max(room / 2, at));
   if (place) {
@@ -456,6 +583,14 @@ window.addEventListener('message', (event) => {
   page.wide.checked = data.isWide;
   page.wide.parentElement.hidden = mode === 'project';
   page.all.checked = data.showsAll;
+  page.frames.checked = data.hasFrames;
+  page.frames.parentElement.hidden = !data.canFrame;
+  page.category.replaceChildren(page.category.options[0], ...data.categories.map(({ name, label }) =>
+    new Option(label, name)));
+  page.category.value = data.category;
+  page.category.parentElement.hidden = !data.categories.length;
+  page.arrangement.value = data.arrangement;
+  page.arrangement.parentElement.hidden = mode !== 'project';
   page.summary.textContent = data.summary;
   page.message.textContent = data.message;
   page.message.hidden = !data.message;
@@ -463,14 +598,20 @@ window.addEventListener('message', (event) => {
   page.notice.hidden = !notice;
   page.view.hidden = !layout;
   // Cards stay in place, with the focus, while only the selection changes.
-  const next = JSON.stringify([layout, data.cards, lines, data.middle]);
+  const next = JSON.stringify([layout, data.cards, data.frames, lines, data.middle]);
   if (drawn !== next) {
     drawn = next;
-    const focused = document.activeElement?.dataset?.path;
+    const { activeElement } = document;
+    const fold = activeElement?.dataset?.fold;
+    const focused = activeElement?.closest?.('#graph [data-path]')?.dataset.path;
     draw(data);
-    if (focused) {
-      [...page.graph.querySelectorAll('.card')].find(({ dataset }) => dataset.path === focused)
-        ?.focus({ preventScroll: true });
+    if (fold !== undefined) {
+      page.graph.querySelectorAll('.fold').forEach((button) =>
+        button.dataset.fold === fold && button.focus({ preventScroll: true }));
+    } else if (focused) {
+      const item = [...page.graph.querySelectorAll('.card, .title')]
+        .find(({ dataset }) => dataset.path === focused);
+      (item?.querySelector('.name') || item)?.focus({ preventScroll: true });
     }
   }
   const rows = JSON.stringify([lines, broken]);
@@ -486,7 +627,7 @@ window.addEventListener('message', (event) => {
   showDetails(data);
   mark(data);
   page.pane.hidden = !data.cards.length && !broken.length;
-  const middle = mode === 'project' ? '' : data.middle;
+  const middle = getView(data);
   if (layout && !isRestored) {
     isRestored = true;
     page.graph.style.zoom = saved.zoom;
@@ -532,9 +673,9 @@ page.view.addEventListener('pointerdown', (event) => {
   }
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY,
     left: view.scrollLeft, top: view.scrollTop, isMoving: false };
-  const path = event.target.closest('.card')?.dataset.path;
+  const path = event.target.closest('.card, .title')?.dataset.path;
   if (path !== undefined) {
-    const [place, point] = [scene.places.get(path), findPoint(event)];
+    const [place, point] = [scene.boxes.get(path), findPoint(event)];
     drag.card = { path, x: place.x - point.x, y: place.y - point.y };
   }
 });
@@ -556,9 +697,9 @@ page.view.addEventListener('pointermove', (event) => {
   if (drag.isMoving && drag.card) {
     const { path, x: fromX, y: fromY } = drag.card;
     // The card can disappear while it is dragged, when its file changes.
-    if (scene?.places.has(path)) {
+    if (scene?.boxes.has(path)) {
       const point = findPoint(event);
-      scene.elements.get(path).classList.add('moving');
+      findElement(path).classList.add('moving');
       moveCard(path, Math.round(point.x + fromX), Math.round(point.y + fromY));
     }
   } else if (drag.isMoving) {
@@ -566,10 +707,12 @@ page.view.addEventListener('pointermove', (event) => {
     page.view.scrollTop = drag.top - y;
   }
 });
+const findElement = (path) =>
+  scene.elements.get(path) || scene.groups.find((group) => group.path === path)?.title;
 const endDrag = () => {
   page.view.classList.remove('dragging');
   if (drag?.isMoving && drag.card && scene) {
-    scene.elements.get(drag.card.path)?.classList.remove('moving');
+    findElement(drag.card.path)?.classList.remove('moving');
     settle();
   }
   // The click that ends a drag comes right after this.
@@ -591,6 +734,9 @@ page.position.addEventListener('click', () => send('pickPosition'));
 page.noPosition.addEventListener('click', () => send('clearPosition'));
 page.wide.addEventListener('change', () => send('wide', page.wide.checked));
 page.all.addEventListener('change', () => send('all', page.all.checked));
+page.arrangement.addEventListener('change', () => send('arrangement', page.arrangement.value));
+page.category.addEventListener('change', () => send('category', page.category.value));
+page.frames.addEventListener('change', () => send('frames', page.frames.checked));
 page.smaller.addEventListener('click', () => setZoom(saved.zoom / 1.25));
 page.larger.addEventListener('click', () => setZoom(saved.zoom * 1.25));
 page.fit.addEventListener('click', () => {
@@ -601,7 +747,7 @@ page.fit.addEventListener('click', () => {
   }
 });
 page.reset.addEventListener('click', () => {
-  delete saved.moves[scene.middle];
+  delete saved.moves[scene.view];
   draw(data);
   mark(data);
   showMiddle(data);
@@ -627,6 +773,7 @@ export function renderGraphPage(nonce: string): string {
     open: l10n.t('Open file'), center: l10n.t('Put in the middle'), choose: l10n.t('Choose an entry…'),
     anytime: l10n.t('Any time'), list: l10n.t('All lines'), broken: l10n.t('Not drawn'),
     none: l10n.t('No relationships to show.'),
+    fold: l10n.t('Fold the group'), unfold: l10n.t('Unfold the group'),
     hint: l10n.t('Select a character or a line to see the details.'),
   };
   const data = Object.entries(texts)
@@ -653,10 +800,14 @@ export function renderGraphPage(nonce: string): string {
     `<label>${escapeHtml(l10n.t('Middle'))}<select id="mode">` +
     option('follow', l10n.t('The open file')) + option('entry', l10n.t('Chosen entry')) +
     option('project', l10n.t('Whole project')) + '</select></label>' + button('middle', '') +
+    `<label>${escapeHtml(l10n.t('Category'))}<select id="category">` +
+    `<option value="">${escapeHtml(l10n.t('All categories'))}</option></select></label>` +
+    `<label>${escapeHtml(l10n.t('Arrangement'))}<select id="arrangement">` +
+    option('rings', l10n.t('Rings')) + option('force', l10n.t('By closeness')) + '</select></label>' +
     `<span class="group" id="positionGroup">${escapeHtml(l10n.t('Story position'))}` +
     button('position', '') + button('noPosition', '✕', l10n.t('Clear the story position')) +
     '</span>' + check('wide', l10n.t('One more layer')) +
-    check('all', l10n.t('Ended and not started')) +
+    check('all', l10n.t('Relations that do not hold')) + check('frames', l10n.t('Frames around groups')) +
     '<span class="group">' + button('smaller', '−', l10n.t('Zoom out')) + '<span id="zoom">100%</span>' +
     button('larger', '+', l10n.t('Zoom in')) + button('fit', l10n.t('Fit')) +
     button('reset', l10n.t('Reset positions')) + '</span>' +

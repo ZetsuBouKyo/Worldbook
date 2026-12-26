@@ -5,6 +5,7 @@
   "showTypes": "顯示條目類型",
   "searchEntries": "搜尋條目",
   "filterEntries": "依分類搜尋條目",
+  "filterRelations": "依大類篩選關係",
   "showImpact": "查看改動影響",
   "impactDepth": "選擇改動影響的層數",
   "impactDepthSetting": "列出改動影響時追查幾層引用。`1` 只列引用該條目的條目，`2` 再加上引用那些條目的條目，`0` 追查全部。這項設定不影響交付給 AI 的內容。",

@@ -199,26 +199,25 @@ test('groups at the end of a relation are drawn, apart from characters', () => {
   const show = (id?: string, options: GraphScope = {}) => {
     const graph = buildRelationGraph(index, { ...options, ...(id ? { center: get(index, id) } : {}) });
     return [
-      graph.groups.map(({ characters, lines }) => characters.map(({ entry, distance, isMember }) =>
-        entry.id + distance + (isMember ? 'm' : '')).join(' ') + ' | ' + lines.map(({ ends }) =>
+      graph.groups.map(({ characters, lines }) => characters.map(({ entry, distance, frame }) =>
+        entry.id + distance + (frame ? frame.id : '')).join(' ') + ' | ' + lines.map(({ ends }) =>
         ends.map((end) => end.id).join('-')).sort().join(' ')).join(' / '),
       graph.characterCount, [...graph.otherCounts],
     ];
   };
   ok(listCenterTypes(index).includes('organization'));
   deepStrictEqual(show(), ['o10 p51 o31 p12 | o1-o3 o1-p5 p1-p5', 2, [['organization', 2]]]);
-  // Members through o2 belong here too. o2 itself has no relation, and members get no lines.
+  // Members through o2 belong here too. o2 itself is a frame, and members get no lines.
   deepStrictEqual(show('o1'),
-    ['p51 o31 p11m p21m p31m | o1-o3 o1-p5 p1-p5', 4, [['organization', 1]]]);
-  deepStrictEqual(show('o2'), ['p11m p21m | ', 2, []]);
+    ['p11o2 p21o2 p31o1 p51 o31 | o1-o3 o1-p5 p1-p5', 4, [['organization', 1]]]);
+  deepStrictEqual(show('o2'), ['p11o2 p21o2 | ', 2, []]);
   deepStrictEqual(show('p5'), ['p50 o11 p11 | o1-p5 p1-p5', 2, [['organization', 1]]]);
   strictEqual(buildRelationGraph(index).unrelatedCount, 3);
 
   const { groups, hub } = buildRelationGraph(index, { center: get(index, 'o1') });
   const layout = layOutGraph(groups, () => ['敵視'], hub!.path);
-  deepStrictEqual(layout.spokes.map(({ path }) => path).sort(), ['p1', 'p2', 'p3']);
-  strictEqual(layout.lines.length, 3);
-  strictEqual(layout.cards.length, 6);
+  deepStrictEqual(layout.frames.map(({ path }) => path), ['o1', 'o2']);
+  deepStrictEqual([layout.spokes.length, layout.lines.length, layout.cards.length], [0, 3, 5]);
 });
 
 test('a group in the middle shows its own relations at the story position', () => {

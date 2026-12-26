@@ -3,7 +3,7 @@ import { resolveId } from '../core/reference-lookup';
 import { findDeclaredTargets } from '../core/related-entries';
 import type { SceneList } from '../core/story-fields';
 import { GROUP_TYPE } from '../narrative/groups';
-import { findEnds } from '../narrative/relations';
+import { findEnds } from '../narrative/relation-state';
 import { findPresent } from '../narrative/scenes';
 import type { ContextTask } from './task';
 

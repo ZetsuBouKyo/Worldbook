@@ -36,6 +36,7 @@ types:
     references:
       participants: {target: character, many: true, knows: true}
       after: {target: event, many: true, story_order: true}
+      branches: {target: event, many: true, exclusive: true}
   relationship:
     template: relationship.md
     label: 關係

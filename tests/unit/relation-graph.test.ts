@@ -4,6 +4,7 @@ import { parseProjectConfig } from '../../src/core/project-config';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
 import type { ProjectIndex } from '../../src/core/project-index';
 import { CARD, layOutGraph, measureLabel } from '../../src/editor/graph-layout';
+import type { GraphPoint } from '../../src/editor/graph-geometry';
 import type { GraphLayout } from '../../src/editor/graph-layout';
 import {
   buildRelationGraph, listCenterTypes, MAX_CHARACTERS, MAX_LINES,
@@ -223,7 +224,9 @@ test('a line does not pass behind a card that it has nothing to do with', () => 
   });
   const { cards, lines } = layOutGraph(
     buildRelationGraph(index, { center: get(index, 'p0'), isWide: true }).groups, () => []);
-  for (const { from, to, key } of lines) {
+  for (const { way, key } of lines) {
+    const [from, to] = way as [GraphPoint, GraphPoint];
+    strictEqual(way.length, 2);
     const ends = JSON.parse(key) as string[];
     for (const { path, x, y } of cards.filter((card) => !ends.includes(card.path))) {
       for (let part = 0; part <= 1; part += 0.02) {

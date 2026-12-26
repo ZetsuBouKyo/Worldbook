@@ -38,6 +38,9 @@ export interface TimelineContent {
   current: string;
   /** Paths of the shown events that nothing compares with the open one. */
   undecided: string[];
+  /** Paths of events that only may happen after the open one, or never together with it. */
+  possible: string[];
+  excluded: string[];
 }
 
 const STYLE = `
@@ -56,8 +59,11 @@ select { font: inherit; min-width: 0; max-width: 200px; padding: 2px 4px;
 h2 { font-size: 1.1em; margin: 16px 0 2px; }
 .hint { margin: 0 0 10px; }
 .graph { position: relative; }
-.graph svg { position: absolute; inset: 0; pointer-events: none; }
+.graph.looped { margin: 18px 0; }
+.graph svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .graph path { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.5; }
+.graph path.branch { stroke-dasharray: 6 4; }
+.graph path.loop { stroke-dasharray: 2 4; stroke-linecap: round; }
 .graph path.near { stroke: var(--vscode-focusBorder); stroke-width: 2.5; }
 .graph .card { position: absolute; }
 .list { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -75,7 +81,9 @@ h2 { font-size: 1.1em; margin: 16px 0 2px; }
   background: var(--vscode-list-activeSelectionBackground);
   color: var(--vscode-list-activeSelectionForeground); }
 .card.current .detail, .card.current .mark { color: inherit; }
-.card.undecided { border-style: dashed; }
+.card.undecided, .card.possible { border-style: dashed; }
+.card.excluded { border-style: dotted; }
+.card.excluded .label { text-decoration: line-through; }
 .label { flex: none; max-height: 34px; overflow: hidden; display: -webkit-box;
   -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .detail, .mark { flex: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
@@ -88,7 +96,7 @@ const vscode = acquireVsCodeApi();
 const [character, storyline, summary, sections, notice] =
   ['character', 'storyline', 'summary', 'sections', 'notice']
     .map((id) => document.getElementById(id));
-const { all, open, unsure } = document.body.dataset;
+const { all, open, unsure, maybe, other } = document.body.dataset;
 const CARD = { width: 176, height: 76, across: 192, down: 116 };
 // VS Code discards the page while it is hidden, but keeps this state.
 const view = vscode.getState() || { left: 0, top: 0, current: '' };
@@ -130,7 +138,28 @@ function addCard(parent, { path, label, detail }) {
 
 const middle = (x) => x * CARD.across;
 
-function drawLine(svg, { from, to, points }) {
+function addPath(svg, { from, to }, path, className) {
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  line.setAttribute('d', path);
+  line.setAttribute('class', className);
+  line.dataset.from = from;
+  line.dataset.to = to;
+  svg.append(line);
+}
+
+/** Leaves the last card at its side, goes up beside all cards, and enters the first one. */
+function drawLoop(svg, loop) {
+  const side = Math.round(middle(loop.x));
+  const [bottom, top] = [loop.start, loop.end].map(({ row }) => row * CARD.down);
+  const [low, high] = [bottom + CARD.height + 14, top - 14];
+  const start = middle(loop.start.x) + 24;
+  const end = middle(loop.end.x) + 24;
+  addPath(svg, loop, 'M' + start + ' ' + (bottom + CARD.height) + 'V' + low + 'H' + side +
+    'V' + high + 'H' + end + 'V' + (top - 1) + 'M' + (end - 5) + ' ' + (top - 7) +
+    'L' + end + ' ' + (top - 1) + 'L' + (end + 5) + ' ' + (top - 7), 'loop');
+}
+
+function drawLine(svg, { from, to, points, isBranch }) {
   const start = points[0];
   let path = 'M' + middle(start.x) + ' ' + (start.row * CARD.down + CARD.height);
   points.slice(1).forEach((point, position) => {
@@ -148,11 +177,7 @@ function drawLine(svg, { from, to, points }) {
   const top = end.row * CARD.down;
   path += 'M' + (middle(end.x) - 5) + ' ' + (top - 7) + 'L' + middle(end.x) + ' ' + (top - 1) +
     'L' + (middle(end.x) + 5) + ' ' + (top - 7);
-  const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  line.setAttribute('d', path);
-  line.dataset.from = from;
-  line.dataset.to = to;
-  svg.append(line);
+  addPath(svg, { from, to }, path, isBranch ? 'branch' : '');
 }
 
 function drawSection({ title, hint, cards, layout }) {
@@ -169,12 +194,14 @@ function drawSection({ title, hint, cards, layout }) {
   const height = (layout.rows - 1) * CARD.down + CARD.height;
   graph.style.width = width + 'px';
   graph.style.height = height + 'px';
+  graph.classList.toggle('looped', layout.loops.length > 0);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('width', width);
   svg.setAttribute('height', height);
   svg.setAttribute('aria-hidden', 'true');
   graph.append(svg);
   layout.lines.forEach((line) => drawLine(svg, line));
+  layout.loops.forEach((loop) => drawLoop(svg, loop));
   const places = new Map(layout.cards.map((place) => [place.path, place]));
   cards.forEach((card) => {
     const { x, row } = places.get(card.path);
@@ -184,23 +211,27 @@ function drawSection({ title, hint, cards, layout }) {
   });
 }
 
-function mark({ current, undecided }) {
-  const unknown = new Set(undecided);
+function mark({ current, undecided, possible, excluded }) {
+  const notes = new Map([
+    ...undecided.map((path) => [path, ['undecided', unsure]]),
+    ...possible.map((path) => [path, ['possible', maybe]]),
+    ...excluded.map((path) => [path, ['excluded', other]]),
+  ]);
   sections.querySelectorAll('.card').forEach((card) => {
     const { path } = card.dataset;
     const isCurrent = path === current;
-    const isUndecided = unknown.has(path);
-    card.classList.toggle('current', isCurrent);
-    card.classList.toggle('undecided', isUndecided);
-    card.classList.toggle('marked', isCurrent || isUndecided);
+    const [state, words] = isCurrent ? ['current', open] : notes.get(path) || ['', ''];
+    ['current', 'undecided', 'possible', 'excluded'].forEach((name) =>
+      card.classList.toggle(name, name === state));
+    card.classList.toggle('marked', !!state);
     if (isCurrent) {
       card.setAttribute('aria-current', 'true');
     } else {
       card.removeAttribute('aria-current');
     }
     const note = card.querySelector('.mark');
-    note.hidden = !isCurrent && !isUndecided;
-    note.textContent = isCurrent ? open : isUndecided ? unsure : '';
+    note.hidden = !state;
+    note.textContent = words;
   });
   sections.querySelectorAll('.graph path').forEach((line) => line.classList.toggle('near',
     !!current && (line.dataset.from === current || line.dataset.to === current)));
@@ -283,6 +314,8 @@ export function renderTimelinePage(nonce: string): string {
     `<style nonce="${nonce}">${STYLE}</style></head>` +
     `<body data-all="${escapeHtml(l10n.t('All'))}" ` +
     `data-open="${escapeHtml(l10n.t('Open event'))}" ` +
+    `data-maybe="${escapeHtml(l10n.t('May happen'))}" ` +
+    `data-other="${escapeHtml(l10n.t('Does not happen'))}" ` +
     `data-unsure="${escapeHtml(l10n.t('Order not decided'))}"><div id="bar">` +
     filter('character', l10n.t('Character')) + filter('storyline', l10n.t('Storyline')) +
     '<p id="summary" role="status"></p></div>' +

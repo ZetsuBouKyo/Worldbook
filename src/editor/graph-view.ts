@@ -3,25 +3,32 @@ import { relative } from 'node:path';
 import * as vscode from 'vscode';
 import { describeNumbers } from '../context/number-text';
 import { describeRelation } from '../context/relation-text';
-import { getKind } from '../core/relation-kinds';
+import { getKind, isInCategory, listCategoryFilters } from '../core/relation-kinds';
+import type { CategoryFilter } from '../core/relation-kinds';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
+import { GROUP_TYPE, isMembership } from '../narrative/groups';
+import { createInheritance } from '../narrative/inherited';
 import { listCharacterNumbers } from '../narrative/numbers';
 import {
   buildRelationGraph, countTypes, isCharacterType, listCenterTypes,
 } from '../narrative/relation-graph';
 import type { BrokenCause, GraphLine, RelationGraph } from '../narrative/relation-graph';
-import { findRelationships, getNature } from '../narrative/relations';
-import type { RelationState } from '../narrative/relations';
+import { findEnds, getNature } from '../narrative/relation-state';
+import type { RelationState } from '../narrative/relation-state';
+import { findRelationships } from '../narrative/relations';
 import { createTimeline, listPositionTypes } from '../narrative/story-position';
 import type { Timeline } from '../narrative/story-position';
-import { describeRelationState } from './context-labels';
+import { describeCategory, describeRelationState } from './context-labels';
 import { getEntryLabel, getTypeLabel } from './entry-label';
 import { pickEntry } from './entry-picker';
 import { layOutGraph, measureLabel } from './graph-layout';
+import type { GraphArrangement } from './graph-layout';
 import { renderGraphPage } from './graph-page';
 import type { GraphContent, GraphDetails, GraphMode, GraphRow } from './graph-page';
 import type { LiveProjects } from './live-projects';
-import { describeNumberSource, describeTime } from './related-view';
+import {
+  describeInheritedNumbers, describeNumberSource, describeTime, getInheritedLabel,
+} from './related-view';
 
 interface Project {
   folder: vscode.WorkspaceFolder;
@@ -50,10 +57,11 @@ const MAX_LABEL = 150;
 const MAX_PLACES = 50;
 
 /** From the most to the least certain. */
-const RANKS: readonly RelationState['state'][] = ['active', 'undecided', 'later', 'ended'];
+const RANKS: readonly RelationState['state'][] =
+  ['active', 'undecided', 'later', 'possible', 'ended', 'excluded'];
 
-const getRank = ({ relations }: GraphLine) =>
-  Math.min(...relations.map(({ state }) => state ? RANKS.indexOf(state.state) : 0));
+const getRank = ({ relations, inner }: GraphLine) =>
+  Math.min(...[...relations, ...inner].map(({ state }) => state ? RANKS.indexOf(state.state) : 0));
 
 /** Says in words what the kind of line shows, for all but the usual state. */
 function describeMark(state: RelationState | undefined): string {
@@ -61,12 +69,19 @@ function describeMark(state: RelationState | undefined): string {
     ? '' : state.endsHere ? vscode.l10n.t('Ends here') : describeRelationState(state);
 }
 
-function describeKinds({ relations }: GraphLine): string {
+/** Relations of members who are hidden behind a folded group. */
+const describeInner = (count: number) => count === 1
+  ? vscode.l10n.t('1 relation inside') : vscode.l10n.t('{0} relations inside', count);
+
+function describeKinds({ relations, inner }: GraphLine): string {
   const { l10n } = vscode;
-  return [...new Set(relations.map(({ entry, state }) => {
-    const [name, mark] = [getKind(entry) ?? getEntryLabel(entry), describeMark(state)];
-    return mark ? l10n.t('{0} ({1})', name, mark) : name;
-  }))].join(l10n.t(', '));
+  return [...new Set([
+    ...relations.map(({ entry, state }) => {
+      const [name, mark] = [getKind(entry) ?? getEntryLabel(entry), describeMark(state)];
+      return mark ? l10n.t('{0} ({1})', name, mark) : name;
+    }),
+    ...(inner.length ? [describeInner(inner.length)] : []),
+  ])].join(l10n.t(', '));
 }
 
 function describeLine(line: GraphLine): string {
@@ -79,9 +94,10 @@ function describeLine(line: GraphLine): string {
 /** The best text first. Without room for it, the number of relations tells that there are more. */
 function listLabels(line: GraphLine): string[] {
   const { l10n } = vscode;
-  const { length } = line.relations;
+  const all = [...line.relations, ...line.inner];
+  const { length } = all;
   const kinds = describeKinds(line);
-  const mark = describeMark(line.relations.find(({ state }) =>
+  const mark = describeMark(all.find(({ state }) =>
     state && RANKS.indexOf(state.state) === getRank(line))?.state);
   const count = length === 1 ? l10n.t('1 relation') : l10n.t('{0} relations', length);
   return [
@@ -102,7 +118,7 @@ function describeCause(cause: BrokenCause): string {
 
 /** Everything between two ends, including what the graph hides at the story position. */
 function describePair(
-  index: ProjectIndex, { ends: [first, second], key }: GraphLine, getTime?: Timeline,
+  index: ProjectIndex, { ends: [first, second], key, inner }: GraphLine, getTime?: Timeline,
 ): GraphDetails {
   const { env, l10n } = vscode;
   const [a, b] = [getEntryLabel(first), getEntryLabel(second)];
@@ -126,16 +142,56 @@ function describePair(
         l10n.t(', ') + describeNumbers([item], env.language),
       note: describeNumberSource(item),
     }));
-  return { title: a + ' – ' + b, line: key, rows: [...relations, ...numbers] };
+  // Relations of hidden members name who they are about.
+  const hidden = inner.flatMap(({ entry, state }): GraphRow[] => {
+    const ends = findEnds(index, entry);
+    return ends ? [{
+      path: entry.path,
+      text: describeRelation(ends.from.map(getEntryLabel).join(', '),
+        ends.to.map(getEntryLabel).join(', '), getNature(index, entry), undefined, env.language),
+      note: [l10n.t('Inside the group'), describeMark(state), getEntryLabel(entry)]
+        .filter(Boolean).join(' · '),
+    }] : [];
+  });
+  return { title: a + ' – ' + b, line: key, rows: [...relations, ...hidden, ...numbers] };
 }
 
+/** The lines of a card, and what no line shows: its groups, and what it takes over from them. */
 function describeCharacter(
-  entry: IndexedEntry, lines: readonly GraphLine[], canCenter: boolean,
+  index: ProjectIndex, entry: IndexedEntry, lines: readonly GraphLine[], canCenter: boolean,
+  category: CategoryFilter | undefined, getTime?: Timeline,
 ): GraphDetails {
+  const { env, l10n } = vscode;
+  const name = getEntryLabel(entry);
+  const memberships = findRelationships(index, entry)
+    .filter((item) => item.isOutgoing && isMembership(index, item.entry)).map((item): GraphRow => ({
+      path: item.entry.path,
+      text: describeRelation(name, item.others.map(getEntryLabel).join(', '),
+        getNature(index, item.entry), undefined, env.language),
+      note: [...describeTime(item, index, getTime), getEntryLabel(item.entry)].join(' · '),
+    }));
+  const inherited = createInheritance(index, { getTime }).findInherited(entry)
+    .filter((item) => isInCategory(index.config, item.entry, category)).map((item): GraphRow => {
+      const nature = { ...getNature(index, item.entry), isMutual: item.isMutual ?? false };
+      const other = getInheritedLabel(item);
+      const numbers = describeInheritedNumbers(index, item, getTime);
+      return {
+        path: item.entry.path,
+        text: describeRelation(item.isOutgoing ? name : other, item.isOutgoing ? other : name,
+          nature, undefined, env.language) + (numbers && l10n.t(', ') + numbers),
+        note: [
+          l10n.t('through {0}', getEntryLabel(item.group)), ...describeTime(item, index, getTime),
+          getEntryLabel(item.entry),
+        ].join(' · '),
+      };
+    });
   return {
-    title: getEntryLabel(entry), path: entry.path, ...(canCenter ? { canCenter } : {}),
-    rows: lines.filter(({ ends }) => ends.includes(entry))
-      .map((line) => ({ line: line.key, text: describeLine(line), note: '' })),
+    title: name, path: entry.path, ...(canCenter ? { canCenter } : {}),
+    rows: [
+      ...lines.filter(({ ends }) => ends.includes(entry))
+        .map((line) => ({ line: line.key, text: describeLine(line), note: '' })),
+      ...memberships, ...inherited,
+    ],
   };
 }
 
@@ -163,7 +219,7 @@ function describeSummary(
       ? [l10n.t('The graph is limited so that it stays readable. Choose a middle to see the others.')]
       : []),
     ...(hiddenCount
-      ? [l10n.t('Hidden because they ended or have not started: {0}', hiddenCount)] : []),
+      ? [l10n.t('Hidden because they do not hold at the story position: {0}', hiddenCount)] : []),
     ...(unrelatedCount ? [l10n.t('Characters without a line: {0}', unrelatedCount)] : []),
   ];
 }
@@ -187,6 +243,11 @@ export class GraphView {
   private isHeld = false;
   private isWide = false;
   private showsAll = false;
+  private hasFrames = false;
+  private arrangement: GraphArrangement = 'rings';
+  private category?: CategoryFilter;
+  /** Paths of the groups that the author folded. */
+  private folded = new Set<string>();
   private selection: GraphSelection = {};
   /** Says why a choice was dropped, until the next choice. */
   private message = '';
@@ -263,10 +324,34 @@ export class GraphView {
   }
 
   async setOptions(
-    { isWide = this.isWide, showsAll = this.showsAll }: { isWide?: boolean; showsAll?: boolean },
+    {
+      isWide = this.isWide, showsAll = this.showsAll, hasFrames = this.hasFrames,
+      arrangement = this.arrangement,
+    }: {
+      isWide?: boolean; showsAll?: boolean; hasFrames?: boolean; arrangement?: GraphArrangement;
+    },
   ): Promise<GraphContent | undefined> {
+    this.arrangement = arrangement;
     this.isWide = isWide;
     this.showsAll = showsAll;
+    this.hasFrames = hasFrames;
+    return this.change();
+  }
+
+  /** Only draws relations of one category, or all of them again. */
+  async setCategory(category?: string): Promise<GraphContent | undefined> {
+    const index = this.folder && await this.projects.current(this.folder);
+    this.category = index && listCategoryFilters(index.config).find((name) => name === category);
+    return this.change();
+  }
+
+  /** Hides the members of a group behind a single card, or shows them again. */
+  async fold(path: string, isFolded: boolean): Promise<GraphContent | undefined> {
+    if (isFolded) {
+      this.folded.add(path);
+    } else {
+      this.folded.delete(path);
+    }
     return this.change();
   }
 
@@ -281,7 +366,8 @@ export class GraphView {
     const { folder, content } = this;
     const index = folder && await this.projects.current(folder);
     const entry = index?.entries.find((item) => item.path === path);
-    const isShown = [...content?.cards ?? [], ...content?.broken ?? [], ...content?.details?.rows ?? []]
+    const isShown = [...content?.cards ?? [], ...content?.frames ?? [], ...content?.broken ?? [],
+      ...content?.details?.rows ?? []]
       .some((item) => item.path === path);
     if (!folder || !entry || !isShown) {
       return;
@@ -308,6 +394,7 @@ export class GraphView {
       // Choices belong to one project.
       [this.chosen, this.followed, this.position] = [undefined, undefined, undefined];
       [this.places, this.placeAt, this.isHeld] = [[], -1, false];
+      this.folded.clear();
       this.mode = this.mode === 'entry' ? 'follow' : this.mode;
       this.folder = project.folder;
     }
@@ -396,8 +483,10 @@ export class GraphView {
     const { l10n } = vscode;
     const empty: GraphContent = {
       notice: '', summary: '', message: '', mode: this.mode, center: '', position: '',
-      canGoBack: false, canGoForward: false, hasPositions: false, isWide: this.isWide, showsAll: this.showsAll, middle: '', current: '',
-      cards: [], lines: [], broken: [],
+      canGoBack: false, canGoForward: false, hasPositions: false, isWide: this.isWide,
+      showsAll: this.showsAll, middle: '', current: '', canFrame: false, hasFrames: this.hasFrames,
+      arrangement: this.arrangement, categories: [], category: '',
+      cards: [], frames: [], lines: [], broken: [],
     };
     if (!project) {
       return { ...empty, notice: l10n.t('Open a file of a Worldbook project to see its relationships.') };
@@ -417,6 +506,9 @@ export class GraphView {
       this.followed = { id: own.id, path: own.path };
     }
 
+    const filters = listCategoryFilters(index.config);
+    // A category that nothing uses any more would hide everything without a way back.
+    this.category = filters.find((name) => name === this.category);
     const positionTypes = listPositionTypes(index);
     const place = this.find(index, this.position, positionTypes);
     if (this.position && !place) {
@@ -435,6 +527,8 @@ export class GraphView {
     }
     const common: GraphContent = {
       ...empty, mode: this.mode, message: this.message, hasPositions: positionTypes.length > 0,
+      categories: filters.map((name) => ({ name, label: describeCategory(name) })),
+      category: this.category ?? '',
       canGoBack: this.findStep(index, -1) !== undefined,
       canGoForward: this.findStep(index, 1) !== undefined,
       position: typeof place === 'object' ? getEntryLabel(place) : '',
@@ -450,12 +544,20 @@ export class GraphView {
     const getTime = place && createTimeline(index, place);
     const graph = buildRelationGraph(index, {
       ...(middle ? { center: middle } : {}), ...(getTime ? { getTime } : {}),
-      isWide: this.isWide, showsAll: this.showsAll,
+      isWide: this.isWide, showsAll: this.showsAll, hasFrames: this.hasFrames, folded: this.folded,
+      ...(this.category ? { category: this.category } : {}),
     });
-    const { hub, groups } = graph;
-    const characters = groups.flatMap((group) => group.characters.map(({ entry }) => entry));
+    const { hub, hubFoldedCount, groups } = graph;
+    const items = groups.flatMap((group) => group.characters);
+    const characters = items.map(({ entry }) => entry);
+    const frames = groups.flatMap((group) => group.frames);
     const lines = groups.flatMap((group) => group.lines);
-    const shown = [...(hub ? [hub] : []), ...characters];
+    const isFrame = new Set(frames.map(({ entry }) => entry));
+    const cards = [
+      ...(hub && !isFrame.has(hub) ? [{ entry: hub, tags: [], foldedCount: hubFoldedCount }] : []),
+      ...items,
+    ];
+    const shown = [...cards, ...frames].map(({ entry }) => entry);
     const byKey = new Map(lines.map((line) => [line.key, line]));
     const isEmpty = !shown.length;
     return {
@@ -464,20 +566,32 @@ export class GraphView {
       summary: describeSummary(index, graph, characters, lines.length).join(' · '),
       middle: middle?.path ?? '',
       current: shown.some((entry) => entry.path === path) ? path! : '',
-      cards: shown.map((entry) => ({
-        path: entry.path, label: getEntryLabel(entry),
-        ...(entry === hub || !isCharacterType(index, entry.type)
-          ? { type: getTypeLabel(entry, index) ?? '' } : {}),
+      canFrame: this.mode === 'project' && index.entries.some(({ type }) => type === GROUP_TYPE),
+      cards: cards.map(({ entry, tags, foldedCount }) => {
+        const words = [
+          ...tags.map(getEntryLabel), ...(foldedCount ? [describeInner(foldedCount)] : [])];
+        return {
+          path: entry.path, label: getEntryLabel(entry),
+          ...(entry === hub || !isCharacterType(index, entry.type)
+            ? { type: getTypeLabel(entry, index) ?? '' } : {}),
+          ...(words.length ? { tag: words.join(l10n.t(', ')) } : {}),
+          ...(foldedCount === undefined ? {} : { isFolded: true as const }),
+        };
+      }),
+      frames: frames.map(({ entry, omittedCount }) => ({
+        path: entry.path, label: getEntryLabel(entry), type: getTypeLabel(entry, index) ?? '',
+        note: omittedCount ? l10n.t('{0} more not drawn', omittedCount) : '',
       })),
       lines: lines.map((line) => ({
         key: line.key, text: describeLine(line), ends: line.ends.map((entry) => entry.path),
-        style: (['solid', 'dashed', 'faint', 'faint'] as const)[getRank(line)]!,
-        toFirst: line.toFirst, toSecond: line.toSecond,
+        style: (['solid', 'dashed'] as const)[getRank(line)] ?? 'faint',
+        isInner: !line.relations.length, toFirst: line.toFirst, toSecond: line.toSecond,
       })),
       broken: graph.broken.map(({ entry, cause }) =>
         ({ path: entry.path, text: getEntryLabel(entry), note: describeCause(cause) })),
       ...(isEmpty ? {} : {
-        layout: layOutGraph(groups, (key) => listLabels(byKey.get(key)!), hub?.path),
+        layout: layOutGraph(groups, (key) => listLabels(byKey.get(key)!), hub?.path,
+          this.mode === 'project' ? this.arrangement : 'rings'),
       }),
       ...this.describeSelection(index, shown, byKey, middle, getTime),
     };
@@ -492,8 +606,8 @@ export class GraphView {
     return line
       ? { details: describePair(index, line, getTime) }
       : entry
-        ? { details: describeCharacter(entry, [...lines.values()],
-          entry !== middle || this.mode === 'follow') }
+        ? { details: describeCharacter(index, entry, [...lines.values()],
+          entry !== middle || this.mode === 'follow', this.category, getTime) }
         : {};
   }
 
@@ -567,6 +681,19 @@ export class GraphView {
         break;
       case 'all':
         await this.setOptions({ showsAll: value === true });
+        break;
+      case 'arrangement':
+        await this.setOptions({ arrangement: text === 'force' ? 'force' : 'rings' });
+        break;
+      case 'category':
+        await this.setCategory(text);
+        break;
+      case 'frames':
+        await this.setOptions({ hasFrames: value === true });
+        break;
+      case 'fold':
+      case 'unfold':
+        await this.fold(text, action === 'fold');
         break;
       case 'card':
         await this.select({ path: text });

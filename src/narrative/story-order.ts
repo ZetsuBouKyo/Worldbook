@@ -1,78 +1,79 @@
-import type { SourcePosition } from '../core/entry-parser';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
-
-/** The author's statement that one entry comes after another, or belongs to it. */
-export interface OrderLink extends SourcePosition {
-  /** The later entry or the member, which holds the statement. */
-  from: IndexedEntry;
-  field: string;
-  to: IndexedEntry;
-}
+import { StoryBranches } from './branches';
+import { findCircles, follow, linkEntries } from './entry-graph';
+import type { EntryGraph, OrderLink } from './entry-graph';
+import { openLoops } from './loops';
+import type { OpenedLoops } from './loops';
 
 export interface StoryOrder {
   /** Nearest first. */
   earlier: IndexedEntry[];
   later: IndexedEntry[];
+  /** What only happens later in some of the lines into which the story still divides. */
+  possible: IndexedEntry[];
+  /** What never happens together with this entry. */
+  excluded: IndexedEntry[];
   /** Entries of the same type that nothing compares with this one. */
   undecided: IndexedEntry[];
 }
 
-/** Files and not IDs identify entries here, because several files can share an ID. */
-export interface EntryGraph {
-  /** Links by the entry that holds the statement. */
-  before: ReadonlyMap<string, readonly OrderLink[]>;
-  /** Links by the entry to which they lead. */
-  after: ReadonlyMap<string, readonly OrderLink[]>;
+interface Story extends Pick<OpenedLoops, 'skipped' | 'unused'> {
+  graph: EntryGraph;
+  /** Missing when the story never divides. */
+  branches?: StoryBranches;
 }
 
-const cache = new WeakMap<ProjectIndex, EntryGraph>();
+const cache = new WeakMap<ProjectIndex, Story>();
 const levels = new WeakMap<EntryGraph, ReadonlyMap<string, number>>();
 
-function push<T>(map: Map<string, T[]>, key: string, value: T): void {
-  const values = map.get(key);
-  if (values) {
-    values.push(value);
-  } else {
-    map.set(key, [value]);
-  }
-}
-
-export function linkEntries(links: readonly OrderLink[]): EntryGraph {
-  const before = new Map<string, OrderLink[]>();
-  const after = new Map<string, OrderLink[]>();
-  for (const link of links) {
-    push(before, link.from.path, link);
-    push(after, link.to.path, link);
-  }
-  return { before, after };
-}
-
-function getGraph(index: ProjectIndex): EntryGraph {
+function getStory(index: ProjectIndex): Story {
   const known = cache.get(index);
   if (known) {
     return known;
   }
-  const fields = new Map(index.config.types.map(({ key, references }) =>
-    [key, new Set(references.filter((item) => item.isStoryOrder).map(({ field }) => field))]));
-  const links: OrderLink[] = [];
+  const fields = new Map(index.config.types.map(({ key, references }) => [key, new Map(references
+    .filter((item) => item.isStoryOrder || item.isExclusive).map((item) => [item.field, item]))]));
+  const written: OrderLink[] = [];
   for (const from of index.entries) {
     for (const { field, target, values } of from.references) {
-      if (!fields.get(from.type ?? '')?.has(field)) {
+      const settings = fields.get(from.type ?? '')?.get(field);
+      if (!settings) {
         continue;
       }
       for (const { id, line, column } of values) {
         for (const to of resolveId(index, { id, target })) {
           if (to.type === from.type) {
-            links.push({ from, field, to, line, column });
+            // The entry where the story divides comes before all that it lists.
+            written.push(settings.isExclusive
+              ? { from: to, field, to: from, line, column, holder: from, isBranch: true }
+              : { from, field, to, line, column });
           }
         }
       }
     }
   }
+  const { links, skipped, unused } =
+    openLoops(written, index.entries.filter(({ loopStart }) => loopStart));
   const graph = linkEntries(links);
-  cache.set(index, graph);
-  return graph;
+  const story: Story = {
+    graph, skipped, unused, ...(links.some(({ isBranch }) => isBranch)
+      ? { branches: new StoryBranches(graph, getLevels(graph)) } : {}),
+  };
+  cache.set(index, story);
+  return story;
+}
+
+const getGraph = (index: ProjectIndex) => getStory(index).graph;
+
+/** The links that lead from inside a loop back to its marked start. */
+export function listSkippedLinks(index: ProjectIndex): readonly OrderLink[] {
+  return getStory(index).skipped;
+}
+
+/** Entries that the author marked as the start of a loop, although none leads through them. */
+export function listUnusedLoopStarts(index: ProjectIndex): readonly IndexedEntry[] {
+  return getStory(index).unused;
 }
 
 export function hasStoryOrder(index: ProjectIndex, type: string | undefined): boolean {
@@ -80,33 +81,22 @@ export function hasStoryOrder(index: ProjectIndex, type: string | undefined): bo
     key === type && references.some(({ isStoryOrder }) => isStoryOrder));
 }
 
-function follow(
-  links: ReadonlyMap<string, readonly OrderLink[]>, start: IndexedEntry, end: 'from' | 'to',
-): Map<string, IndexedEntry> {
-  const found = new Map<string, IndexedEntry>();
-  const queue = [start];
-  for (let next = 0; next < queue.length; next++) {
-    for (const link of links.get(queue[next]!.path) ?? []) {
-      if (!found.has(link[end].path)) {
-        found.set(link[end].path, link[end]);
-        queue.push(link[end]);
-      }
-    }
-  }
-  return found;
-}
-
 /** Lists what certainly happens earlier or later, using only what the authors wrote down. */
 export function compareStoryOrder(
   index: ProjectIndex, entry: IndexedEntry,
 ): Omit<StoryOrder, 'undecided'> {
-  const { before, after } = getGraph(index);
-  const earlier = follow(before, entry, 'to');
-  const later = follow(after, entry, 'from');
+  const { graph: { before, after }, branches } = getStory(index);
+  const { earlier, later, possible, excluded } = branches?.compare(entry) ?? {
+    earlier: follow(before, entry, 'to'), later: follow(after, entry, 'from'),
+    possible: new Map<string, IndexedEntry>(), excluded: new Map<string, IndexedEntry>(),
+  };
   // Inside a circle an entry is both earlier and later, so nothing is certain about it.
   const isSure = (sure: ReadonlyMap<string, IndexedEntry>, other: typeof sure) =>
     [...sure.values()].filter(({ path }) => path !== entry.path && !other.has(path));
-  return { earlier: isSure(earlier, later), later: isSure(later, earlier) };
+  return {
+    earlier: isSure(earlier, new Map([...later, ...possible])), later: isSure(later, earlier),
+    possible: isSure(possible, earlier), excluded: [...excluded.values()],
+  };
 }
 
 /** Counts the longest way back from each entry. Entries that depend on a circle have no level. */
@@ -138,6 +128,8 @@ function getLevels(graph: EntryGraph): ReadonlyMap<string, number> {
 export interface OrderPlace {
   level: number;
   earlier: IndexedEntry[];
+  /** Those of them that list the entry as one of several of which only one happens. */
+  forks: IndexedEntry[];
 }
 
 /** Undefined when the entry is part of a circle or follows one, so that no place is reliable. */
@@ -147,7 +139,10 @@ export function getOrderPlace(index: ProjectIndex, entry: IndexedEntry): OrderPl
   const level = links ? getLevels(graph).get(entry.path) : 0;
   return level === undefined
     ? undefined
-    : { level, earlier: [...new Set((links ?? []).map(({ to }) => to))] };
+    : {
+        level, earlier: [...new Set((links ?? []).map(({ to }) => to))],
+        forks: (links ?? []).filter(({ isBranch }) => isBranch).map(({ to }) => to),
+      };
 }
 
 /** Whether an entry would have to happen before itself. */
@@ -184,87 +179,11 @@ export function isEarlier(index: ProjectIndex, first: IndexedEntry, second: Inde
 /** Compares an entry with all others of its type. */
 export function findStoryOrder(index: ProjectIndex, entry: IndexedEntry): StoryOrder {
   const result = compareStoryOrder(index, entry);
-  const compared = new Set([...result.earlier, ...result.later, entry]);
+  const compared = new Set([...Object.values(result).flat(), entry]);
   return {
     ...result,
     undecided: index.entries.filter((other) => other.type === entry.type && !compared.has(other)),
   };
-}
-
-/** Shortest way back to the start, if there is one. */
-function findCircle(
-  graph: EntryGraph, start: IndexedEntry, isDone: (path: string) => boolean,
-): OrderLink[] | undefined {
-  const cameBy = new Map<string, OrderLink | undefined>([[start.path, undefined]]);
-  const queue = [start.path];
-  for (let next = 0; next < queue.length; next++) {
-    for (const link of graph.before.get(queue[next]!) ?? []) {
-      const { path } = link.to;
-      if (path === start.path) {
-        const circle = [link];
-        for (let step = cameBy.get(link.from.path); step; step = cameBy.get(step.from.path)) {
-          circle.unshift(step);
-        }
-        return circle;
-      }
-      if (!cameBy.has(path) && !isDone(path)) {
-        cameBy.set(path, link);
-        queue.push(path);
-      }
-    }
-  }
-  return undefined;
-}
-
-/** Removes, one by one, the entries that lead nowhere in one direction. */
-function trim(
-  entries: readonly IndexedEntry[],
-  links: ReadonlyMap<string, readonly OrderLink[]>,
-  back: ReadonlyMap<string, readonly OrderLink[]>,
-  end: 'from' | 'to',
-): IndexedEntry[] {
-  const isIn = new Set(entries.map(({ path }) => path));
-  const start = end === 'to' ? 'from' : 'to';
-  const open = new Map(entries.map(({ path }) =>
-    [path, (links.get(path) ?? []).filter((link) => isIn.has(link[end].path)).length]));
-  const queue = entries.filter(({ path }) => !open.get(path)).map(({ path }) => path);
-  for (let next = 0; next < queue.length; next++) {
-    isIn.delete(queue[next]!);
-    for (const link of back.get(queue[next]!) ?? []) {
-      const { path } = link[start];
-      const count = open.get(path);
-      if (count) {
-        open.set(path, count - 1);
-        if (count === 1) {
-          queue.push(path);
-        }
-      }
-    }
-  }
-  return entries.filter(({ path }) => isIn.has(path));
-}
-
-/** Lists circles, in which every entry leads back to itself. */
-export function findCircles(
-  entries: readonly IndexedEntry[], graph: EntryGraph,
-): OrderLink[][] {
-  // What has no earlier or no later entry cannot be part of a circle, so a long and correct
-  // story costs a single pass.
-  const rest = trim(trim(entries, graph.before, graph.after, 'to'),
-    graph.after, graph.before, 'from');
-  const open = new Set(rest.map(({ path }) => path));
-  const circles: OrderLink[][] = [];
-  const done = new Set<string>();
-  for (const entry of rest) {
-    if (!done.has(entry.path)) {
-      const circle = findCircle(graph, entry, (path) => !open.has(path));
-      circle?.forEach(({ from }) => done.add(from.path));
-      if (circle) {
-        circles.push(circle);
-      }
-    }
-  }
-  return circles;
 }
 
 /** Lists circles, in which every entry would have to happen after itself. */

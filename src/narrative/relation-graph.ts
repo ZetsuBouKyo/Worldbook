@@ -2,11 +2,15 @@ import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
 import { acceptsType } from '../core/project-config';
 import { findDeclaredTargets } from '../core/related-entries';
-import { isRelationType } from '../core/relation-kinds';
+import { isInCategory, isRelationType } from '../core/relation-kinds';
+import type { CategoryFilter } from '../core/relation-kinds';
 import { isReadType } from '../core/story-fields';
-import { GROUP_FIELD, GROUP_TYPE, listMembers } from './groups';
-import { getNature, getRelationState } from './relations';
-import type { RelationState } from './relations';
+import {
+  GROUP_FIELD, GROUP_TYPE, isMembership, listGroups, listMembers, nestInGroups,
+} from './groups';
+import type { GroupScope, GroupTree } from './groups';
+import { getNature, getRelationState, isOutOfForce } from './relation-state';
+import type { RelationState } from './relation-state';
 import { findCast } from './scenes';
 import type { Timeline } from './story-position';
 
@@ -20,8 +24,14 @@ export interface GraphScope {
   /** Also shows who relates to the characters of the usual scope. */
   isWide?: boolean;
   getTime?: Timeline;
-  /** Shows relations that have ended or not begun at the story position. */
+  /** Shows relations that do not hold at the story position, such as those that have ended. */
   showsAll?: boolean;
+  /** Draws the groups of the whole project around their members. */
+  hasFrames?: boolean;
+  /** Paths of groups whose members are hidden behind a single card. */
+  folded?: ReadonlySet<string>;
+  /** Only draws relations whose kind has this category. */
+  category?: CategoryFilter;
 }
 
 export interface GraphRelation {
@@ -35,6 +45,8 @@ export interface GraphLine {
   key: string;
   ends: readonly [IndexedEntry, IndexedEntry];
   relations: GraphRelation[];
+  /** Relations of members that are hidden inside a folded group at one of the ends. */
+  inner: GraphRelation[];
   /** Whether a relation leads to the first or the second end. */
   toFirst: boolean;
   toSecond: boolean;
@@ -47,6 +59,21 @@ export interface GraphCharacter {
   distance: number;
   /** It belongs to the entry in the middle, which is no character. */
   isMember?: true;
+  /** The group around it. Missing when the graph draws none. */
+  frame?: IndexedEntry;
+  /** Its groups that are not drawn around it. */
+  tags: IndexedEntry[];
+  /** It is a group whose members are hidden, with this number of relations among them. */
+  foldedCount?: number;
+}
+
+/** A group that is drawn around its members. */
+export interface GraphFrame {
+  entry: IndexedEntry;
+  /** The next larger group. */
+  frame?: IndexedEntry;
+  /** Entries directly inside that the limits leave out. */
+  omittedCount: number;
 }
 
 /** Characters who are connected with each other, or with the same entry in the middle. */
@@ -54,6 +81,8 @@ export interface GraphGroup {
   /** Nearest first, then those with the most lines. */
   characters: GraphCharacter[];
   lines: GraphLine[];
+  /** Larger groups come before those inside. */
+  frames: GraphFrame[];
 }
 
 export type BrokenCause = 'empty' | 'missing' | 'repeated' | 'same';
@@ -67,9 +96,11 @@ export interface BrokenRelation {
 export interface RelationGraph {
   /**
    * Set when the middle is no character, such as a country. It is in none of the groups, but lines
-   * can lead to it when it has relations of its own.
+   * can lead to it when it has relations of its own. A group with members is a frame as well.
    */
   hub?: IndexedEntry;
+  /** Set when the hub is a folded group, like `foldedCount`. */
+  hubFoldedCount?: number;
   groups: GraphGroup[];
   broken: BrokenRelation[];
   /** What belongs to the scope, before the limits and without the hub. */
@@ -148,12 +179,16 @@ function readEnd(
   };
 }
 
-function readLinks(index: ProjectIndex): { links: Link[]; broken: (Link & BrokenRelation)[] } {
+function readLinks(
+  index: ProjectIndex, category?: CategoryFilter,
+): { links: Link[]; broken: (Link & BrokenRelation)[] } {
   const types = new Set(index.config.types.filter(isRelationType).map(({ key }) => key));
   const links: Link[] = [];
   const broken: (Link & BrokenRelation)[] = [];
   for (const entry of index.entries) {
-    if (!types.has(entry.type ?? '') || entry.status === 'deprecated') {
+    // Frames and tags show who belongs to a group, so these relations need no line.
+    if (!types.has(entry.type ?? '') || entry.status === 'deprecated' ||
+        !isInCategory(index.config, entry, category) || isMembership(index, entry)) {
       continue;
     }
     const [from, to] = [readEnd(index, entry, 'from'), readEnd(index, entry, 'to')];
@@ -169,18 +204,26 @@ function readLinks(index: ProjectIndex): { links: Link[]; broken: (Link & Broken
   return { links, broken };
 }
 
+/** `represent` names the entry that is drawn instead, when an end is inside a folded group. */
 function joinLinks(
   index: ProjectIndex, links: readonly (Link & { state?: RelationState })[],
+  represent = (entry: IndexedEntry) => entry,
 ): GraphLine[] {
   const lines = new Map<string, GraphLine>();
   for (const { entry, from, to, state } of links) {
     const { isMutual } = getNature(index, entry);
-    for (const [start, end] of from.flatMap((a) => to.map((b) => [a, b] as const))) {
+    for (const [first, second] of from.flatMap((a) => to.map((b) => [a, b] as const))) {
+      const [start, end] = [represent(first), represent(second)];
+      if (start === end) {
+        continue;
+      }
       const ends = start.path < end.path ? [start, end] as const : [end, start] as const;
       const key = JSON.stringify(ends.map(({ path }) => path));
-      const line = lines.get(key) ?? { key, ends, relations: [], toFirst: false, toSecond: false };
+      const line = lines.get(key) ??
+        { key, ends, relations: [], inner: [], toFirst: false, toSecond: false };
       lines.set(key, line);
-      line.relations.push({ entry, ...(state ? { state } : {}) });
+      (start === first && end === second ? line.relations : line.inner)
+        .push({ entry, ...(state ? { state } : {}) });
       line.toFirst ||= isMutual || end === ends[0];
       line.toSecond ||= isMutual || end === ends[1];
     }
@@ -189,6 +232,8 @@ function joinLinks(
 }
 
 type Neighbors = ReadonlyMap<IndexedEntry, readonly IndexedEntry[]>;
+
+const countRelations = ({ relations, inner }: GraphLine) => relations.length + inner.length;
 
 function mapNeighbors(lines: readonly GraphLine[]): Neighbors {
   const neighbors = new Map<IndexedEntry, IndexedEntry[]>();
@@ -222,17 +267,20 @@ function spread(distances: Map<IndexedEntry, number>, neighbors: Neighbors, limi
 /** Everyone whom declared fields link with an entry, whichever side names the other. */
 function findMembers(
   index: ProjectIndex, center: IndexedEntry, canShow: (entry: IndexedEntry) => boolean,
+  scope: GroupScope,
 ): Set<IndexedEntry> {
   const isGroup = center.type === GROUP_TYPE;
   // A group belongs to those that it names in this field, and not the other way round.
   const named = findDeclaredTargets(index, center)
     .filter(({ field }) => !(isGroup && field === GROUP_FIELD)).map(({ entry }) => entry);
+  // Whether someone belongs to a group can change, which the groups themselves know.
   const naming = index.entries.filter((entry) => canShow(entry) &&
-    entry.references.some(({ target, also, values }) => values.some(({ id }) =>
-      id === center.id && resolveId(index, { id, target, also }).includes(center))));
+    entry.references.some(({ field, target, also, values }) => !(isGroup && field === GROUP_FIELD) &&
+      values.some(({ id }) =>
+        id === center.id && resolveId(index, { id, target, also }).includes(center))));
   return new Set([
     ...(center.story ? findCast(index, center) : []), ...named, ...naming,
-    ...(isGroup ? listMembers(index, center).map(({ entry }) => entry) : []),
+    ...(isGroup ? listMembers(index, center, scope).map(({ entry }) => entry) : []),
   ].filter((entry) => entry !== center && canShow(entry)));
 }
 
@@ -245,35 +293,98 @@ export function countTypes(entries: readonly IndexedEntry[]): Map<string, number
   return counts;
 }
 
+/** Puts everyone who has a line into groups. Groups with a single character are left out. */
+function nestProject(
+  index: ProjectIndex, related: readonly IndexedEntry[],
+  isCharacter: (entry: IndexedEntry) => boolean, scope: GroupScope,
+): GroupTree {
+  const all = new Set(related);
+  // The set grows while it is read, so this also finds the groups of groups.
+  for (const entry of all) {
+    listGroups(index, entry, scope).forEach((group) => all.add(group));
+  }
+  const tree: GroupTree = new Map();
+  nestInGroups(index, [...all], tree, () => true, scope);
+  const counts = new Map<IndexedEntry, number>();
+  for (const entry of related.filter(isCharacter)) {
+    for (let group = tree.get(entry); group; group = tree.get(group)) {
+      counts.set(group, (counts.get(group) ?? 0) + 1);
+    }
+  }
+  // With fewer members, the tag on the card says the same.
+  const isDrawn = (group: IndexedEntry) => (counts.get(group) ?? 0) > 1;
+  const isRelated = new Set(related);
+  const result: GroupTree = new Map();
+  for (const entry of tree.keys()) {
+    let group = tree.get(entry);
+    while (group && !isDrawn(group)) {
+      group = tree.get(group);
+    }
+    if (group && (isRelated.has(entry) || isDrawn(entry))) {
+      result.set(entry, group);
+    }
+  }
+  return result;
+}
+
 /** Collects what to draw. It never changes the order of equal characters, so graphs stay alike. */
 export function buildRelationGraph(
-  index: ProjectIndex, { center, isWide, getTime, showsAll }: GraphScope = {},
+  index: ProjectIndex,
+  { center, isWide, getTime, showsAll, hasFrames, folded = new Set(), category }: GraphScope = {},
 ): RelationGraph {
+  const scope: GroupScope = { getTime };
   const { characters: characterTypes, others } = listEndTypes(index);
-  const { links, broken } = readLinks(index);
+  const { links, broken } = readLinks(index, category);
   const timed = links.map((link) => {
     const state = getTime && getRelationState(index, link.entry, getTime);
     return { ...link, ...(state ? { state } : {}) };
   });
   const isHidden = ({ state }: { state?: RelationState }) =>
-    !showsAll && (state?.state === 'ended' || state?.state === 'later');
-  const all = joinLinks(index, timed.filter((link) => !isHidden(link)));
-  const neighbors = mapNeighbors(all);
+    !showsAll && state !== undefined && isOutOfForce(state);
+  const visible = timed.filter((link) => !isHidden(link));
+  const neighbors = mapNeighbors(joinLinks(index, visible));
   const places = new Map(index.entries.map((entry, place) => [entry, place]));
   const countLines = (entry: IndexedEntry) => neighbors.get(entry)?.length ?? 0;
   const isCharacter = (entry: IndexedEntry) => characterTypes.has(entry.type ?? '');
   // Organizations and the like only matter here when a relation leads to them.
   const canShow = (entry: IndexedEntry) =>
     isCharacter(entry) || others.has(entry.type ?? '') && neighbors.has(entry);
-  const sort = (distances: ReadonlyMap<IndexedEntry, number>): GraphCharacter[] =>
-    [...distances].map(([entry, distance]) => ({ entry, distance })).sort((a, b) =>
-      a.distance - b.distance || countLines(b.entry) - countLines(a.entry) ||
-      places.get(a.entry)! - places.get(b.entry)!);
-
-  const clusters: GraphCharacter[][] = [];
   const hub = center && !isCharacter(center) ? center : undefined;
+  /** From everyone inside a frame to the group that is drawn around them. */
+  let tree: GroupTree = new Map();
+  if (hub?.type === GROUP_TYPE) {
+    const members = listMembers(index, hub, scope)
+      .filter(({ entry }) => isCharacter(entry) || entry.type === GROUP_TYPE);
+    tree = new Map(members.map(({ entry, via = hub }) => [entry, via]));
+    const isInside = new Set([hub, ...tree.keys()]);
+    nestInGroups(
+      index, members.map(({ entry }) => entry), tree, (group) => isInside.has(group), scope);
+  } else if (!center && hasFrames) {
+    tree = nestProject(index, [...neighbors.keys()], isCharacter, scope);
+  }
+  const frames = new Set(tree.values());
+  /** The outermost folded group around an entry, or the entry itself. */
+  const represent = (entry: IndexedEntry) => {
+    let result = entry;
+    for (let step: IndexedEntry | undefined = entry; step; step = tree.get(step)) {
+      result = frames.has(step) && folded.has(step.path) ? step : result;
+    }
+    return result;
+  };
+  const isFrame = (entry: IndexedEntry) => frames.has(entry) && !folded.has(entry.path);
+  const all = joinLinks(index, visible, represent);
+  // Members come before others in the same distance, so that the limits never empty the frame.
+  const isOutside = (entry: IndexedEntry) =>
+    Number(hub !== undefined && tree.size > 0 && !tree.has(entry));
+  const sort = (distances: ReadonlyMap<IndexedEntry, number>) =>
+    [...distances].map(([entry, distance]) => ({ entry, distance })).sort((a, b) =>
+      a.distance - b.distance || isOutside(a.entry) - isOutside(b.entry) ||
+      countLines(b.entry) - countLines(a.entry) || places.get(a.entry)! - places.get(b.entry)!);
+
+  const clusters: Omit<GraphCharacter, 'tags'>[][] = [];
   if (center) {
-    const members = hub ? findMembers(index, hub, canShow) : new Set<IndexedEntry>();
+    const members = hub ? new Set([...tree.keys(), ...findMembers(index, hub, canShow, scope)])
+      : new Set<IndexedEntry>();
     const distances = new Map<IndexedEntry, number>([
       [center, 0], ...[...members].map((entry) => [entry, 1] as const)]);
     spread(distances, neighbors, isWide ? 2 : 1);
@@ -281,14 +392,20 @@ export function buildRelationGraph(
       distances.delete(hub);
     }
     clusters.push(sort(distances).map((item) =>
-      members.has(item.entry) ? { ...item, isMember: true } : item));
+      members.has(item.entry) && !tree.has(item.entry) ? { ...item, isMember: true } : item));
   } else {
     const done = new Set<IndexedEntry>();
+    // Members of the same frame stay together, also when no relation connects them.
+    const connected = new Map([...neighbors].map(([entry, others]) => [entry, [...others]]));
+    tree.forEach((group, entry) => {
+      connected.set(group, [...(connected.get(group) ?? []), entry]);
+      connected.set(entry, [...(connected.get(entry) ?? []), group]);
+    });
     // The one with the most lines comes first and becomes the middle of its group.
     for (const { entry } of sort(new Map([...neighbors.keys()].map((entry) => [entry, 0])))) {
       if (!done.has(entry)) {
         const distances = new Map([[entry, 0]]);
-        spread(distances, neighbors, Infinity);
+        spread(distances, connected, Infinity);
         distances.forEach((_, other) => done.add(other));
         clusters.push(sort(distances));
       }
@@ -296,15 +413,47 @@ export function buildRelationGraph(
     clusters.sort((a, b) => b.length - a.length);
   }
 
-  const everyone = clusters.flat().map(({ entry }) => entry);
-  const inScope = new Set([...(hub ? [hub] : []), ...everyone]);
+  const inScope = new Set([
+    ...(hub ? [hub] : []), ...clusters.flat().map(({ entry }) => entry)]);
+  // Frames are no cards, and those behind a folded group are not drawn at all.
+  const cards = clusters.map((items) =>
+    items.filter(({ entry }) => !isFrame(entry) && represent(entry) === entry));
+  const everyone = cards.flat().map(({ entry }) => entry);
   const touchesScope = ({ from, to }: Link) =>
     !center || [...from, ...to].some((entry) => inScope.has(entry));
-  const kept = clusters.flat().slice(0, MAX_CHARACTERS);
+  const kept = cards.flat().slice(0, MAX_CHARACTERS);
+  /** Frames around at least one card. */
+  const drawnFrames = new Set<IndexedEntry>();
+  for (const { entry } of kept) {
+    for (let group = tree.get(entry); group; group = tree.get(group)) {
+      drawnFrames.add(group);
+    }
+  }
   const distances = new Map([
     ...(hub ? [[hub, 0] as const] : []),
-    ...kept.map(({ entry, distance }) => [entry, distance] as const),
+    ...clusters.flat().filter(({ entry }) => drawnFrames.has(entry)).concat(kept)
+      .map(({ entry, distance }) => [entry, distance] as const),
   ]);
+  const omitted = new Map<IndexedEntry, number>();
+  for (const entry of tree.size ? everyone.filter((item) => !distances.has(item)) : []) {
+    let group = tree.get(entry);
+    while (group && !drawnFrames.has(group)) {
+      group = tree.get(group);
+    }
+    if (group) {
+      omitted.set(group, (omitted.get(group) ?? 0) + 1);
+    }
+  }
+  // Ends that are hidden behind a folded group count for it, not lines to someone out of scope.
+  const foldedCounts = new Map<IndexedEntry, Set<IndexedEntry>>();
+  for (const { entry, from, to } of folded.size ? visible : []) {
+    for (const end of [...from, ...to].every((item) => inScope.has(item)) ? [...from, ...to] : []) {
+      const group = represent(end);
+      if (group !== end) {
+        foldedCounts.set(group, (foldedCounts.get(group) ?? new Set()).add(entry));
+      }
+    }
+  }
   const scoped = all.filter(({ ends }) => ends.every((entry) => inScope.has(entry)));
   // First one line toward the middle for each character, so that nobody seems unconnected.
   const isReached = new Set<IndexedEntry>();
@@ -314,7 +463,7 @@ export function buildRelationGraph(
       return { line, near: Math.min(a, b), far: Math.max(a, b), outer: line.ends[a > b ? 0 : 1] };
     })
     .sort((a, b) => a.near + a.far - b.near - b.far ||
-      b.line.relations.length - a.line.relations.length || (a.line.key < b.line.key ? -1 : 1))
+      countRelations(b.line) - countRelations(a.line) || (a.line.key < b.line.key ? -1 : 1))
     .map((item) => {
       const isWay = item.near < item.far && !isReached.has(item.outer);
       if (isWay) {
@@ -324,13 +473,39 @@ export function buildRelationGraph(
     });
   const drawn = [...ranked.filter(({ isWay }) => isWay), ...ranked.filter(({ isWay }) => !isWay)]
     .slice(0, MAX_LINES).map(({ line }) => line);
-  const groups = clusters.map((characters): GraphGroup => {
-    const shown = characters.filter(({ entry }) => distances.has(entry));
-    const ends = new Set([...(hub ? [hub] : []), ...shown.map(({ entry }) => entry)]);
-    return { characters: shown, lines: drawn.filter((line) => ends.has(line.ends[0])) };
+  const countFolded = (group: IndexedEntry) => foldedCounts.get(group)?.size ?? 0;
+  const getDepth = (entry: IndexedEntry): number => {
+    const group = tree.get(entry);
+    return group ? getDepth(group) + 1 : 0;
+  };
+  const groups = clusters.map((items, position): GraphGroup => {
+    const shown = cards[position]!.filter(({ entry }) => distances.has(entry));
+    const own = [...(hub ? [hub] : []), ...items.map(({ entry }) => entry)];
+    const ends = new Set(own.filter((entry) => distances.has(entry)));
+    return {
+      characters: shown.map((item): GraphCharacter => {
+        const frame = tree.get(item.entry);
+        const around = new Set<IndexedEntry>();
+        for (let group = frame; group; group = tree.get(group)) {
+          around.add(group);
+        }
+        return {
+          ...item, ...(frame ? { frame } : {}),
+          tags: listGroups(index, item.entry, scope)
+            .filter((group) => group !== hub && !around.has(group)),
+          ...(frames.has(item.entry) ? { foldedCount: countFolded(item.entry) } : {}),
+        };
+      }),
+      lines: drawn.filter((line) => ends.has(line.ends[0])),
+      frames: own.filter((entry) => drawnFrames.has(entry)).map((entry): GraphFrame => {
+        const frame = tree.get(entry);
+        return { entry, ...(frame ? { frame } : {}), omittedCount: omitted.get(entry) ?? 0 };
+      }).sort((a, b) => getDepth(a.entry) - getDepth(b.entry)),
+    };
   }).filter(({ characters }) => characters.length);
   return {
     ...(hub ? { hub } : {}),
+    ...(hub && frames.has(hub) && !isFrame(hub) ? { hubFoldedCount: countFolded(hub) } : {}),
     groups,
     broken: broken.filter(touchesScope).map(({ entry, cause }) => ({ entry, cause })),
     characterCount: everyone.filter(isCharacter).length,

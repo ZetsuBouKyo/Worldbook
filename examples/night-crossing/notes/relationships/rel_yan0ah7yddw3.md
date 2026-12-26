@@ -6,6 +6,7 @@ status: spec
 from: chr_fpxumdljvegs
 to: org_mv4f9tg693wo
 kind: 敵視
+hostility: 100
 ---
 
 # 掌舵人敵視霧稅關

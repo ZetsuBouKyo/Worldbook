@@ -1,135 +1,33 @@
-import type { ParsedReference } from '../core/entry-parser';
-import type { RelationKind } from '../core/project-config';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
-import { resolveId } from '../core/reference-lookup';
 import { findRelatedEntries } from '../core/related-entries';
 import type { RelatedEntry } from '../core/related-entries';
-import { findKindSettings, getKind } from '../core/relation-kinds';
 import { GROUP_FIELD, GROUP_TYPE, listMembers } from './groups';
 import type { GroupMember } from './groups';
+import { createInheritance } from './inherited';
+import type { InheritedRelation } from './inherited';
+import { findEnds, findEvent, findMarkedField, getNature } from './relation-state';
+import type { Relationship } from './relation-state';
 import { compareStoryOrder } from './story-order';
 import type { Timeline } from './story-position';
-
-/** An entry that describes how one entry relates to another, seen from one of the two. */
-export interface Relationship {
-  entry: IndexedEntry;
-  /** Entries at the other end. Empty when that field is not filled in yet. */
-  others: IndexedEntry[];
-  /** Whether the relation starts at the current entry. */
-  isOutgoing: boolean;
-  /** It holds in both directions, so neither end comes first. */
-  isMutual?: true;
-  /** What the author wrote as `kind`, such as trust. */
-  kind?: string;
-  /** What the entry at the other end is, such as master. */
-  role?: string;
-  /** Events with which the relation begins and ends. */
-  start?: IndexedEntry;
-  end?: IndexedEntry;
-  /** Nothing says whether it begins before or after another relation of the same two. */
-  isOrderUndecided?: true;
-}
-
-/** Where a relation stands at the story position. */
-export interface RelationState {
-  state: 'active' | 'ended' | 'later' | 'undecided';
-  /** It ends with the position itself, so it still holds in that scene. */
-  endsHere?: true;
-}
-
-export interface RelationEnds {
-  from: IndexedEntry[];
-  to: IndexedEntry[];
-}
-
-/** Reads both ends. Undefined when the type of the entry is no relation. */
-export function findEnds(index: ProjectIndex, entry: IndexedEntry): RelationEnds | undefined {
-  const read = (name: string) => {
-    const reference = entry.references.find(({ field }) => field === name);
-    return reference?.values.flatMap(({ id }) =>
-      resolveId(index, { id, target: reference.target, also: reference.also }));
-  };
-  const [from, to] = [read('from'), read('to')];
-  return from && to ? { from, to } : undefined;
-}
-
-/** What a relation says besides its ends: its kind, the two roles and whether it goes both ways. */
-export interface RelationNature {
-  kind?: string;
-  roles: Pick<RelationKind, 'from' | 'to'>;
-  isMutual: boolean;
-}
-
-export function getNature(index: ProjectIndex, entry: IndexedEntry): RelationNature {
-  const kind = getKind(entry);
-  const { from, to } = findKindSettings(index.config, entry) ?? {};
-  // Only the entry decides. The configuration fills the field in when the author picks a kind.
-  return { ...(kind ? { kind } : {}), roles: { from, to }, isMutual: entry.fields.mutual === true };
-}
-
-type Mark = 'isValidFrom' | 'isValidUntil';
-
-function findMarkedField(
-  index: ProjectIndex, entry: IndexedEntry, mark: Mark,
-): ParsedReference | undefined {
-  const field = index.config.types.find(({ key }) => key === entry.type)?.references
-    .find((reference) => reference[mark])?.field;
-  return field === undefined
-    ? undefined
-    : entry.references.find((reference) => reference.field === field);
-}
-
-/** The event in a marked field, if the ID stands for a single entry. */
-function findEvent(
-  index: ProjectIndex, entry: IndexedEntry, mark: Mark,
-): IndexedEntry | undefined {
-  const reference = findMarkedField(index, entry, mark);
-  const matches = (reference?.values ?? [])
-    .flatMap(({ id }) => resolveId(index, { id, target: reference!.target }));
-  return matches.length === 1 ? matches[0] : undefined;
-}
-
-/** Undefined when the project does not record when relations begin or end. */
-export function getRelationState(
-  index: ProjectIndex, entry: IndexedEntry, getTime: Timeline,
-): RelationState | undefined {
-  if (!findMarkedField(index, entry, 'isValidFrom') &&
-      !findMarkedField(index, entry, 'isValidUntil')) {
-    return undefined;
-  }
-  const end = findEvent(index, entry, 'isValidUntil');
-  if (end && getTime(end).time === 'present') {
-    return { state: 'active', endsHere: true };
-  }
-  const { time, isEnded } = getTime(entry);
-  if (isEnded) {
-    return { state: 'ended' };
-  }
-  switch (time) {
-    case 'past':
-    case 'present':
-      return { state: 'active' };
-    case 'future':
-      return { state: 'later' };
-    default:
-      return { state: 'undecided' };
-  }
-}
 
 /** Sorts relations of the same two entries by the event with which they begin. */
 export function sortByStart(
   index: ProjectIndex, entries: readonly IndexedEntry[],
 ): { entry: IndexedEntry; isOrderUndecided: boolean }[] {
   const starts = new Map(entries.map((entry) => [entry, findEvent(index, entry, 'isValidFrom')]));
-  const earlier = new Map([...new Set(starts.values())].flatMap((start) =>
-    start ? [[start, new Set(compareStoryOrder(index, start).earlier)] as const] : []));
+  const orders = new Map([...new Set(starts.values())].flatMap((start) =>
+    start ? [[start, compareStoryOrder(index, start)] as const] : []));
+  const earlier = new Map([...orders].map(([start, order]) => [start, new Set(order.earlier)]));
+  // In lines that exclude each other, nobody has to know which one is first.
+  const excluded = new Map([...orders].map(([start, order]) => [start, new Set(order.excluded)]));
   const isBefore = (a: IndexedEntry, b: IndexedEntry): boolean => {
     const [first, second] = [starts.get(a), starts.get(b)];
     return first !== undefined && second !== undefined && earlier.get(second)!.has(first);
   };
   const isUndecided = (a: IndexedEntry, b: IndexedEntry) =>
     !starts.get(a) || !starts.get(b) ||
-    starts.get(a) !== starts.get(b) && !isBefore(a, b) && !isBefore(b, a);
+    starts.get(a) !== starts.get(b) && !isBefore(a, b) && !isBefore(b, a) &&
+      !excluded.get(starts.get(a)!)!.has(starts.get(b)!);
   // Those without a beginning come last. Otherwise the order of the index breaks ties.
   const rest = [...entries].sort((a, b) => Number(!starts.get(a)) - Number(!starts.get(b)));
   const sorted: IndexedEntry[] = [];
@@ -146,6 +44,8 @@ export function sortByStart(
 
 export interface GroupedRelations {
   relationships: Relationship[];
+  /** Relations of its groups that apply to the current entry as well. */
+  inherited: InheritedRelation[];
   /** Direct members of the current group, then those who belong to it through other groups. */
   members: GroupMember[];
   /** Everything that the other two groups do not show. */
@@ -186,14 +86,23 @@ export function findRelationships(index: ProjectIndex, current: IndexedEntry): R
     })));
 }
 
-export function groupRelations(index: ProjectIndex, current: IndexedEntry): GroupedRelations {
-  const relationships = findRelationships(index, current);
+export function groupRelations(
+  index: ProjectIndex, current: IndexedEntry, getTime?: Timeline,
+): GroupedRelations {
+  const inheritance = createInheritance(index, { getTime });
+  const relationships = findRelationships(index, current).map((item): Relationship => {
+    const members = inheritance.findReached(current, item.entry);
+    const replaces = inheritance.findReplaced(item.entry);
+    return {
+      ...item, ...(members.length ? { members } : {}), ...(replaces.length ? { replaces } : {}),
+    };
+  });
   const isShown = new Set(relationships.map(({ entry }) => entry));
   const all = findRelatedEntries(index, current);
-  const members = current.type === GROUP_TYPE ? listMembers(index, current) : [];
+  const members = current.type === GROUP_TYPE ? listMembers(index, current, { getTime }) : [];
   const isDirect = new Set(members.filter(({ via }) => !via).map(({ entry }) => entry));
   return {
-    relationships, members,
+    relationships, members, inherited: inheritance.findInherited(current),
     related: all.filter(({ entry, kind, field }) => kind !== 'backlink' ||
       !isShown.has(entry) && !(field === GROUP_FIELD && isDirect.has(entry))),
   };

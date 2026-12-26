@@ -8,10 +8,16 @@ export interface ConfigPlace {
   length: number;
 }
 
+/** Groups of kinds, for filtering only. The interface gives them a name in its own language. */
+export const RELATION_CATEGORIES = [
+  'kinship', 'affection', 'conflict', 'hierarchy', 'cooperation', 'debt', 'nature',
+] as const;
+export type RelationCategory = typeof RELATION_CATEGORIES[number];
+
 /** Something that has no effect, or not the intended one. The project still works. */
 export interface ConfigWarning extends ConfigPlace {
-  code: 'setting-unknown' | 'prefix-repeated';
-  /** The unknown setting, or the repeated prefix. */
+  code: 'setting-unknown' | 'prefix-repeated' | 'category-unknown';
+  /** The unknown setting or category, or the repeated prefix. */
   name: string;
   /** The setting that was probably meant, or the other type with this prefix. */
   other?: string;
@@ -19,6 +25,7 @@ export interface ConfigWarning extends ConfigPlace {
 
 const REFERENCE = [
   'target', 'also', 'many', 'story_order', 'reading_order', 'valid_from', 'valid_until', 'knows',
+  'exclusive',
 ];
 const NUMBER = ['label', 'min', 'max'];
 /** Settings of each part. `*` stands for names and positions that the author chooses. */
@@ -38,9 +45,9 @@ const SETTINGS: Readonly<Record<string, readonly string[]>> = {
   ],
   'types.*.references.*': REFERENCE,
   'types.*.images.*': ['label', 'path'],
-  'types.*.kinds.*': ['label', 'from', 'to', 'mutual'],
+  'types.*.kinds.*': ['label', 'from', 'to', 'mutual', 'membership', 'categories'],
   'types.*.attitudes.*': NUMBER,
-  'types.*.shared_values.*': NUMBER,
+  'types.*.shared_values.*': [...NUMBER, 'by_direction'],
 };
 const OPEN = [
   'types', 'types.*.references', 'types.*.attitudes', 'types.*.shared_values', 'context.modes',
@@ -107,6 +114,17 @@ export function checkSettings(doc: Document.Parsed, lines: LineCounter): ConfigW
     const join = (step: string) => path ? path + '.' + step : step;
     if (isSeq(node)) {
       node.items.forEach((item) => visit(item, join('*')));
+      if (path === 'types.*.kinds.*.categories') {
+        for (const item of node.items) {
+          const name = isScalar(item) ? String(item.value).trim() : '';
+          if (isScalar(item) && !RELATION_CATEGORIES.some((category) => category === name)) {
+            const other = findSimilar(name, RELATION_CATEGORIES);
+            warnings.push({
+              code: 'category-unknown', name, ...(other ? { other } : {}), ...getPlace(item, lines),
+            });
+          }
+        }
+      }
     } else if (isMap(node)) {
       for (const { key, value } of node.items) {
         const name = isScalar(key) ? String(key.value) : '';

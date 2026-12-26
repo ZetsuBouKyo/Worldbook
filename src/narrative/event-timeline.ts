@@ -2,7 +2,7 @@ import { acceptsType } from '../core/project-config';
 import { listUndeclaredReferences } from '../core/project-index';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
-import { getOrderPlace, isEarlier, isInOrderCircle } from './story-order';
+import { getOrderPlace, isEarlier, isInOrderCircle, listSkippedLinks } from './story-order';
 import { listClues } from './storylines';
 
 /** IDs that the shown events have to belong to. */
@@ -14,6 +14,8 @@ export interface TimelineFilter {
 export interface TimelineLink {
   earlier: IndexedEntry;
   later: IndexedEntry;
+  /** The later one is one of several of which only one happens. */
+  isBranch?: true;
 }
 
 /** Events that are connected with each other. Nothing compares them with other groups. */
@@ -22,6 +24,8 @@ export interface TimelineGroup {
   layers: IndexedEntry[][];
   /** Without links that follow from others. */
   links: TimelineLink[];
+  /** Where a loop leads from its end back to its start, which the order leaves out. */
+  loops: TimelineLink[];
 }
 
 export interface EventTimeline {
@@ -77,20 +81,26 @@ function linkEvents(index: ProjectIndex, events: readonly IndexedEntry[]): Timel
         }
       }
     }
+    const options = getOrderPlace(index, later)?.forks ?? [];
     return nearest
       .filter((earlier) => !nearest.some((other) => isEarlier(index, earlier, other)))
-      .map((earlier) => ({ earlier, later }));
+      .map((earlier) =>
+        ({ earlier, later, ...(options.includes(earlier) ? { isBranch: true as const } : {}) }));
   });
 }
 
 /** `events` go from early to late, so that each layer is known before it is needed. */
 function groupEvents(
-  events: readonly IndexedEntry[], links: readonly TimelineLink[],
+  events: readonly IndexedEntry[], links: readonly TimelineLink[], loops: readonly TimelineLink[],
 ): TimelineGroup[] {
   const before = new Map<IndexedEntry, IndexedEntry[]>();
   const neighbors = new Map<IndexedEntry, IndexedEntry[]>(events.map((entry) => [entry, []]));
   for (const { earlier, later } of links) {
     before.set(later, [...before.get(later) ?? [], earlier]);
+    neighbors.get(later)!.push(earlier);
+    neighbors.get(earlier)!.push(later);
+  }
+  for (const { earlier, later } of loops) {
     neighbors.get(later)!.push(earlier);
     neighbors.get(earlier)!.push(later);
   }
@@ -105,7 +115,7 @@ function groupEvents(
     if (groupOf.has(start)) {
       continue;
     }
-    const group: TimelineGroup = { layers: [], links: [] };
+    const group: TimelineGroup = { layers: [], links: [], loops: [] };
     groups.push(group);
     groupOf.set(start, group);
     const queue = [start];
@@ -127,6 +137,7 @@ function groupEvents(
     layers[layer]!.push(entry);
   }
   links.forEach((link) => groupOf.get(link.later)!.links.push(link));
+  loops.forEach((link) => groupOf.get(link.later)!.loops.push(link));
   return groups;
 }
 
@@ -149,13 +160,16 @@ export function buildEventTimeline(
   }).sort((a, b) => a.level - b.level).map(({ entry }) => entry);
   const isPlaced = new Set(placed);
   const links = linkEvents(index, placed);
-  const isLinked = new Set(links.flatMap(({ earlier, later }) => [earlier, later]));
+  const loops = listSkippedLinks(index)
+    .filter(({ from, to }) => from !== to && isPlaced.has(from) && isPlaced.has(to))
+    .map(({ from, to }) => ({ earlier: to, later: from }));
+  const isLinked = new Set([...links, ...loops].flatMap(({ earlier, later }) => [earlier, later]));
   const people = new Set([...participants.values()].flat());
   const count = ({ layers }: TimelineGroup) => layers.reduce((sum, { length }) => sum + length, 0);
   return {
     total: events.length,
     shown: shown.length,
-    groups: groupEvents(placed.filter((entry) => isLinked.has(entry)), links)
+    groups: groupEvents(placed.filter((entry) => isLinked.has(entry)), links, loops)
       .sort((a, b) => count(b) - count(a)),
     undecided: shown.filter((entry) => isPlaced.has(entry) && !isLinked.has(entry)),
     circles: shown.filter((entry) => !isPlaced.has(entry))

@@ -1,7 +1,7 @@
 import { LineCounter, parseDocument } from 'yaml';
 import type { Document } from 'yaml';
-import { checkSettings, findSetting } from './config-check';
-import type { ConfigPlace, ConfigWarning } from './config-check';
+import { checkSettings, findSetting, RELATION_CATEGORIES } from './config-check';
+import type { ConfigPlace, ConfigWarning, RelationCategory } from './config-check';
 import { parseImagePath } from './image-rules';
 import type { ImageRule } from './image-rules';
 import { PROPOSAL_DIRECTORY } from './proposal';
@@ -23,6 +23,8 @@ export interface EntryReference {
   isValidUntil?: true;
   /** The characters in this field know the entry that holds it. */
   isKnown?: true;
+  /** Only one of the entries in this field happens, after the entry that holds it. */
+  isExclusive?: true;
 }
 
 /** Whether entries of a type fit a reference field. */
@@ -39,6 +41,8 @@ export interface NumberField {
   label: string;
   min?: number;
   max?: number;
+  /** Each direction between the two ends has a number of its own. */
+  isByDirection?: true;
 }
 
 export interface RelationKind {
@@ -48,6 +52,10 @@ export interface RelationKind {
   to?: string;
   /** Choosing the kind marks the entry as going both ways. */
   isMutual?: true;
+  /** The start of the relation belongs to the group at its end. */
+  isMembership?: true;
+  /** For filtering only. Missing when the author chose none. */
+  categories?: RelationCategory[];
 }
 
 export interface EntryType {
@@ -122,9 +130,9 @@ export type ConfigReason =
   | 'yaml' | 'yaml-tab' | 'yaml-duplicate' | 'yaml-alias'
   | 'version' | 'version-newer'
   | 'path' | 'prefix' | 'mode' | 'image-path' | 'range'
-  | 'taken' | 'nested' | 'repeated' | 'once' | 'both-ends'
+  | 'taken' | 'nested' | 'repeated' | 'once' | 'both-ends' | 'both-orders'
   | 'target-unknown' | 'target-same-type' | 'target-character' | 'target-without-order'
-  | 'also-marked' | 'needs-many' | 'needs-one' | 'needs-ends' | 'character-only';
+  | 'also-marked' | 'needs-many' | 'needs-one' | 'needs-ends' | 'needs-group' | 'character-only';
 
 export class ConfigError extends Error {
   /** Set once the whole file is known. */
@@ -203,6 +211,7 @@ function references(
     const isValidFrom = flag(data.valid_from, name + '.valid_from');
     const isValidUntil = flag(data.valid_until, name + '.valid_until');
     const isKnown = flag(data.knows, name + '.knows');
+    const isExclusive = flag(data.exclusive, name + '.exclusive');
     // Only characters can know something.
     if (isKnown && target !== 'character') {
       throw new ConfigError(name + '.knows', 'target-character');
@@ -214,6 +223,14 @@ function references(
     if (isReadingOrder && !isMany) {
       throw new ConfigError(name + '.reading_order', 'needs-many');
     }
+    // Each branch begins with an entry of the same story, and one alone excludes nothing.
+    if (isExclusive && (target !== owner || !isMany)) {
+      throw new ConfigError(name + '.exclusive', isMany ? 'target-same-type' : 'needs-many');
+    }
+    // The same entries cannot come both before and after the one that holds them.
+    if (isExclusive && isStoryOrder) {
+      throw new ConfigError(name + '.exclusive', 'both-orders');
+    }
     // Several events would not say which of them counts.
     if (isMany && (isValidFrom || isValidUntil)) {
       throw new ConfigError(name + (isValidFrom ? '.valid_from' : '.valid_until'), 'needs-one');
@@ -222,7 +239,8 @@ function references(
       throw new ConfigError(name + '.valid_until', 'both-ends');
     }
     // Order, time and knowledge only make sense for entries of one type.
-    if (also.length && (isStoryOrder || isReadingOrder || isValidFrom || isValidUntil || isKnown)) {
+    if (also.length && (isStoryOrder || isReadingOrder || isValidFrom || isValidUntil || isKnown ||
+        isExclusive)) {
       throw new ConfigError(name + '.also', 'also-marked');
     }
     return {
@@ -233,6 +251,7 @@ function references(
       ...(isValidFrom ? { isValidFrom } : {}),
       ...(isValidUntil ? { isValidUntil } : {}),
       ...(isKnown ? { isKnown } : {}),
+      ...(isExclusive ? { isExclusive } : {}),
     };
   });
 }
@@ -281,16 +300,29 @@ function kinds(
     }
     labels.add(label);
     const isMutual = flag(data.mutual, field + '.mutual');
+    const isMembership = flag(data.membership, field + '.membership');
+    if (isMembership && !fields.some((end) =>
+      end.field === 'to' && acceptsType(end, 'organization'))) {
+      throw new ConfigError(field + '.membership', 'needs-group');
+    }
+    // A category of a newer version only gets a warning, so the project still opens.
+    const categories = [...new Set(list(data.categories, field + '.categories')
+      .map((category) => text(category, field + '.categories')))]
+      .flatMap((name) => RELATION_CATEGORIES.find((category) => category === name) ?? []);
     return {
       label,
       ...(data.from === undefined ? {} : { from: text(data.from, field + '.from') }),
       ...(data.to === undefined ? {} : { to: text(data.to, field + '.to') }),
       ...(isMutual ? { isMutual } : {}),
+      ...(isMembership ? { isMembership } : {}),
+      ...(categories.length ? { categories } : {}),
     };
   });
 }
 
-function numberFields(value: unknown, name: string, taken: readonly string[]): NumberField[] {
+function numberFields(
+  value: unknown, name: string, taken: readonly string[], canSplit = false,
+): NumberField[] {
   return Object.entries(value === undefined ? {} : mapping(value, name)).map(([key, item]) => {
     const field = name + '.' + key;
     const data = mapping(item, field);
@@ -308,9 +340,11 @@ function numberFields(value: unknown, name: string, taken: readonly string[]): N
     if (min !== undefined && max !== undefined && min > max) {
       throw new ConfigError(field + '.max', 'range');
     }
+    const isByDirection = canSplit && flag(data.by_direction, field + '.by_direction');
     return {
       key, label: text(data.label, field + '.label'),
       ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }),
+      ...(isByDirection ? { isByDirection } : {}),
     };
   });
 }
@@ -330,7 +364,7 @@ function numbers(
   return {
     attitudes: numberFields(item.attitudes, owner + '.attitudes', ['to', '__proto__']),
     sharedValues: numberFields(item.shared_values, owner + '.shared_values',
-      [...RESERVED_FIELDS, ...names, 'kind', 'mutual']),
+      [...RESERVED_FIELDS, ...names, 'kind', 'mutual'], true),
   };
 }
 
@@ -527,6 +561,11 @@ function readConfig(doc: Document.Parsed): Omit<ProjectConfig, 'warnings'> {
         throw new ConfigError(type.key + '.references.' + wrong.field + '.' + name,
           second ? 'once' : 'target-without-order');
       }
+    }
+    const exclusive = type.references.find(({ isExclusive }) => isExclusive);
+    if (exclusive && !type.references.some(({ isStoryOrder }) => isStoryOrder)) {
+      throw new ConfigError(
+        type.key + '.references.' + exclusive.field + '.exclusive', 'target-without-order');
     }
     for (const reference of type.references) {
       const field = type.key + '.references.' + reference.field;

@@ -7,8 +7,21 @@ import { compareStoryOrder, hasStoryOrder } from './story-order';
 export const POSITION_SIDES = ['before', 'at', 'after'] as const;
 export type PositionSide = (typeof POSITION_SIDES)[number];
 
-/** When something happens, seen from the story position. */
-export type StoryTime = 'past' | 'present' | 'future' | 'undecided';
+/**
+ * When something happens, seen from the story position. Where the story divides, it only may
+ * happen later (`possible`), or belongs to a line that was not taken (`excluded`).
+ */
+export type StoryTime = 'past' | 'present' | 'future' | 'possible' | 'excluded' | 'undecided';
+
+/** Whether it has not happened yet, for certain or not. */
+export function isAhead(time: StoryTime | undefined): boolean {
+  return time === 'future' || time === 'possible';
+}
+
+/** Whether something that began then counts at the story position. */
+export function isReached(time: StoryTime | undefined): boolean {
+  return !isAhead(time) && time !== 'excluded';
+}
 
 export interface EntryTime {
   /** Missing when nothing says when the entry applies, such as for a character. */
@@ -19,7 +32,7 @@ export interface EntryTime {
 
 export type Timeline = (entry: IndexedEntry) => EntryTime;
 
-type Relation = 'earlier' | 'same' | 'later' | 'undecided';
+type Relation = 'earlier' | 'same' | 'later' | 'possible' | 'excluded' | 'undecided';
 
 /** Types that can be a story position. Empty when the project records no story order. */
 export function listPositionTypes({ config }: ProjectIndex): string[] {
@@ -52,11 +65,14 @@ export function createTimeline(
     return undefined;
   }
   const createComparison = (point: IndexedEntry) => {
-    const { earlier, later } = compareStoryOrder(index, point);
-    const [before, after] = [new Set(earlier), new Set(later)];
-    return (entry: IndexedEntry): Relation => entry === point
-      ? 'same'
-      : before.has(entry) ? 'earlier' : after.has(entry) ? 'later' : 'undecided';
+    const { earlier, later, possible, excluded } = compareStoryOrder(index, point);
+    const known = new Map<IndexedEntry, Relation>([
+      ...earlier.map((entry) => [entry, 'earlier'] as const),
+      ...later.map((entry) => [entry, 'later'] as const),
+      ...possible.map((entry) => [entry, 'possible'] as const),
+      ...excluded.map((entry) => [entry, 'excluded'] as const), [point, 'same'],
+    ]);
+    return (entry: IndexedEntry): Relation => known.get(entry) ?? 'undecided';
   };
   const compare = createComparison(position);
   const compareEvents = listEvents(index, position).map(createComparison);
@@ -69,8 +85,8 @@ export function createTimeline(
         return 'future';
       case 'same':
         return side === 'before' ? 'future' : side === 'after' ? 'past' : 'present';
-      case 'undecided':
-        return 'undecided';
+      default:
+        return relation;
     }
   };
   /** Between two events of the chapter nothing is certain, because one may be a flashback. */
@@ -80,7 +96,11 @@ export function createTimeline(
       return own;
     }
     const relations = compareEvents.map((relate) => relate(event));
-    return relations.includes('same') ? 'same' : unique(relations) ?? 'undecided';
+    // One event of the chapter settles the line, although the others leave it open.
+    const settled = relations.filter((relation) => relation !== 'possible');
+    return relations.includes('same') ? 'same'
+      : relations.includes('excluded') ? 'excluded'
+      : unique(settled.length ? settled : relations) ?? 'undecided';
   };
   const getOwnTime = (entry: IndexedEntry): StoryTime | undefined => {
     const relation = relateEvent(entry);
@@ -91,11 +111,15 @@ export function createTimeline(
     if (!times.size) {
       return hasStoryOrder(index, entry.type) ? 'undecided' : undefined;
     }
-    if (times.size === 1) {
-      return [...times][0];
+    // A chapter cannot happen without one of its events.
+    if (times.size === 1 || times.has('excluded')) {
+      return times.has('excluded') ? 'excluded' : [...times][0];
+    }
+    if ([...times].every(isAhead)) {
+      return 'possible';
     }
     // A chapter that also shows something later or unknown must not count as known.
-    return times.has('future') || times.has('undecided') ? 'undecided' : 'present';
+    return [...times].some((time) => isAhead(time) || time === 'undecided') ? 'undecided' : 'present';
   };
 
   const known = new Map<IndexedEntry, EntryTime>();
@@ -120,7 +144,12 @@ export function createTimeline(
     }
     const { from, until } = fields.get(entry.type ?? '') ?? {};
     const start = getFieldTime(entry, from);
-    const end = getFieldTime(entry, until);
+    const written = getFieldTime(entry, until);
+    // An end in a line that was not taken never comes.
+    const end = written === 'excluded' ? undefined : written;
+    if (start === 'excluded') {
+      return { time: 'excluded' };
+    }
     if (end === 'past') {
       return { time: 'past', isEnded: true };
     }
@@ -128,7 +157,7 @@ export function createTimeline(
       return end ? { time: 'undecided' } : {};
     }
     // Something that began may have ended already, unless its end is known to be later.
-    return { time: start !== 'future' && end === 'undecided' ? 'undecided' : start };
+    return { time: !isAhead(start) && end === 'undecided' ? 'undecided' : start };
   };
   return (entry) => {
     const result = known.get(entry) ?? calculate(entry);

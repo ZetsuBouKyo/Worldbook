@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { RELATION_CATEGORIES } from '../core/config-check';
 import type { ConfigPlace, ConfigWarning } from '../core/config-check';
 import type { ConfigError } from '../core/project-config';
 
@@ -57,6 +58,8 @@ export function describeConfigError({ field, reason, detail = '' }: ConfigError)
       return l10n.t('"{0}" can only be used for one field of a type.', field);
     case 'both-ends':
       return l10n.t('"{0}" cannot be combined with "valid_from".', field);
+    case 'both-orders':
+      return l10n.t('"{0}" cannot be combined with "story_order".', field);
     case 'target-unknown':
       return l10n.t('"{0}" names a type that is not declared.', field);
     case 'target-same-type':
@@ -67,13 +70,15 @@ export function describeConfigError({ field, reason, detail = '' }: ConfigError)
       return l10n.t('"{0}" needs a target type that has a field with "story_order".', field);
     case 'also-marked':
       return l10n.t('"{0}" cannot be combined with "story_order", "reading_order", "valid_from", ' +
-        '"valid_until" or "knows".', field);
+        '"valid_until", "knows" or "exclusive".', field);
     case 'needs-many':
       return l10n.t('"{0}" needs "many: true".', field);
     case 'needs-one':
       return l10n.t('"{0}" cannot be combined with "many: true".', field);
     case 'needs-ends':
       return l10n.t('"{0}" needs the references "from" and "to".', field);
+    case 'needs-group':
+      return l10n.t('"{0}" needs a reference "to" that accepts the type "organization".', field);
     case 'character-only':
       return l10n.t('"{0}" is only available for the type "character".', field);
   }
@@ -84,6 +89,12 @@ export function describeConfigWarning({ code, name, other }: ConfigWarning): str
   if (code === 'prefix-repeated') {
     return l10n.t('The type "{1}" already uses the prefix "{0}", so IDs do not tell them apart.',
       name, other ?? '');
+  }
+  if (code === 'category-unknown') {
+    return other
+      ? l10n.t('"{0}" is not a category and has no effect. Did you mean "{1}"?', name, other)
+      : l10n.t('"{0}" is not a category and has no effect. Choose from: {1}', name,
+        RELATION_CATEGORIES.join(', '));
   }
   return other
     ? l10n.t('"{0}" is not a setting and has no effect. Did you mean "{1}"?', name, other)

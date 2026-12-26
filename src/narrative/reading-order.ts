@@ -10,6 +10,8 @@ export interface Reading {
   /** Entry that holds the list. Missing when no list contains the chapter. */
   list?: IndexedEntry;
   getSeen(chapter: IndexedEntry): Seen;
+  /** Whether every way leads through one of the chapters, whichever it is. */
+  hasSeenAny(chapters: readonly IndexedEntry[]): boolean;
 }
 
 /** Chapters that wait for each other, so that readers can never enter any of them. */
@@ -49,11 +51,17 @@ class ReadingOrder {
   private readonly ways: Way[][];
   /** Chapters that readers have certainly been through. Everything, if they never arrive. */
   private readonly certain: Chapters[];
+  /** Chapters with a condition that names each chapter. */
+  private readonly dependents: number[][];
 
   constructor(private readonly index: ProjectIndex) {
     this.chapters = index.entries.filter(({ story }) => story);
     this.positions = new Map(this.chapters.map(({ path }, position) => [path, position]));
     this.ways = this.listWays();
+    this.dependents = this.chapters.map(() => []);
+    this.ways.forEach((ways, chapter) => ways.forEach(({ conditions }) =>
+      conditions.forEach(({ options }) =>
+        options.forEach((option) => this.dependents[option]!.push(chapter)))));
     this.certain = this.chapters.map(() => this.createSet(true));
     this.calculate();
   }
@@ -75,6 +83,12 @@ class ReadingOrder {
           return has(certain, at)
             ? 'always'
             : at === position || has(this.certain[at]!, position) ? 'never' : 'maybe';
+        },
+        hasSeenAny: (others) => {
+          const isTarget = new Set(others.flatMap(({ path }) => this.positions.get(path) ?? []));
+          // For a single chapter, `getSeen` already knows it.
+          return isTarget.size > 1 && this.leadsThrough(
+            position, conditions, isTarget, this.listAlwaysThrough(isTarget));
         },
       };
     });
@@ -185,11 +199,35 @@ class ReadingOrder {
     return result;
   }
 
+  /** Whether the conditions of a chapter cannot be met without one of the targets. */
+  private leadsThrough(
+    chapter: number, conditions: readonly Condition[], targets: ReadonlySet<number>,
+    isThrough: readonly boolean[],
+  ): boolean {
+    return conditions.some(({ options, count }) => {
+      const possible = options.filter((option) => !this.isImpossible(option, chapter));
+      const others = possible.filter((option) => !targets.has(option) && !isThrough[option]);
+      return others.length < count;
+    });
+  }
+
+  /** The chapters that readers only reach through one of the targets. */
+  private listAlwaysThrough(targets: ReadonlySet<number>): boolean[] {
+    // Like in `calculate`, start from everything and take away until nothing changes.
+    const isThrough = this.chapters.map(() => true);
+    const queue = this.chapters.map((_, chapter) => chapter);
+    for (let next = 0; next < queue.length; next++) {
+      const chapter = queue[next]!;
+      if (isThrough[chapter] && !this.ways[chapter]!.every(({ conditions }) =>
+        this.leadsThrough(chapter, conditions, targets, isThrough))) {
+        isThrough[chapter] = false;
+        queue.push(...this.dependents[chapter]!);
+      }
+    }
+    return isThrough;
+  }
+
   private calculate(): void {
-    const dependents = this.chapters.map((): number[] => []);
-    this.ways.forEach((ways, chapter) => ways.forEach(({ conditions }) =>
-      conditions.forEach(({ options }) =>
-        options.forEach((option) => dependents[option]!.push(chapter)))));
     // Start from "everything is certain" and only take away, until nothing changes. What waits
     // for itself never gets a first way in and so keeps everything.
     const queue = this.chapters.map((_, chapter) => chapter);
@@ -203,7 +241,7 @@ class ReadingOrder {
         ways.reduce((left, way) => left & way[position]!, word));
       if (result.some((word, position) => word !== known[position])) {
         this.certain[chapter] = result;
-        for (const dependent of dependents[chapter]!) {
+        for (const dependent of this.dependents[chapter]!) {
           if (!isWaiting[dependent]) {
             isWaiting[dependent] = true;
             queue.push(dependent);

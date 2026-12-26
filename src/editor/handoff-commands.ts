@@ -3,6 +3,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import * as vscode from 'vscode';
 import { buildHandoff, findLeaks } from '../export/handoff';
 import type { Handoff, Leak } from '../export/handoff';
+import { isAhead } from '../narrative/story-position';
 import { describeBlocker, describeNotice, describeTime } from './context-labels';
 import type { ContextSnapshot, ContextView } from './context-view';
 import { getEntryLabel } from './entry-label';
@@ -65,7 +66,7 @@ function describeSources({ result }: ContextSnapshot): string {
   return [...result.items.map((item) => {
     const { when } = item;
     const notices = [
-      ...(when?.isEnded || when?.time === 'future' || when?.time === 'undecided'
+      ...(when && (when.isEnded || isAhead(when.time) || when.time === 'undecided')
         ? [describeTime(when)]
         : []),
       ...item.notices.map(describeNotice),

@@ -16,6 +16,12 @@ types:
     directory: notes/characters
     references:
       organizations: {target: organization, many: true}
+  event:
+    label: 事件
+    prefix: evt
+    directory: notes/events
+    references:
+      after: {target: event, many: true, story_order: true}
   relationship:
     label: 關係
     prefix: rel
@@ -23,6 +29,14 @@ types:
     references:
       from: {target: character, also: [organization]}
       to: {target: character, also: [organization]}
+      event: {target: event, valid_from: true}
+      ended_by: {target: event, valid_until: true}
     kinds:
-      - 信任
-      - 敵視
+      - {label: 信任, categories: [affection, cooperation]}
+      - {label: 敵視, categories: [conflict]}
+      - {label: 追查, categories: [conflict]}
+      - {label: 戀人, mutual: true, categories: [affection]}
+      - {label: 隊員, from: 隊員, to: 隊伍, membership: true}
+      - {label: 臥底, membership: true}
+    shared_values:
+      hostility: {label: 敵對程度, min: 0, max: 100, by_direction: true}

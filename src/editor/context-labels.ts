@@ -4,7 +4,8 @@ import type { Candidate, Reason } from '../context/scan';
 import { findMode } from '../context/task';
 import type { ContextMode, Section } from '../context/task';
 import type { CustomMode, ProjectConfig } from '../core/project-config';
-import type { RelationState } from '../narrative/relations';
+import type { CategoryFilter } from '../core/relation-kinds';
+import type { RelationState } from '../narrative/relation-state';
 import type { EntryTime, PositionSide } from '../narrative/story-position';
 import { getEntryLabel } from './entry-label';
 
@@ -69,16 +70,30 @@ export function describeTime({ time, isEnded }: EntryTime): string {
       return l10n.t('Settled future');
     case 'undecided':
       return l10n.t('Order not decided');
+    case 'possible':
+      return l10n.t('May happen, depending on the line of the story');
+    case 'excluded':
+      return l10n.t('Only happens in another line of the story');
     case undefined:
       return l10n.t('No time recorded');
   }
+}
+
+export function describeCategory(category: CategoryFilter): string {
+  const { l10n } = vscode;
+  return {
+    kinship: l10n.t('Kinship'), affection: l10n.t('Affection'), conflict: l10n.t('Conflict'),
+    hierarchy: l10n.t('Hierarchy'), cooperation: l10n.t('Cooperation'),
+    debt: l10n.t('Debts and grudges'), nature: l10n.t('Nature'), none: l10n.t('No category'),
+  }[category];
 }
 
 export function describeRelationState({ state, endsHere }: RelationState): string {
   const { l10n } = vscode;
   return endsHere ? l10n.t('In force, ends here') : {
     active: l10n.t('In force'), ended: l10n.t('Ended'), later: l10n.t('Not started'),
-    undecided: l10n.t('Order not decided'),
+    undecided: l10n.t('Order not decided'), possible: l10n.t('May happen'),
+    excluded: l10n.t('Does not happen'),
   }[state];
 }
 
@@ -126,6 +141,7 @@ export function describeCause(cause: OmissionCause): string {
     'not-known': l10n.t('The viewpoint character does not know this'),
     'knowledge-unrecorded': l10n.t('No record that the viewpoint character knows this'),
     'not-yet': l10n.t('Happens after the story position, so the viewpoint character cannot know it'),
+    'other-branch': l10n.t('Only happens in another line of the story than the story position'),
     'learned-later': l10n.t('The viewpoint character learns this only after the story position'),
     'knowledge-undecided':
       l10n.t('Not clear whether the viewpoint character knows this at the story position'),

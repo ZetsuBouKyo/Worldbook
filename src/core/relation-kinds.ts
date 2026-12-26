@@ -1,4 +1,7 @@
 import { stringify } from 'yaml';
+import { RELATION_CATEGORIES } from './config-check';
+import type { RelationCategory } from './config-check';
+import { findFieldValue } from './field-values';
 import type { EntryType, ProjectConfig, RelationKind } from './project-config';
 import type { IndexedEntry, ProjectIndex } from './project-index';
 
@@ -35,35 +38,34 @@ export function findKindSettings(
     .find(({ label }) => label === kind);
 }
 
+/** A category, or the relations that have none. */
+export type CategoryFilter = RelationCategory | 'none';
+
+/** The categories that the kinds of a project use. Empty when it uses none. */
+export function listCategoryFilters({ types }: ProjectConfig): CategoryFilter[] {
+  const used = new Set(types.flatMap(({ kinds }) => kinds.flatMap(({ categories = [] }) => categories)));
+  return used.size ? [...RELATION_CATEGORIES.filter((name) => used.has(name)), 'none'] : [];
+}
+
+export function isInCategory(
+  config: ProjectConfig, entry: IndexedEntry, category: CategoryFilter | undefined,
+): boolean {
+  const categories = findKindSettings(config, entry)?.categories ?? [];
+  return category === undefined ||
+    (category === 'none' ? !categories.length : categories.includes(category));
+}
+
 /** Suggests kinds of the configuration first, then others that the project already uses. */
 export function suggestKinds(
   text: string, offset: number, index: ProjectIndex,
 ): KindSuggestions | undefined {
-  if (!/^\uFEFF?---[ \t]*\r?\n/.test(text)) {
-    return undefined;
-  }
-  const first = text.indexOf('\n') + 1;
-  const closing = /^---[ \t]*\r?$/m.exec(text.slice(first));
-  const last = closing ? first + closing.index : text.length;
-  const lineStart = text.lastIndexOf('\n', offset - 1) + 1;
-  if (lineStart < first || closing && offset >= last) {
-    return undefined;
-  }
-  const header = text.slice(first, last);
-  const key = /^type:[ \t]*["']?([^\s"'#]+)/m.exec(header)?.[1];
-  const type = index.config.types.find((item) => item.key === key);
-  const line = /^[^\r\n]*/.exec(text.slice(lineStart))![0];
-  const field = /^kind:[ \t]+/.exec(line)?.[0];
-  if (!type || !isRelationType(type) || !field ||
+  const found = findFieldValue(text, offset, 'kind', index);
+  const type = found?.type;
+  if (!type || !isRelationType(type) ||
       type.references.some((reference) => reference.field === 'kind')) {
     return undefined;
   }
-  const value = line.slice(field.length).replace(/(?:^|[ \t]+)#.*$/, '').trimEnd();
-  const start = lineStart + field.length;
-  const end = start + value.length;
-  if (offset < start || offset > end) {
-    return undefined;
-  }
+  const { header, start, end, value, lineStart } = found;
   const clean = (written: string) => written.replace(/^["']|["']$/g, '').trim();
   const used = new Map<string, number>();
   for (const entry of index.entries) {

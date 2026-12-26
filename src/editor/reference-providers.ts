@@ -5,6 +5,7 @@ import { suggestFields } from '../core/field-suggestions';
 import { findSection } from '../core/headings';
 import { findIdAt, resolveId, suggestReferences } from '../core/reference-lookup';
 import type { IdToken } from '../core/reference-lookup';
+import { suggestValues } from '../core/fixed-values';
 import { suggestKinds } from '../core/relation-kinds';
 import { listUndeclaredReferences } from '../core/project-index';
 import type { ProjectIndex } from '../core/project-index';
@@ -99,6 +100,31 @@ function suggestKindNames(
   }), true);
 }
 
+/** Explains the words that a field accepts. */
+function describeValue(value: string): string {
+  const { l10n } = vscode;
+  const words: Record<string, string> = {
+    from: l10n.t('Members of the group in "from"'), to: l10n.t('Members of the group in "to"'),
+    both: l10n.t('Members of both groups'), true: l10n.t('The first event of the loop for readers'),
+  };
+  return words[value] ?? '';
+}
+
+function suggestFixedValues(
+  document: vscode.TextDocument, position: vscode.Position, index: ProjectIndex,
+): vscode.CompletionList | undefined {
+  const result = suggestValues(document.getText(), document.offsetAt(position), index);
+  const range = result &&
+    new vscode.Range(document.positionAt(result.start), document.positionAt(result.end));
+  return result && new vscode.CompletionList(result.items.map((value, order) => {
+    const item = new vscode.CompletionItem(
+      { label: value, description: describeValue(value) }, vscode.CompletionItemKind.EnumMember);
+    item.range = range;
+    item.sortText = String(order).padStart(6, '0');
+    return item;
+  }), true);
+}
+
 /** The characters that VS Code itself reacts to. */
 const TRIGGERS = ['[', ' ', ',', '_', '#'];
 
@@ -129,11 +155,14 @@ async function suggestWhileTyping(
   const typed = references && text.slice(references.start, references.end);
   const kinds = references ? undefined : suggestKinds(text, offset, project.index);
   const kind = kinds && text.slice(kinds.start, kinds.end);
+  const values = references || kinds ? undefined : suggestValues(text, offset, project.index);
   // An ID or a kind that was just accepted needs no more suggestions.
   const isOpen = references
     ? references.items.length > 0 && !project.index.entriesById.has(typed!)
     : kinds
     ? kinds.items.some(({ insertText }) => insertText !== kind)
+    : values
+    ? values.items.some((item) => item !== text.slice(values.start, values.end))
     : (suggestFields(text, offset, project.index)?.items.length ?? 0) > 0;
   const { version } = document;
   const isAtChange = () => {
@@ -178,6 +207,7 @@ export function registerReferenceProviders(
         const result = suggestReferences(text, offset, project.index);
         if (!result) {
           return suggestKindNames(document, position, project.index) ??
+            suggestFixedValues(document, position, project.index) ??
             suggestFieldNames(document, position, project.index);
         }
         const start = document.positionAt(result.start);

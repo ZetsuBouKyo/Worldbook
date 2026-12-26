@@ -42,6 +42,16 @@ export type ProjectDiagnosticCode =
   /** A group belongs to itself, directly or through other groups. */
   | 'group-cycle'
   | 'validity-reversed'
+  /** `applies_to_members` names an end that is no group. */
+  | 'members-without-group'
+  /** A relation that records a membership does not lead to a group. */
+  | 'membership-without-group'
+  /** The author marked a start, but no circle leads through it. */
+  | 'loop-start-unused'
+  /** Fewer than two entries exclude each other. */
+  | 'branches-too-few'
+  /** An entry excludes another one that comes after it in the same branch. */
+  | 'branches-in-line'
   /** Two relations of the same characters record the same shared number. */
   | 'shared-number-repeated'
   | 'unlock-cycle'

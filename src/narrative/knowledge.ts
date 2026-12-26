@@ -3,6 +3,7 @@ import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { getKnowledgeTarget } from '../core/knowledge-fields';
 import { resolveId } from '../core/reference-lookup';
 import { compareStoryOrder } from './story-order';
+import { isReached } from './story-position';
 import type { StoryTime, Timeline } from './story-position';
 
 export interface Knowledge extends KnowledgeRecord {
@@ -33,7 +34,7 @@ export function listKnowledge(index: ProjectIndex, entry: IndexedEntry): Knowled
  * What a character makes of an entry at the story position:
  * - `known`: they know the truth.
  * - `belief`: they only have their own version, which `knowledge` holds.
- * - `later`: they learn of it only after the position.
+ * - `later`: they learn of it only after the position, or may do so.
  * - `undecided`: the story order does not say which record counts.
  * - `unknown`, `unrecorded`: somebody else is recorded, or nobody.
  */
@@ -97,9 +98,10 @@ export function getAwareness(
     if (times.includes('undecided')) {
       return { state: 'undecided' };
     }
-    const reached = records.filter((_, position) => times[position] !== 'future');
+    const reached = records.filter((_, position) => isReached(times[position]));
     if (!reached.length) {
-      return { state: 'later' };
+      // What only another line of the story would teach them stays unknown.
+      return { state: times.every((time) => time === 'excluded') ? 'unknown' : 'later' };
     }
     knowledge = findLatest(index, reached);
   }

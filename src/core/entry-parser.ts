@@ -2,6 +2,8 @@ import { isNode, parseDocument, visit } from 'yaml';
 import type { Document } from 'yaml';
 import { readFrontMatter } from './entry';
 import { getEntryName } from './entry-name';
+import { MEMBER_ENDS } from './fixed-values';
+import type { MemberEnds } from './fixed-values';
 import { listFieldIds } from './front-matter-ids';
 import { findHeadings } from './headings';
 import { readKnowledge } from './knowledge-fields';
@@ -41,6 +43,8 @@ export type EntryDiagnosticCode =
   | 'initial-number-repeated'
   /** Two items of `attitudes` are about the same character. */
   | 'attitude-repeated'
+  /** Only relations can apply to the members of a group. */
+  | 'members-without-relation'
   | 'type-unknown'
   | 'parse-failed'
   | 'file-unreadable';
@@ -133,6 +137,10 @@ export interface ParsedEntry {
   attitudes?: Attitude[];
   /** Numbers that both ends of a relation share. */
   sharedNumbers: RecordedNumber[];
+  /** The ends of a relation whose members it also applies to. */
+  appliesToMembers?: SourcePosition & { ends: MemberEnds };
+  /** The circle of events that this one is part of begins here. */
+  loopStart?: SourcePosition;
   summary?: string;
   summaryShort?: string;
   /** Fingerprint of the text for which the author confirmed the summary. */
@@ -344,6 +352,26 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
       !typeConfig!.references.some(({ field }) => field === 'mutual')) {
     reader.report('field-invalid', 'mutual');
   }
+  /** Whether the project leaves the name of a field with a fixed meaning to Worldbook. */
+  const isFree = (field: string) => typeConfig !== undefined && field !== config.nameField &&
+    !config.searchFields.includes(field) &&
+    ![...typeConfig.references, ...typeConfig.sharedValues.map(({ key }) => ({ field: key }))]
+      .some((item) => item.field === field);
+  let ends: MemberEnds | undefined;
+  if (isFree('applies_to_members') &&
+      ![undefined, null, ''].includes(fields.applies_to_members as string)) {
+    if (isRelationType(typeConfig)) {
+      ends = reader.choice('applies_to_members', MEMBER_ENDS);
+    } else {
+      reader.report('members-without-relation', 'applies_to_members');
+    }
+  }
+  const { loop_start: loopStart } = fields;
+  const canLoop = isFree('loop_start') &&
+    typeConfig!.references.some(({ isStoryOrder }) => isStoryOrder);
+  if (canLoop && ![undefined, null, true, false].includes(loopStart as boolean)) {
+    reader.report('field-invalid', 'loop_start');
+  }
   const knownBy = readKnowledge(reader);
   const attitudes = readAttitudes(reader, typeConfig);
   const sharedNumbers = readSharedNumbers(reader, typeConfig);
@@ -388,6 +416,8 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
       knownBy,
       attitudes,
       sharedNumbers,
+      ...(ends ? { appliesToMembers: { ends, ...reader.locate(['applies_to_members']) } } : {}),
+      ...(canLoop && loopStart === true ? { loopStart: reader.locate(['loop_start']) } : {}),
       summary: reader.text('summary'),
       summaryShort: reader.text('summary_short'),
       summaryHash: reader.text('summary_hash'),

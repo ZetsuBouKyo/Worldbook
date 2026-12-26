@@ -79,6 +79,13 @@ test('list the members and relationships of groups', () =>
     return root;
   }));
 
+test('keep the lines of a story apart', () =>
+  runInHost('integration/branches.test.js', 'en', (profile) => {
+    const root = join(profile, 'echo-ferry');
+    cpSync('examples/echo-ferry', root, { recursive: true });
+    return root;
+  }));
+
 // One orange pixel.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64');

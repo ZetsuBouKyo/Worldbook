@@ -9,8 +9,8 @@ export interface FieldSuggestion {
   target?: string;
   /** Further types that the field accepts. */
   also?: readonly string[];
-  /** Set when an ID, a list of IDs or a kind comes next, so that it can be suggested at once. */
-  shape?: 'one' | 'many' | 'kind';
+  /** Set when something comes next that can be suggested at once: IDs, a kind or a fixed word. */
+  shape?: 'one' | 'many' | 'kind' | 'value';
 }
 
 export interface FieldSuggestions {
@@ -63,10 +63,14 @@ export function suggestFields(
   if (isRelation) {
     add({ field: 'kind', shape: 'kind' });
     add({ field: 'mutual' });
+    add({ field: 'applies_to_members', shape: 'value' });
   }
   sharedValues.forEach(({ key }) => add({ field: key }));
   if (attitudes.length) {
     add({ field: 'attitudes' });
+  }
+  if (declared.some(({ isStoryOrder }) => isStoryOrder)) {
+    add({ field: 'loop_start', shape: 'value' });
   }
   for (const { path } of listStoryFields(config, type)) {
     // These hold lists of mappings, which the author lays out.

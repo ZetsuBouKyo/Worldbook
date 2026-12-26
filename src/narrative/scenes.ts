@@ -139,7 +139,7 @@ export function checkRequirements(index: ProjectIndex, chapter: IndexedEntry): R
     }
     const places = findAppearances(index, entry)
       .filter(({ list }) => list === 'events' || list === 'reveals');
-    return findReadings(index, chapter).map(({ list, getSeen }) => {
+    return findReadings(index, chapter).map(({ list, getSeen, hasSeenAny }) => {
       const shown = places.map((place) => {
         const seen = getSeen(place.chapter);
         return {
@@ -149,7 +149,9 @@ export function checkRequirements(index: ProjectIndex, chapter: IndexedEntry): R
       });
       return {
         ...base, entry, shown, ...(list ? { list } : {}),
-        isCertain: shown.some(({ seen }) => seen === 'always'),
+        // Readers of different lines can learn the same in different chapters.
+        isCertain: shown.some(({ seen }) => seen === 'always') || hasSeenAny(places
+          .filter(({ scene }) => scene.scope === undefined).map((place) => place.chapter)),
       };
     });
   });

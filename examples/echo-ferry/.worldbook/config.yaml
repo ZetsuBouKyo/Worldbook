@@ -1,0 +1,51 @@
+schema_version: 1
+project_id: example-echo-ferry
+language: zh_tw
+name_field: name_zh_tw
+exclude: [notes/proposals]
+types:
+  route:
+    label: 路線
+    prefix: rut
+    directory: notes/routes
+    references:
+      chapters: {target: chapter, many: true, reading_order: true}
+  chapter:
+    label: 篇章
+    prefix: chp
+    directory: notes/chapters
+  event:
+    label: 事件
+    prefix: evt
+    directory: notes/events
+    references:
+      participants: {target: character, many: true, knows: true}
+      after: {target: event, many: true, story_order: true}
+      # 只會發生其中一個
+      branches: {target: event, many: true, exclusive: true}
+  character:
+    label: 角色
+    prefix: chr
+    directory: notes/characters
+    attitudes:
+      trust: {label: 信任度, min: 0, max: 100}
+  relationship:
+    label: 關係
+    prefix: rel
+    directory: notes/relationships
+    references:
+      from: {target: character}
+      to: {target: character}
+      event: {target: event, valid_from: true}
+      ended_by: {target: event, valid_until: true}
+    kinds:
+      - {label: 結盟, mutual: true, categories: [cooperation]}
+      - {label: 虧欠, categories: [debt]}
+      - {label: 同行, mutual: true, categories: [affection]}
+      - {label: 師徒, from: 徒弟, to: 師父, categories: [hierarchy]}
+  fact:
+    label: 事實
+    prefix: fct
+    directory: notes/facts
+    references:
+      event: {target: event, valid_from: true}

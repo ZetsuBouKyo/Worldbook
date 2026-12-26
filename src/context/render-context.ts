@@ -1,4 +1,5 @@
 import type { ContextItem, ContextResult } from './build-context';
+import { isAhead } from '../narrative/story-position';
 import type { ContextTask, Section } from './task';
 
 const TEXTS = {
@@ -13,6 +14,8 @@ const TEXTS = {
     knowledge: '## 角色的認知',
     future: '# 已定的未來',
     futureRule: '以下的事還沒發生。內容不可與它們矛盾，也不可讓角色得知或在文中透露。',
+    possible: '# 可能的未來',
+    possibleRule: '以下的事只在故事的其中一條線發生，不可當成已定，也不可讓角色得知或在文中透露。',
   },
   en: {
     background: '# Background',
@@ -30,6 +33,9 @@ const TEXTS = {
     future: '# Settled future',
     futureRule: 'None of this has happened yet. Do not contradict it, let characters know it, ' +
       'or give it away in the text.',
+    possible: '# Possible future',
+    possibleRule: 'Each of these only happens in one line of the story. Do not treat it as ' +
+      'settled, let characters know it, or give it away in the text.',
   },
 } satisfies Record<string, unknown> & Record<'zh' | 'en', {
   sections: Record<Section, string>; [key: string]: unknown;
@@ -45,7 +51,7 @@ export function renderContext(
   const texts = /^zh/i.test(language) ? TEXTS.zh : TEXTS.en;
   const parts: string[] = [];
   let section: Section | undefined;
-  let isFuture = false;
+  let ahead: 'future' | 'possible' | undefined;
   const knowledge = [
     ...result.items.flatMap(({ recall }) => recall ?? []),
     ...result.beliefs.map(({ belief }) => belief),
@@ -57,7 +63,7 @@ export function renderContext(
   };
   // Only what the author added on purpose. The scene itself needs no such remark.
   const markAwareness = ({ notices, reasons, when }: ContextItem) =>
-    when?.time === 'future' ||
+    isAhead(when?.time) ||
       !reasons.some(({ kind }) => kind === 'pinned' || kind === 'required')
       ? ''
       : (notices.includes('knowledge-unrecorded') ? texts.unrecorded : '') +
@@ -77,11 +83,14 @@ export function renderContext(
     (when?.time === 'undecided' ? texts.undecided : '') + (when?.isEnded ? texts.ended : '');
   for (const item of result.items) {
     // The future comes last and apart, so that nothing reads it as something that happened.
-    if (item.when?.time === 'future') {
-      if (!isFuture) {
-        isFuture = true;
+    const time = item.when?.time;
+    if (time === 'future' || time === 'possible') {
+      if (!ahead) {
         addKnowledge();
-        parts.push(texts.future, texts.futureRule);
+      }
+      if (ahead !== time) {
+        ahead = time;
+        parts.push(texts[time], time === 'future' ? texts.futureRule : texts.possibleRule);
       }
     } else {
       if (!section) {
@@ -95,10 +104,11 @@ export function renderContext(
     const [heading, ...rest] = item.text.split('\n');
     parts.push([
       heading + mark(item), ...(item.relation ? ['', item.relation] : []),
-      ...(item.attitudes ? ['', item.attitudes.map((line) => '- ' + line).join('\n')] : []), ...rest,
+      ...(item.attitudes ? ['', item.attitudes.map((line) => '- ' + line).join('\n')] : []),
+      ...(item.inherited ? ['', item.inherited.map((line) => '- ' + line).join('\n')] : []), ...rest,
     ].join('\n'));
   }
-  if (!isFuture) {
+  if (!ahead) {
     addKnowledge();
   }
   const limits = (['free', 'propose', 'keep'] as const)

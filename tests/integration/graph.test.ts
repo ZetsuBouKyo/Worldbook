@@ -70,11 +70,13 @@ export async function run(): Promise<void> {
 
   // A chosen middle stays when another file is opened.
   const guild = (await graph.setCenter(GUILD))!;
-  deepStrictEqual([guild.mode, guild.center, count(guild)], ['entry', '燈塔會', [4, 3]]);
+  deepStrictEqual([guild.mode, guild.center, count(guild)], ['entry', '燈塔會', [3, 3]]);
+  // A group in the middle is a frame around its members, and no card.
+  deepStrictEqual([guild.frames.map(({ label }) => label), guild.layout!.frames.length], [['燈塔會'], 1]);
   await open(SISTER);
   const kept = await until(({ mode }) => mode === 'entry', 'the middle did not stay');
   deepStrictEqual([kept.middle, kept.current], [GUILD, '']);
-  deepStrictEqual(count((await graph.setOptions({ isWide: true }))!), [6, 5]);
+  deepStrictEqual(count((await graph.setOptions({ isWide: true }))!), [5, 5]);
   await graph.setOptions({ isWide: false });
   // An entry that cannot be in the middle changes nothing.
   strictEqual((await graph.setCenter(TRUST))!.middle, GUILD);
@@ -103,6 +105,11 @@ export async function run(): Promise<void> {
 
   const whole = (await graph.setMode('project'))!;
   deepStrictEqual([count(whole), whole.middle, whole.current], [[9, 10], '', SISTER]);
+  // The other arrangement and frames keep what is drawn.
+  const force = (await graph.setOptions({ arrangement: 'force', hasFrames: true }))!;
+  deepStrictEqual([count(force), force.arrangement, force.frames.length], [[9, 10], 'force', 2]);
+  ok(JSON.stringify(force.layout) !== JSON.stringify(whole.layout));
+  await graph.setOptions({ arrangement: 'rings', hasFrames: false });
   strictEqual((await graph.go(-1))!.middle, SISTER);
   deepStrictEqual(show((await graph.go(1))!), ['project', '', true, false]);
   match(whole.summary, /^Characters: 9 · Lines: 10 · Characters without a line: 1$/);
@@ -114,7 +121,7 @@ export async function run(): Promise<void> {
   const line = dark.lines.find(({ text }) => text.includes('老會長') && text.includes('守燈人'))!;
   const at = (await graph.setPosition(DARK))!;
   deepStrictEqual([at.position, count(at)], ['北礁熄燈', [4, 4]]);
-  match(at.summary, /Hidden because they ended or have not started: 1$/);
+  match(at.summary, /Hidden because they do not hold at the story position: 1$/);
   strictEqual(at.lines.find(({ text }) => text.includes('老友'))!.style, 'dashed');
   const details = (await graph.select({ line: line.key }))!.details!;
   deepStrictEqual(details.rows.map(({ text, note }) => [text, note.split(' · ')[0]]), [

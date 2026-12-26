@@ -14,7 +14,8 @@ const WARNINGS: readonly ProjectDiagnostic['code'][] = [
   'reference-missing', 'reference-type-mismatch', 'link-missing',
   'requirement-unpresented', 'requirement-uncertain',
   'number-out-of-range', 'number-undeclared', 'initial-number-repeated', 'attitude-repeated',
-  'shared-number-repeated', 'field-repeated',
+  'shared-number-repeated', 'field-repeated', 'members-without-relation', 'members-without-group',
+  'membership-without-group', 'loop-start-unused', 'branches-too-few', 'branches-in-line',
 ];
 
 const NOTES: readonly ProjectDiagnostic['code'][] = [
@@ -50,6 +51,19 @@ function describe(diagnostic: ProjectDiagnostic): string {
       return l10n.t('Only one value of "{0}" can have no "since".', field);
     case 'attitude-repeated':
       return l10n.t('This character is already listed. Write all values for one character together.');
+    case 'members-without-relation':
+      return l10n.t('"{0}" only works in entries that relate two others.', field);
+    case 'members-without-group':
+      return l10n.t('"{0}" names an end that is not a group, so there are no members.', field);
+    case 'membership-without-group':
+      return l10n.t('This kind records who belongs to a group, but "to" is not a group.');
+    case 'loop-start-unused':
+      return l10n.t('No loop leads through this event, so "loop_start" has no effect.');
+    case 'branches-too-few':
+      return l10n.t('"{0}" needs at least two entries, of which only one happens.', field);
+    case 'branches-in-line':
+      return l10n.t('"{0}" and "{1}" cannot exclude each other, because one comes after the other.',
+        names[0] ?? id, names[1] ?? '');
     case 'shared-number-repeated':
       return l10n.t('"{0}" between "{1}" and "{2}" is recorded in more than one relationship.',
         field, names[0] ?? '', names[1] ?? '');
@@ -91,7 +105,9 @@ function describe(diagnostic: ProjectDiagnostic): string {
       return l10n.t('The scene "{0}" comes earlier in the text than in the list. ' +
         'The order of the list counts.', section);
     case 'story-order-cycle':
-      return l10n.t('These entries would have to happen after themselves: {0}', names.join(' → '));
+      return l10n.t('These entries would have to happen after themselves: {0}', names.join(' → ')) +
+        (value ? ' ' + l10n.t('If the story loops on purpose, add "loop_start: true" to "{0}", ' +
+          'which readers meet first.', value) : '');
     case 'group-cycle':
       return l10n.t('This group would belong to itself: {0}', names.join(' → '));
     case 'validity-reversed':

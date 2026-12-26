@@ -305,11 +305,13 @@ export class StoryView implements vscode.TreeDataProvider<StoryNode> {
     if (!hasStoryOrder(index, entry.type)) {
       return [];
     }
-    const { earlier, later, undecided } = findStoryOrder(index, entry);
+    const { earlier, later, possible, excluded, undecided } = findStoryOrder(index, entry);
     const list = (entries: IndexedEntry[]) => entries.map((item) => this.item(project, item, ''));
     return [
       ...this.group(l10n.t('Happens earlier, nearest first'), list(earlier)),
       ...this.group(l10n.t('Happens later, nearest first'), list(later)),
+      ...this.group(l10n.t('May happen later, depending on the line'), list(possible)),
+      ...this.group(l10n.t('Only happens in other lines'), list(excluded), true),
       ...this.group(l10n.t('Order not decided'), list(undecided), true),
     ];
   }

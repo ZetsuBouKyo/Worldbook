@@ -19,7 +19,7 @@ import {
   getModeLabel, getSectionLabel, getSideLabel,
 } from './context-labels';
 import { getEntryLabel, getTypeLabel } from './entry-label';
-import { listPositionTypes } from '../narrative/story-position';
+import { isAhead, listPositionTypes } from '../narrative/story-position';
 import type { LiveProjects } from './live-projects';
 import { inspect, readReplyFormat } from './project-files';
 import { isProposal } from './proposal-files';
@@ -435,7 +435,7 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
       ? describeCause(selected.cause)
       : [
           l10n.t('about {0} tokens', selected.tokens),
-          ...(when?.isEnded || when?.time === 'future' || when?.time === 'undecided'
+          ...(when && (when.isEnded || isAhead(when.time) || when.time === 'undecided')
             ? [describeTime(when)]
             : []),
           ...('detail' in selected && selected.detail === 'summary' ? [l10n.t('Summary')] : []),
@@ -450,6 +450,7 @@ implements vscode.TreeDataProvider<ContextNode>, vscode.TextDocumentContentProvi
     item.tooltip = [
       entry.path, ...('relation' in selected && selected.relation ? [selected.relation] : []),
       ...('attitudes' in selected ? selected.attitudes ?? [] : []),
+      ...('inherited' in selected ? selected.inherited ?? [] : []),
       ...(told ? [told.replace(/^- /, '')] : []), ...(via.length ? [describeWay(selected)] : []),
       ...new Set(reasons.map(describeReason)),
       ...(when ? [describeTime(when)] : []), ...notices.map(describeNotice),

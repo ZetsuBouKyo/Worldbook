@@ -34,8 +34,15 @@ function describeSections(index: ProjectIndex, timeline: EventTimeline): Timelin
     ...groups.map((group, position) => ({
       title: groups.length > 1
         ? l10n.t('Connected events {0}', position + 1) : l10n.t('Connected events'),
-      hint: l10n.t('From early to late. Only events along the same lines have a certain order.'),
-      cards: group.layers.flat().map((entry) => toCard(entry)),
+      hint: [
+        l10n.t('From early to late. Only events along the same lines have a certain order.'),
+        ...(group.links.some(({ isBranch }) => isBranch)
+          ? [l10n.t('Dashed lines lead to events of which only one happens.')] : []),
+        ...(group.loops.length
+          ? [l10n.t('Dotted lines lead from the end of a loop back to its start.')] : []),
+      ].join(' '),
+      cards: group.layers.flat().map((entry) => toCard(entry,
+        group.loops.some(({ later }) => later === entry) ? l10n.t('Start of the loop') : undefined)),
       layout: layOutGroup(group),
     })),
     ...(undecided.length ? [{
@@ -136,7 +143,7 @@ export class TimelineView {
     const { l10n } = vscode;
     const empty: TimelineContent = {
       notice: '', summary: '', characters: [], storylines: [], character: '', storyline: '',
-      sections: [], current: '', undecided: [],
+      sections: [], current: '', undecided: [], possible: [], excluded: [],
     };
     if (!project) {
       return { ...empty, notice: l10n.t('Open a file of a Worldbook project to see its events.') };
@@ -162,6 +169,9 @@ export class TimelineView {
     const current = index.entries.find((entry) => entry.path === path && entry.type === 'event');
     const paths = new Set(sections.flatMap(({ cards }) => cards.map((card) => card.path)));
     const isShown = current && paths.has(current.path);
+    const order = isShown ? findStoryOrder(index, current) : undefined;
+    const listShown = (entries: readonly IndexedEntry[] = []) =>
+      entries.map((entry) => entry.path).filter((other) => paths.has(other));
     const toOptions = (entries: readonly IndexedEntry[]) =>
       [...new Map(entries.map((entry) => [entry.id, getEntryLabel(entry)]))]
         .map(([id, label]) => ({ id, label }));
@@ -179,10 +189,8 @@ export class TimelineView {
       storyline: storyline ?? '',
       sections,
       current: isShown ? current.path : '',
-      undecided: isShown
-        ? findStoryOrder(index, current).undecided.map((entry) => entry.path)
-          .filter((other) => paths.has(other))
-        : [],
+      undecided: listShown(order?.undecided), possible: listShown(order?.possible),
+      excluded: listShown(order?.excluded),
     };
   }
 

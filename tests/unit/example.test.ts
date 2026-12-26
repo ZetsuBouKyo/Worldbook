@@ -1,4 +1,4 @@
-import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert';
+import { deepStrictEqual, doesNotMatch, match, ok, rejects, strictEqual } from 'node:assert';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -35,7 +35,8 @@ import { findImpact } from '../../src/narrative/impact';
 import { findInformed, getAwareness } from '../../src/narrative/knowledge';
 import { findReadings } from '../../src/narrative/reading-order';
 import { listCharacterNumbers } from '../../src/narrative/numbers';
-import { getRelationState, groupRelations } from '../../src/narrative/relations';
+import { getRelationState } from '../../src/narrative/relation-state';
+import { groupRelations } from '../../src/narrative/relations';
 import { checkRequirements, findAppearances, findFirstReveals } from '../../src/narrative/scenes';
 import { checkStory } from '../../src/narrative/story-check';
 import { createTimeline } from '../../src/narrative/story-position';
@@ -779,8 +780,9 @@ test('the example page lists entries as its guide describes', async () => {
 test('the steps of the example about groups give the described results', async () => {
   const { index, get, codes } = await loadStory('night-crossing');
   deepStrictEqual(codes, []);
-  const read = (name: string) => {
-    const { members, relationships } = groupRelations(index, get(name));
+  const at = (position?: string) => position && createTimeline(index, get(position)) || undefined;
+  const read = (name: string, position?: string) => {
+    const { members, relationships } = groupRelations(index, get(name), at(position));
     return [
       members.map(({ entry, via }) => entry.name + (via ? '（' + via.name + '）' : '')).sort(),
       relationships.map(({ kind, isOutgoing, others }) =>
@@ -788,11 +790,46 @@ test('the steps of the example about groups give the described results', async (
     ];
   };
   deepStrictEqual(read('夜航隊'), [
-    ['守燈的位置', '掌舵人', '添油的弟弟（守燈的位置）', '點燈的姊姊（守燈的位置）'].sort(), ['追查 ← 霧稅關'],
+    ['守燈的位置', '掌舵人', '收繩人', '數客人的人', '添油的弟弟（守燈的位置）', '點燈的姊姊（守燈的位置）'].sort(),
+    ['追查 ← 霧稅關', '敵視 ← 霧稅關', '隊員 ← 收繩人'].sort(),
   ]);
   deepStrictEqual(read('守燈的位置'), [['添油的弟弟', '點燈的姊姊'].sort(), []]);
-  deepStrictEqual(read('霧稅關'), [['查夜人'], ['敵視 ← 掌舵人', '追查 → 夜航隊'].sort()]);
+  deepStrictEqual(read('霧稅關'), [['查夜人', '數客人的人'].sort(), [
+    '敵視 ← 掌舵人', '敵視 ← 點燈的姊姊', '敵視 → 夜航隊', '追查 → 夜航隊', '臥底 ← 數客人的人'].sort()]);
   deepStrictEqual(read('添油的弟弟'), [[], []]);
+  deepStrictEqual(['第一次夜航', '封港'].map((name) => read('夜航隊', name)[0]!.includes('收繩人')),
+    [true, false]);
+
+  // Everyone takes over what the crew has, unless they have a relation of their own.
+  const takeOver = (name: string, position?: string) => groupRelations(index, get(name), at(position))
+    .inherited.map(({ kind, isMutual, isOutgoing, others, group }) =>
+      [kind, isMutual ? '↔' : isOutgoing ? '→' : '←', others[0]!.name, group.name].join(' ')).sort();
+  const hunted = '追查 ← 霧稅關 夜航隊';
+  deepStrictEqual(takeOver('添油的弟弟'), [hunted, '敵視 ↔ 霧稅關 夜航隊'].sort());
+  deepStrictEqual(takeOver('掌舵人'), [hunted, '敵視 ← 霧稅關 夜航隊'].sort());
+  deepStrictEqual(takeOver('點燈的姊姊'), [hunted]);
+  deepStrictEqual(takeOver('查夜人'), ['敵視 ↔ 夜航隊 霧稅關']);
+  deepStrictEqual(takeOver('數客人的人'),
+    [hunted, '敵視 ↔ 霧稅關 夜航隊', '敵視 ↔ 夜航隊 霧稅關'].sort());
+  deepStrictEqual([takeOver('收繩人', '第一次夜航').length, takeOver('收繩人', '封港')], [2, []]);
+  deepStrictEqual(groupRelations(index, get('掌舵人')).relationships.flatMap(({ replaces = [] }) =>
+    replaces.map(({ name }) => name)), ['霧稅關與夜航隊互相敵視']);
+  // Both sides can hate each other with different strength.
+  deepStrictEqual(listCharacterNumbers(index, get('掌舵人')).map(({ value, direction }) =>
+    [value, direction]), [[100, 'from']]);
+
+  // Background names whose stance it is, and never gives a secret membership away.
+  const hand = (viewpoint?: string) => {
+    const task = {
+      ...createTask('new-chapter'), pinned: [get('添油的弟弟').id, get('數客人的人').id],
+      ...(viewpoint ? { viewpoint: get(viewpoint).id } : {}),
+    };
+    return renderContext(buildContext(index, task, { text: '' }), task, 'zh-tw');
+  };
+  match(hand(), /- 添油的弟弟 ↔ 霧稅關，敵視，敵對程度 10（0～100）（群組「夜航隊」的立場，不一定是本人的）/);
+  match(hand(), /群組「霧稅關」的立場/);
+  match(hand('掌舵人'), /群組「夜航隊」的立場/);
+  doesNotMatch(hand('掌舵人'), /群組「霧稅關」的立場|臥底|追查/);
 
   const relation = readFileSync('examples/night-crossing/' + get('掌舵人敵視霧稅關').path, 'utf8')
     .replace(/^to: .*$/m, 'to: ');
@@ -801,11 +838,89 @@ test('the steps of the example about groups give the described results', async (
 
   const count = (graph: ReturnType<typeof buildRelationGraph>) => [
     graph.characterCount, graph.otherCounts.get('organization'), graph.lineCount];
-  deepStrictEqual(count(buildRelationGraph(index, { center: get('夜航隊') })), [3, 1, 2]);
-  deepStrictEqual(count(buildRelationGraph(index)), [3, 2, 3]);
+  const crew = buildRelationGraph(index, { center: get('夜航隊') });
+  deepStrictEqual(count(crew), [5, 1, 4]);
+  const [{ characters, frames }] = crew.groups as [(typeof crew.groups)[0]];
+  deepStrictEqual(characters.map(({ entry, frame }) => [entry.name, frame?.name]), [
+    ['點燈的姊姊', '守燈的位置'], ['掌舵人', '夜航隊'], ['添油的弟弟', '守燈的位置'],
+    ['收繩人', '夜航隊'], ['數客人的人', '夜航隊'], ['霧稅關', undefined]]);
+  deepStrictEqual(buildRelationGraph(index, { center: get('夜航隊'), getTime: at('封港') })
+    .groups[0]!.characters.some(({ entry }) => entry.name === '收繩人'), false);
+  deepStrictEqual(frames.map(({ entry, frame }) => [entry.name, frame?.name]),
+    [['夜航隊', undefined], ['守燈的位置', '夜航隊']]);
+  const folded = buildRelationGraph(index,
+    { center: get('夜航隊'), folded: new Set([get('守燈的位置').path]) }).groups[0]!;
+  deepStrictEqual(folded.characters.find(({ entry }) => entry.name === '守燈的位置')!.foldedCount, 2);
+  deepStrictEqual(folded.lines.filter(({ inner }) => inner.length).map(({ ends }) =>
+    ends.map(({ name }) => name).sort()),
+  [['守燈的位置', '掌舵人'].sort(), ['守燈的位置', '霧稅關'].sort()]);
+  deepStrictEqual(count(buildRelationGraph(index)), [3, 2, 5]);
+  deepStrictEqual([count(buildRelationGraph(index, { category: 'affection' })),
+    count(buildRelationGraph(index, { category: 'none' }))], [[2, undefined, 1], [2, undefined, 1]]);
+  // The whole crew has only two people with a relation, and one position with a single one.
+  deepStrictEqual(buildRelationGraph(index, { hasFrames: true }).groups.flatMap((group) =>
+    group.frames.map(({ entry }) => entry.name)), ['夜航隊']);
 
   const circle = await loadStory('night-crossing', {
     夜航隊: (text) => text.replace('kind: 隊伍', 'kind: 隊伍\norganizations: [org_4qaa9i1n5hjh]'),
   });
   deepStrictEqual(circle.codes.map((code) => code.split(' ').at(-1)), ['group-cycle']);
+});
+
+test('the steps of the example about lines and loops give the described results', async () => {
+  const { index, get, codes, seen } = await loadStory('echo-ferry');
+  deepStrictEqual(codes, []);
+  const at = (position: string) => createTimeline(index, get(position))!;
+  const states = (position: string) => [
+    '岑雨與魏堤結盟', '岑雨欠何槳一條命', '岑雨與魏堤同行', '岑雨接替何槳',
+  ].map((name) => getRelationState(index, get(name), at(position))!.state);
+  deepStrictEqual(states('水位上漲'), ['possible', 'possible', 'possible', 'possible']);
+  deepStrictEqual(states('走上堤防'), ['active', 'excluded', 'possible', 'possible']);
+  deepStrictEqual(states('划進水路'), ['excluded', 'active', 'possible', 'possible']);
+  deepStrictEqual(states('渡口重逢'), ['undecided', 'undecided', 'possible', 'possible']);
+  deepStrictEqual(states('接下渡口'), ['undecided', 'undecided', 'excluded', 'active']);
+
+  const trust = (position: string) =>
+    listCharacterNumbers(index, get('岑雨'), at(position))[0]!.value;
+  deepStrictEqual(['水位上漲', '走上堤防', '划進水路', '渡口重逢'].map(trust),
+    [20, 20, 90, undefined]);
+  const knows = (position: string) =>
+    getAwareness(index, get('走上堤防'), get('岑雨').id, at(position)).state;
+  deepStrictEqual(['水位上漲', '走上堤防', '划進水路'].map(knows), ['later', 'known', 'unknown']);
+
+  const order = findStoryOrder(index, get('走上堤防'));
+  const names = (entries: readonly { name: string }[]) => entries.map(({ name }) => name).sort();
+  deepStrictEqual([names(order.excluded), names(order.possible), names(order.undecided)],
+    [['划進水路'], names([get('上船離開'), get('接下渡口')]), []]);
+  const { groups: [group], circles, undecided } = buildEventTimeline(index);
+  deepStrictEqual([circles, undecided, group!.layers.length], [[], [], 8]);
+  deepStrictEqual(group!.loops.map(({ earlier, later }) => [earlier.name, later.name]),
+    [['寄出名冊', '名冊出現']]);
+
+  // Both lines show the same fact, so readers know it wherever they come from.
+  deepStrictEqual([seen('重逢的渡口', '堤防上的燈'), seen('重逢的渡口', '水裡的燈')], ['maybe', 'maybe']);
+  deepStrictEqual(checkRequirements(index, get('重逢的渡口')).map(({ isCertain }) => isCertain), [true]);
+
+  const pinned = ['堤防裡是空的', '岑雨欠何槳一條命', '岑雨接替何槳'].map((name) => get(name).id);
+  const used = (position: string) => buildContext(index,
+    { ...createTask('new-chapter'), position: get(position).id, pinned }, { text: '' }).items
+    .filter(({ entry }) => pinned.includes(entry.id)).map(({ entry }) => entry.name).sort();
+  deepStrictEqual(used('走上堤防'), names([get('堤防裡是空的'), get('岑雨接替何槳')]));
+  deepStrictEqual(used('划進水路'), names([get('岑雨欠何槳一條命'), get('岑雨接替何槳')]));
+
+  const load = async (edits: Record<string, (text: string) => string>) =>
+    (await loadStory('echo-ferry', edits)).codes;
+  const loop = await loadStory('echo-ferry', {
+    名冊出現: (text) => text.replace('loop_start: true\n', '').replace('loop_start: true\r\n', ''),
+  });
+  // One circle for each line, and both can be opened at the same place.
+  deepStrictEqual(loop.codes.map((code) => code.split(' ')[1]), ['story-order-cycle', 'story-order-cycle']);
+  deepStrictEqual(checkStory(loop.index).flatMap(({ diagnostics }) => diagnostics.map(({ value }) => value)),
+    ['名冊出現', '名冊出現']);
+  deepStrictEqual(await load({ 水位上漲: (text) =>
+    text.replace(/branches: \[(\w+), \w+\]/, 'branches: [$1]') }), ['水位上漲 branches-too-few']);
+  deepStrictEqual(await load({ 划進水路: (text) =>
+    text.replace('status:', 'after: [' + get('走上堤防').id + ']\nstatus:') }), ['水位上漲 branches-in-line']);
+  deepStrictEqual(await load({ 水裡的燈: (text) =>
+    text.replace(/ {4}reveals:.*\r?\n/, '') }), ['重逢的渡口 requirement-uncertain']);
 });

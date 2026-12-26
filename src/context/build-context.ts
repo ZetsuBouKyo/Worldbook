@@ -1,18 +1,22 @@
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
 import { hashBody } from '../core/summary-hash';
-import { findEnds, getNature, getRelationState, sortByStart } from '../narrative/relations';
-import type { RelationEnds } from '../narrative/relations';
+import {
+  findEnds, getNature, getRelationState, isOutOfForce,
+} from '../narrative/relation-state';
+import type { RelationEnds } from '../narrative/relation-state';
+import { sortByStart } from '../narrative/relations';
 import { getAwareness } from '../narrative/knowledge';
 import type { Awareness, Knowledge } from '../narrative/knowledge';
 import { getAttitudes, getSharedNumbers } from '../narrative/numbers';
+import { createInheritance } from '../narrative/inherited';
 import { isRevealedLater } from '../narrative/scenes';
-import { createTimeline } from '../narrative/story-position';
+import { createTimeline, isAhead } from '../narrative/story-position';
 import type { EntryTime, Timeline } from '../narrative/story-position';
 import { getShareableText, toPlainLinks } from './entry-text';
 import { describeKnowledge } from './knowledge-text';
 import { describeAttitude, describeNumbers } from './number-text';
-import { describeRelation } from './relation-text';
+import { describeRelation, describeStance } from './relation-text';
 import { collectCandidates } from './scan';
 import type { Candidate, ScanInput } from './scan';
 import { compareFocus, findChapter, findSceneFocus, isInFocus } from './scene-focus';
@@ -26,7 +30,7 @@ export type Priority = 0 | 1 | 2 | 3 | 4;
 
 export type OmissionCause =
   | 'external-forbidden' | 'deprecated' | 'not-known' | 'knowledge-unrecorded' | 'not-yet'
-  | 'learned-later' | 'knowledge-undecided'
+  | 'learned-later' | 'knowledge-undecided' | 'other-branch'
   | 'excluded' | 'candidate-limit' | 'over-budget';
 
 export type Notice =
@@ -46,6 +50,8 @@ export interface ContextItem extends Candidate {
   relation?: string;
   /** What a character makes of others, one line for each of them. */
   attitudes?: string[];
+  /** Relations of its groups that apply to it as well, one line for each of them. */
+  inherited?: string[];
   /** How well the viewpoint character knows it, when that is worth telling. */
   recall?: string;
   /** When it happens, seen from the story position. Missing without a usable position. */
@@ -135,12 +141,16 @@ function findCause(
   if (entry.status === 'deprecated') {
     return 'deprecated';
   }
+  // In this version of the story it is not true, not even as something to come.
+  if (when?.time === 'excluded') {
+    return 'other-branch';
+  }
   if (awareness) {
     const { state } = awareness;
     if (state === 'unknown') {
       return 'not-known';
     }
-    if (when?.time === 'future' && !task.excluded.includes(entry.id)) {
+    if (isAhead(when?.time) && !task.excluded.includes(entry.id)) {
       // Nobody can know the future. Only the author's own choice adds it, as a limit.
       if (!isPinned(candidate)) {
         return 'not-yet';
@@ -279,7 +289,7 @@ function sortRelations(index: ProjectIndex, items: ContextItem[]): void {
   items.forEach(({ entry, relation, when }, position) => {
     const ends = relation === undefined ? undefined : findEnds(index, entry);
     if (ends) {
-      const key = [when?.time === 'future', ends.from[0]!.path, ends.to[0]!.path].join('\n');
+      const key = [isAhead(when?.time) && when?.time, ends.from[0]!.path, ends.to[0]!.path].join('\n');
       groups.set(key, [...(groups.get(key) ?? []), position]);
     }
   });
@@ -331,7 +341,7 @@ export function buildContext(
     return entry.id === task.position
       ? state !== 'unknown' && state !== 'belief'
       : (state === undefined || state === 'known' || state === 'unrecorded') &&
-        getTime?.(entry).time !== 'future';
+        !isAhead(getTime?.(entry).time) && getTime?.(entry).time !== 'excluded';
   };
   const canExpand = (entry: IndexedEntry) =>
     entry.externalUse !== 'forbidden' && entry.status !== 'deprecated' &&
@@ -380,7 +390,7 @@ export function buildContext(
 
   const mentionsForbidden = createNameFinder(forbidden);
   const mentionsFuture = createNameFinder(getTime
-    ? index.entries.filter((entry) => getTime(entry).time === 'future')
+    ? index.entries.filter((entry) => isAhead(getTime(entry).time))
     : []);
 
   // Attitudes only matter between characters that the task is about. Missing records of what the
@@ -394,6 +404,35 @@ export function buildContext(
       : getAttitudes(index, entry, getTime)
         .filter(({ to }) => involved.has(to) && canName(to, getAwarenessOf))
         .map(({ to, numbers }) => describeAttitude(entry.name, to.name, numbers, language));
+
+  // Someone can belong to a group in secret, which these lines must not give away.
+  const inheritance = createInheritance(index, {
+    getTime,
+    accepts: (relation) => relation.externalUse !== 'forbidden' &&
+      ['known', undefined].includes(getAwarenessOf(relation)?.state),
+  });
+  const describeInherited = (entry: IndexedEntry) => inheritance.findInherited(entry)
+    .flatMap(({ entry: source, group, others: [other], isOutgoing, isMutual = false, isPartial,
+      isOnlyMembers }) => {
+      const state = getTime && getRelationState(index, source, getTime);
+      if (isOnlyMembers || source.externalUse === 'forbidden' || task.excluded.includes(source.id) ||
+          !['known', undefined].includes(getAwarenessOf(source)?.state) ||
+          state && isOutOfForce(state) ||
+          ![group, other!].every((end) => canName(end, getAwarenessOf))) {
+        return [];
+      }
+      const numbers = describeNumbers(getSharedNumbers(index, source, getTime)
+        .filter(({ field }) => !isPartial || field.isByDirection), language);
+      const [from, to] = isOutgoing ? [entry, other!] : [other!, entry];
+      return [{
+        source, text: describeRelation(
+          from.name, to.name, { ...getNature(index, source), isMutual },
+          // Without events, the relation simply holds, and only the member's own times matter.
+          getTime?.(source).time ? state : undefined, language) +
+          (numbers && (/^zh/i.test(language) ? '，' : ', ') + numbers) +
+          describeStance(group.name, isOutgoing, language),
+      }];
+    });
 
   const items: (ContextItem & Ranked)[] = [];
   const beliefs: ContextBelief[] = [];
@@ -433,7 +472,7 @@ export function buildContext(
     }
     // Full knowledge needs no words. It is what every reader of the background assumes.
     const recall = viewpoint && knowledge && knowledge.strength < 100 &&
-      getTime?.(entry).time !== 'future'
+      !isAhead(getTime?.(entry).time)
       ? describeKnowledge(viewpoint.name, knowledge, entry.name, language)
       : undefined;
     const related = getRelation(entry);
@@ -446,6 +485,8 @@ export function buildContext(
     const attitudes = describeAttitudes(entry);
     const extraTokens = [recall, relation, ...attitudes]
       .reduce((sum, line) => sum + (line ? estimateTokens(line) : 0), 0);
+    const taken = isAhead(getTime?.(entry).time) ? [] : describeInherited(entry);
+    const takenTokens = taken.reduce((sum, { text }) => sum + estimateTokens(text), 0);
     const versions = listVersions(entry, index, task.summarized.includes(entry.id));
     // Required text is kept whole even when it does not fit; the shortage is reported below.
     const version = versions.find(({ tokens }) => background + extraTokens + tokens <= available) ??
@@ -454,7 +495,11 @@ export function buildContext(
       omitted.push({ ...withoutRank(candidate), cause: 'over-budget' });
       continue;
     }
-    background += version.tokens + extraTokens;
+    // The entry itself matters more than what its groups think, so these lines never displace it.
+    const inherited = background + extraTokens + version.tokens + takenTokens <= available
+      ? taken : [];
+    const lineTokens = extraTokens + (inherited.length ? takenTokens : 0);
+    background += version.tokens + lineTokens;
     const notices = [...version.notices];
     if (entry.status !== 'spec') {
       notices.push('unsettled');
@@ -462,7 +507,8 @@ export function buildContext(
     if (candidate.isAmbiguous) {
       notices.push('ambiguous-name');
     }
-    if (entry.externalUse === 'confirm') {
+    if ([entry, ...inherited.map(({ source }) => source)]
+      .some(({ externalUse }) => externalUse === 'confirm')) {
       notices.push('confirm-external');
     }
     if (awareness?.state === 'unrecorded') {
@@ -474,11 +520,11 @@ export function buildContext(
     if (getTime && knowledge?.source === 'record' && !knowledge.since) {
       notices.push('learning-unrecorded');
     }
-    if (mentionsForbidden(version.text)) {
+    if ([version, ...inherited].some(({ text }) => mentionsForbidden(text))) {
       notices.push('mentions-forbidden');
     }
     const when = getTime?.(entry);
-    if (when && when.time !== 'future' && mentionsFuture(version.text)) {
+    if (when && !isAhead(when.time) && mentionsFuture(version.text)) {
       notices.push('mentions-future');
     }
     // The author may need it to prepare the reveal, so it is never left out for this.
@@ -486,9 +532,10 @@ export function buildContext(
       notices.push('revealed-later');
     }
     items.push({
-      ...candidate, ...version, tokens: version.tokens + extraTokens,
+      ...candidate, ...version, tokens: version.tokens + lineTokens,
       ...(recall ? { recall } : {}), ...(relation ? { relation } : {}),
       ...(attitudes.length ? { attitudes } : {}),
+      ...(inherited.length ? { inherited: inherited.map(({ text }) => text) } : {}),
       notices, section: TYPE_SECTIONS[entry.type ?? ''] ?? 'other',
       ...(when ? { when } : {}),
     });
@@ -502,7 +549,7 @@ export function buildContext(
       .map((entry) => ({ entry })),
     ...omitted.filter(({ cause }) => cause === 'not-known' || cause === 'learned-later'),
   ].map(({ entry }) => entry));
-  items.filter(({ text, when }) => when?.time !== 'future' && mentionsUnknown(text))
+  items.filter(({ text, when }) => !isAhead(when?.time) && mentionsUnknown(text))
     .forEach(({ notices }) => notices.push('mentions-unknown'));
   if (background > available || available < 0) {
     blockers.push({ code: 'required-over-budget', missing: background - available });
@@ -510,7 +557,8 @@ export function buildContext(
 
   // Sorting for output comes last, so it cannot change what was kept.
   const order = [...new Set([...task.sectionOrder, ...SECTIONS])];
-  const isFuture = ({ when }: ContextItem) => Number(when?.time === 'future');
+  const isFuture = ({ when }: ContextItem) =>
+    when?.time === 'future' ? 1 : when?.time === 'possible' ? 2 : 0;
   items.sort((a, b) => isFuture(a) - isFuture(b) ||
     order.indexOf(a.section) - order.indexOf(b.section) ||
     comparePriority(a, b, focus));

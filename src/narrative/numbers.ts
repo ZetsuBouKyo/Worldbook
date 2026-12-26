@@ -3,7 +3,8 @@ import type { NumberField } from '../core/project-config';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
 import { resolveId } from '../core/reference-lookup';
 import { findLatest, getStart, getStartTime } from './knowledge';
-import { findEnds } from './relations';
+import { findEnds } from './relation-state';
+import { isReached } from './story-position';
 import type { Timeline } from './story-position';
 
 /** A number at the story position. */
@@ -40,7 +41,7 @@ function getCurrent(
     if (times.includes('undecided')) {
       return { field };
     }
-    reached = records.filter((_, position) => times[position] !== 'future');
+    reached = records.filter((_, position) => isReached(times[position]));
     latest = findLatest(index, reached);
   }
   if (!reached.length) {
@@ -85,6 +86,8 @@ export interface SharedNumber {
   number: RecordedNumber;
   /** Other relations of the same two that record the same number. */
   repeated: IndexedEntry[];
+  /** It only tells how the first end stands to the second. */
+  isOneWay?: true;
 }
 
 const cache = new WeakMap<ProjectIndex, readonly SharedNumber[]>();
@@ -96,6 +99,7 @@ export function listSharedNumbers(index: ProjectIndex): readonly SharedNumber[] 
     return known;
   }
   const groups = new Map<string, SharedNumber[]>();
+  const result: { item: SharedNumber; keys: string[] }[] = [];
   for (const entry of index.entries) {
     const ends = entry.sharedNumbers.length && entry.status !== 'deprecated'
       ? findEnds(index, entry) : undefined;
@@ -103,24 +107,37 @@ export function listSharedNumbers(index: ProjectIndex): readonly SharedNumber[] 
       continue;
     }
     const pair = [ends.from[0]!, ends.to[0]!] as const;
+    const paths = pair.map(({ path }) => path);
+    const isMutual = entry.fields.mutual === true;
+    const fields = getFields(index, entry, 'sharedValues');
     for (const number of entry.sharedNumbers) {
+      const isSplit = fields.find(({ key }) => key === number.key)?.isByDirection;
       // Which end comes first makes no difference for something that both share.
-      const key = JSON.stringify([number.key, ...pair.map(({ path }) => path).sort()]);
-      groups.set(key, [...(groups.get(key) ?? []), { entry, ends: pair, number, repeated: [] }]);
+      const directions = isSplit
+        ? [['from', ...paths], ...(isMutual ? [['from', ...[...paths].reverse()]] : [])]
+        : [[...paths].sort()];
+      const item: SharedNumber = {
+        entry, ends: pair, number, repeated: [], ...(isSplit && !isMutual ? { isOneWay: true } : {}),
+      };
+      const keys = directions.map((direction) => JSON.stringify([number.key, ...direction]));
+      keys.forEach((key) => groups.set(key, [...(groups.get(key) ?? []), item]));
+      result.push({ item, keys });
     }
   }
-  const result = [...groups.values()].flatMap((group) => group.map((item) => ({
-    ...item, repeated: group.filter((other) => other !== item).map(({ entry }) => entry),
-  })));
-  cache.set(index, result);
-  return result;
+  for (const { item, keys } of result) {
+    item.repeated = [...new Set(keys.flatMap((key) => groups.get(key)!))]
+      .filter((other) => other !== item).map(({ entry }) => entry);
+  }
+  const numbers = result.map(({ item }) => item);
+  cache.set(index, numbers);
+  return numbers;
 }
 
 function getCurrentShared(
   index: ProjectIndex, { entry, number, repeated }: SharedNumber, getTime?: Timeline,
 ): CurrentNumber | undefined {
   // A relation that has not begun has no number yet.
-  if (getTime?.(entry).time === 'future') {
+  if (!isReached(getTime?.(entry).time)) {
     return undefined;
   }
   const field = getFields(index, entry, 'sharedValues').find(({ key }) => key === number.key)!;
@@ -152,9 +169,10 @@ export function listCharacterNumbers(
   const shared = listSharedNumbers(index).filter(({ ends }) => ends.includes(character))
     .flatMap((item) => {
       const number = getCurrentShared(index, item, getTime);
-      const other = item.ends[0] === character ? item.ends[1] : item.ends[0];
-      return number
-        ? [{ ...number, other, direction: 'both' as const, source: item.entry }] : [];
+      const isFirst = item.ends[0] === character;
+      const other = isFirst ? item.ends[1] : item.ends[0];
+      const direction = !item.isOneWay ? 'both' as const : isFirst ? 'from' as const : 'to' as const;
+      return number ? [{ ...number, other, direction, source: item.entry }] : [];
     });
   const all = [...own, ...incoming, ...shared];
   const order = [...new Set(all.map(({ other }) => other))];

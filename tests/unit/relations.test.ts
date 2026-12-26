@@ -9,7 +9,8 @@ import { parseProjectConfig } from '../../src/core/project-config';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
 import type { ProjectIndex } from '../../src/core/project-index';
 import { suggestKinds } from '../../src/core/relation-kinds';
-import { getRelationState, groupRelations } from '../../src/narrative/relations';
+import { getRelationState } from '../../src/narrative/relation-state';
+import { groupRelations } from '../../src/narrative/relations';
 import { createTimeline } from '../../src/narrative/story-position';
 
 const SOURCE = `schema_version: 1

@@ -5,6 +5,7 @@
   "showTypes": "Show Entry Types",
   "searchEntries": "Search Entries",
   "filterEntries": "Search Entries by Category",
+  "filterRelations": "Filter Relationships by Category",
   "showImpact": "Show What a Change Affects",
   "impactDepth": "Choose Layers of the Change List",
   "impactDepthSetting": "Layers of references to follow when listing what a change affects. `1` lists only entries that refer to the changed one, `2` also the entries that refer to those. `0` follows every layer. This does not change what is handed over to an AI.",

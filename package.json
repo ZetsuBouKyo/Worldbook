@@ -51,6 +51,12 @@
         "category": "Worldbook"
       },
       {
+        "command": "worldbook.filterRelations",
+        "title": "%filterRelations%",
+        "category": "Worldbook",
+        "icon": "$(filter)"
+      },
+      {
         "command": "worldbook.showImpact",
         "title": "%showImpact%",
         "category": "Worldbook",
@@ -485,6 +491,11 @@
         },
         {
           "command": "worldbook.showRelationGraph",
+          "when": "view == worldbook.related",
+          "group": "navigation"
+        },
+        {
+          "command": "worldbook.filterRelations",
           "when": "view == worldbook.related",
           "group": "navigation"
         },
