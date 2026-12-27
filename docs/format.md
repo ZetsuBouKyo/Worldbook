@@ -82,7 +82,7 @@ types:
 | `language` | 創作語言，影響草稿與交付文字的固定標題。以 `zh` 開頭時使用中文，其餘使用英文 |
 | `name_field` | 存放顯示名稱的欄位 |
 | `search_fields` | 可省略。其他可供搜尋的文字欄位，例如英文名。只供搜尋，不會在文字中自動命中，也不影響顯示名稱。禁止外送的條目仍會檢查這些名稱是否外洩 |
-| `exclude` | 不讀取的資料夾，不分大小寫 |
+| `exclude` | 不讀取的資料夾，不分大小寫。類型的 `directory` 位於其中時，條目不會進入索引，並在該行顯示警告。`notes/proposals` 一律不讀取 |
 | `types` | 條目類型。`prefix` 是新 ID 的前綴，`directory` 是存放位置，`template` 可省略 |
 | `references` | 存放其他條目 ID 的欄位。`target` 須為已宣告的類型，`many: true` 表示清單，省略時只存一個 ID。只能宣告第一層欄位，填寫 `shifts.keeper` 這類路徑會視為設定錯誤 |
 | `also` | 可省略，寫在引用欄位的設定中。`target` 以外也接受的類型，例如 `[organization]`，見[接受多種類型](#接受多種類型) |

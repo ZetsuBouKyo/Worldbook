@@ -2,7 +2,7 @@ schema_version: 1
 project_id: __PROJECT_ID__
 language: zh_tw
 name_field: name_zh_tw
-exclude: [notes/views, notes/proposals, notes/archive, notes/ideas]
+exclude: [notes/views, notes/proposals, notes/archive]
 types:
   country:
     template: country.md

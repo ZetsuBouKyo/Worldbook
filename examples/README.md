@@ -165,6 +165,22 @@
 1. **重複。** 將修鐘人的 `picture_key` 改成 `Lamp_Seller`。「問題」面板在修鐘人與賣燈人各列一則警告，大小寫不同也算重複。展開警告可跳到另一個檔案。按 Ctrl+Z 復原，兩則警告都會消失。
 2. **不同類型。** 將鐘樓鎮的 `picture_key` 改成 `lamp_seller`，不會出現警告，因為規則只列出角色。按 Ctrl+Z 復原。
 
+## 排除的資料夾
+
+`exclude` 列出不讀取的資料夾。以下步驟會修改 `.worldbook/config.yaml`，每次改動後都要存檔。
+
+1. **新增類型。** 在 `types:` 下一行加入以下設定，再執行「Worldbook: 新增條目」，選擇「靈感」，命名為「會走路的鐘樓」。用「Worldbook: 搜尋條目」可以找到它。
+
+   ```yaml
+     idea:
+       label: 靈感
+       prefix: ide
+       directory: notes/ideas
+   ```
+
+2. **排除目錄。** 在 `exclude` 加入 `notes/ideas`。「問題」面板在 `directory` 那一行列出警告，搜尋也找不到「會走路的鐘樓」。
+3. **復原。** 還原設定檔，並刪除 `notes/ideas` 資料夾。
+
 ## 創作任務
 
 篇章「第十二聲」已有兩個創作任務，存在 `.worldbook/writing-tasks/`。

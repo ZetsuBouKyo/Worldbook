@@ -1,5 +1,6 @@
 import { isMap, isScalar, isSeq } from 'yaml';
 import type { Document, LineCounter } from 'yaml';
+import { PROPOSAL_DIRECTORY } from './proposal';
 
 /** Where a setting stands in the file. Lines and columns start at 1. */
 export interface ConfigPlace {
@@ -16,10 +17,10 @@ export type RelationCategory = typeof RELATION_CATEGORIES[number];
 
 /** Something that has no effect, or not the intended one. The project still works. */
 export interface ConfigWarning extends ConfigPlace {
-  code: 'setting-unknown' | 'prefix-repeated' | 'category-unknown';
-  /** The unknown setting or category, or the repeated prefix. */
+  code: 'setting-unknown' | 'prefix-repeated' | 'category-unknown' | 'directory-excluded';
+  /** The unknown setting or category, the repeated prefix, or the folder that is not read. */
   name: string;
-  /** The setting that was probably meant, or the other type with this prefix. */
+  /** The setting that was probably meant, the other type with this prefix, or the excluded folder. */
   other?: string;
 }
 
@@ -107,7 +108,7 @@ export function findSetting(doc: Document.Parsed, lines: LineCounter, field: str
   return getPlace((type.depth > top.depth ? type : top).key, lines);
 }
 
-/** Lists misspelled settings and prefixes that several types share. */
+/** Lists misspelled settings, prefixes that several types share, and types that are never read. */
 export function checkSettings(doc: Document.Parsed, lines: LineCounter): ConfigWarning[] {
   const warnings: ConfigWarning[] = [];
   const visit = (node: unknown, path: string) => {
@@ -143,8 +144,23 @@ export function checkSettings(doc: Document.Parsed, lines: LineCounter): ConfigW
   visit(doc.contents, '');
 
   const types = isMap(doc.contents) ? doc.get('types') : undefined;
+  const exclude = isMap(doc.contents) ? doc.get('exclude') : undefined;
+  const excluded = [PROPOSAL_DIRECTORY, ...(isSeq(exclude) ? exclude.items : []).flatMap((item) =>
+    isScalar(item) && typeof item.value === 'string' ? [item.value.trim()] : [])];
   const owners = new Map<string, string>();
   for (const { key, value } of isMap(types) ? types.items : []) {
+    const place = isMap(value) ? value.get('directory', true) : undefined;
+    if (isScalar(place) && typeof place.value === 'string') {
+      const directory = place.value.trim();
+      // Excluding a folder inside the directory is a choice. Excluding all of it hides every entry.
+      const other = excluded.find((folder) =>
+        folder && (directory + '/').toLowerCase().startsWith(folder.toLowerCase() + '/'));
+      if (other !== undefined) {
+        warnings.push({
+          code: 'directory-excluded', name: directory, other, ...getPlace(place, lines),
+        });
+      }
+    }
     const node = isMap(value) ? value.get('prefix', true) : undefined;
     if (isScalar(node) && typeof node.value === 'string') {
       const prefix = node.value.trim();

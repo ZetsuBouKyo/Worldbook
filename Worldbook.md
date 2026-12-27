@@ -176,7 +176,7 @@ schema_version: 1
 project_id: tides
 language: zh_tw
 name_field: name_zh_tw
-exclude: [notes/views, notes/proposals, notes/archive, notes/ideas]
+exclude: [notes/views, notes/proposals, notes/archive]
 types:
   country:
     label: 國度

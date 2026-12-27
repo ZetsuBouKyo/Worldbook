@@ -257,6 +257,7 @@
   "\"{0}\" cannot be combined with \"many: true\".": "「{0}」不可與 many: true 並用。",
   "\"{0}\" needs the references \"from\" and \"to\".": "使用「{0}」時，須先宣告引用欄位 from 與 to。",
   "\"{0}\" is only available for the type \"character\".": "「{0}」只能用於 character 類型。",
+  "Entries in \"{0}\" are not read, because the folder \"{1}\" is excluded.": "不會讀取「{0}」的條目，因為資料夾「{1}」已排除。",
   "The type \"{1}\" already uses the prefix \"{0}\", so IDs do not tell them apart.": "類型「{1}」已使用前綴「{0}」，因此無法從 ID 分辨這兩種類型。",
   "\"{0}\" is not a setting and has no effect. Did you mean \"{1}\"?": "沒有「{0}」這項設定，因此不會生效。是否要寫「{1}」？",
   "\"{0}\" is not a setting and has no effect.": "沒有「{0}」這項設定，因此不會生效。",

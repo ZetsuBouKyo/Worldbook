@@ -129,6 +129,11 @@ async function checkLiveDiagnostics(root: string, actor: CreatedEntry): Promise<
   writeFileSync(config, source.trimEnd() + '\nserch_fields: [name_en]\n');
   await expectProblems(root, { '.worldbook/config.yaml': ['setting-unknown'] });
   match(vscode.languages.getDiagnostics(vscode.Uri.file(config))[0]!.message, /search_fields/);
+  writeFileSync(config, source.trimEnd() +
+    '\n  idea:\n    label: Idea\n    prefix: ide\n    directory: notes/proposals/ideas\n');
+  await expectProblems(root, { '.worldbook/config.yaml': ['directory-excluded'] });
+  match(vscode.languages.getDiagnostics(vscode.Uri.file(config))[0]!.message,
+    vscode.env.language === 'zh-tw' ? /^不會讀取「notes\/proposals\/ideas」/ : /"notes\/proposals" is excluded/);
   writeFileSync(config, source);
   await expectProblems(root, {});
 }

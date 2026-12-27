@@ -1,5 +1,5 @@
 import { deepStrictEqual, doesNotMatch, match, ok, rejects, strictEqual } from 'node:assert';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -290,6 +290,25 @@ test('the two writing tasks of the example chapter are valid and differ as descr
   deepStrictEqual(pinned, ['賣燈人等著修鐘人']);
   ok(reunion!.text.includes('把兩人在攤位前的重逢寫成五百字'));
   ok(!check!.text.includes('重逢寫成') && check!.text.includes('只檢查守夜與收燈的規矩。'));
+});
+
+test('the steps of the example about excluded folders give the described results', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'worldbook-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync('examples/clock-tower', root, { recursive: true });
+  const source = readFileSync(join(root, '.worldbook/config.yaml'), 'utf8').replace(/\r\n/g, '\n');
+  const own = source.replace('\ntypes:\n', '\ntypes:\n  idea:\n    label: 靈感\n    prefix: ide\n' +
+    '    directory: notes/ideas\n');
+  const read = async (text: string) => {
+    writeFileSync(join(root, '.worldbook/config.yaml'), text);
+    const index = (await new ProjectIndexes().get(root))!;
+    return [index.config.warnings.map(({ code }) => code),
+      searchEntries(index, '會走路的鐘樓').map(({ entry }) => entry.type), index.problems];
+  };
+  await createEntry(root, parseProjectConfig(own), 'idea', '會走路的鐘樓');
+  deepStrictEqual(await read(own), [[], ['idea'], []]);
+  deepStrictEqual(await read(own.replace('notes/archive]', 'notes/archive, notes/ideas]')),
+    [['directory-excluded'], [], []]);
 });
 
 test('the steps of the example about unique fields give the described results', async () => {

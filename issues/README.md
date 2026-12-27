@@ -90,6 +90,7 @@
 | [U39](U39-force-directed-layout.md) | 關係圖的力導向排列 | `decided` | 與放射狀並存，先用於整個專案，任務為 [R7](../tasks/R.md) |
 | [U41](U41-count-references.md) | 在查詢中計算引用數量 | `decided` | 支援 Dataview 的分組與展開語法，不自訂計數函式，任務為 [L5](../tasks/L.md) |
 | [U40](U40-public-use.md) | 讓其他人能夠使用 | `decided` | 全部採用 MIT，在 GitHub 發布 VSIX，暫不上架，任務為 [Z1～Z6](../tasks/Z.md) |
+| [U42](U42-excluded-type-folders.md) | 類型目錄被排除 | `decided` | 移除 `notes/ideas` 的預設排除，類型目錄被排除時警告，任務為 [H13](../tasks/H.md) |
 
 ## 改用 GitHub Issues 時
 

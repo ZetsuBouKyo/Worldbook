@@ -154,6 +154,17 @@ test('names settings without effect, and the project still works', () => {
     [['setting-unknown', 'mutul', 'mutual', '- {label: 手足, mutul: true}', 5]]);
   deepStrictEqual(check(lines.replace('prefix: fct', 'prefix: evt')),
     [['prefix-repeated', 'evt', 'event', 'prefix: evt', 3]]);
+  const facts = (exclude: string) => check(lines.replace(/exclude: .*/, 'exclude: [' + exclude + ']'));
+  for (const folder of ['notes/lore/facts', 'Notes/Lore/Facts']) {
+    deepStrictEqual(facts(folder),
+      [['directory-excluded', 'notes/lore/facts', folder, 'directory: notes/lore/facts', 16]]);
+  }
+  strictEqual(facts('notes/lore').length, 4);
+  // A folder inside the directory, or one whose name only begins the same, hides nothing by mistake.
+  deepStrictEqual(facts('notes/lore/facts/old, notes/lore/fact'), []);
+  deepStrictEqual(check(lines.replace('notes/lore/facts', 'notes/proposals/facts')), [[
+    'directory-excluded', 'notes/proposals/facts', 'notes/proposals',
+    'directory: notes/proposals/facts', 21]]);
   // Several types may share a folder, and names that the author chooses are never judged.
   deepStrictEqual(check(lines.replace('notes/lore/facts', 'notes/lore/events')
     .replace('affection:', 'targt:')), []);

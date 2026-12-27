@@ -90,6 +90,10 @@ export function describeConfigWarning({ code, name, other }: ConfigWarning): str
     return l10n.t('The type "{1}" already uses the prefix "{0}", so IDs do not tell them apart.',
       name, other ?? '');
   }
+  if (code === 'directory-excluded') {
+    return l10n.t('Entries in "{0}" are not read, because the folder "{1}" is excluded.',
+      name, other ?? '');
+  }
   if (code === 'category-unknown') {
     return other
       ? l10n.t('"{0}" is not a category and has no effect. Did you mean "{1}"?', name, other)
