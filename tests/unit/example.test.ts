@@ -28,6 +28,7 @@ import { suggestFields } from '../../src/core/field-suggestions';
 import { suggestReferences } from '../../src/core/reference-lookup';
 import { findRelatedEntries } from '../../src/core/related-entries';
 import { renameEntry } from '../../src/core/rename';
+import { changeType } from '../../src/core/entry-type';
 import { hashBody } from '../../src/core/summary-hash';
 import { findTextMentions } from '../../src/core/text-mentions';
 import { buildEventTimeline } from '../../src/narrative/event-timeline';
@@ -44,6 +45,7 @@ import { checkStory } from '../../src/narrative/story-check';
 import { createTimeline } from '../../src/narrative/story-position';
 import type { PositionSide } from '../../src/narrative/story-position';
 import { findStoryOrder } from '../../src/narrative/story-order';
+import { findBrokenPaths, findNewProblems } from '../../src/narrative/type-change';
 import { createEntry, TemplateMissingError } from '../../src/editor/entry-files';
 import { findImages } from '../../src/editor/image-files';
 import { readProject } from '../../src/editor/project-files';
@@ -396,6 +398,33 @@ test('the steps of the example about knowledge give the described results', asyn
     ['停鐘的人 field-missing']);
   deepStrictEqual((await run('停鐘的人', (text) => text.replace('strength: 80', 'strength: 800'))).codes,
     ['停鐘的人 field-invalid']);
+});
+
+test('the steps of the example about changing types give the described results', async () => {
+  const link = '[守夜表](../../lore/facts/fct_6t3ym9r2wq8c.md)';
+  ok(readFileSync('examples/README.md', 'utf8').includes(link));
+  const { index, get, codes } = await loadStory('clock-tower',
+    { 第十二聲: (text) => text.trimEnd() + '\n\n' + link + '\n' });
+  deepStrictEqual(codes, []);
+  const plan = (name: string, type: string, directory: string) => {
+    const entry = get(name);
+    const text = readFileSync(join(index.root, entry.path), 'utf8');
+    const { start, end, text: changed } = changeType(text, type)!;
+    const path = directory + '/' + entry.id + '.md';
+    return [
+      findNewProblems(index, entry, { path, text: text.slice(0, start) + changed + text.slice(end) })
+        .flatMap(({ path: file, diagnostics }) => diagnostics.map(({ code, field }) =>
+          [index.entries.find((item) => item.path === file)?.name ?? file, code, field].join(' '))),
+      findBrokenPaths(index, entry, path).map((item) => item.entry.name + ' ' + item.target),
+    ];
+  };
+  deepStrictEqual(plan('收燈的規矩', 'event', 'notes/lore/events'),
+    [[], ['第十二聲 ../../lore/facts/fct_6t3ym9r2wq8c.md']]);
+  deepStrictEqual(plan('停擺之夜', 'fact', 'notes/lore/facts'), [[
+    '停鐘的人 reference-type-mismatch event', '停鐘的人 reference-type-mismatch known_by.since',
+    '收燈的規矩 reference-type-mismatch event', '敲鐘的規矩 reference-type-mismatch event',
+    '賣燈人等著修鐘人 reference-type-mismatch event',
+  ], []]);
 });
 
 /** Loads an example, after changing the text of some entries. */

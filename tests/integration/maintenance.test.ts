@@ -157,6 +157,68 @@ async function checkRename(root: string, { impact }: WorldbookViews): Promise<vo
   await document.save();
 }
 
+/** Moves a file as well, so the path of the document changes. */
+async function checkTypeChange(root: string, { impact }: WorldbookViews): Promise<void> {
+  const from = 'notes/lore/events/' + EVENT + '.md';
+  const to = 'notes/lore/facts/' + EVENT + '.md';
+  const change = (request: { type: string; isMoved?: boolean }) =>
+    vscode.commands.executeCommand<boolean>('worldbook.changeEntryType', request);
+  const source = readFileSync(join(root, from), 'utf8');
+  const linking = join(root, 'notes/content/characters/linking.md');
+  writeFileSync(linking, '---\nid: chr_linking\ntype: character\nname_zh_tw: 守燈人\n---\n[燈塔](../../lore/events/' +
+    EVENT + '.md)\n');
+  await open(root, from);
+  for (let attempt = 0; attempt < 50 && !(await vscode.commands.executeCommand<boolean>(
+    'worldbook.showImpact').then(() => read(impact))).length; attempt++) {
+    await new Promise((done) => setTimeout(done, 100));
+  }
+
+  // A file in the way stops the change, whatever it holds.
+  await open(root, from);
+  writeFileSync(join(root, to), 'keep');
+  strictEqual(await change({ type: 'fact', isMoved: true }), false);
+  strictEqual(await change({ type: 'fact' }), false);
+  strictEqual(readFileSync(join(root, to), 'utf8'), 'keep');
+  rmSync(join(root, to));
+  strictEqual(await change({ type: 'no-such-type', isMoved: true }), false);
+  strictEqual(readFileSync(join(root, from), 'utf8'), source);
+
+  // The list waits for the author. Its first item changes the type and moves the file.
+  let isDone = false;
+  const result = change({ type: 'fact' });
+  void result.then(() => { isDone = true; });
+  await new Promise((done) => setTimeout(done, 1000));
+  strictEqual(isDone, false);
+  ok(existsSync(join(root, from)) && !existsSync(join(root, to)));
+  for (let attempt = 0; attempt < 40 && !isDone; attempt++) {
+    await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  strictEqual(await result, true);
+  ok(!existsSync(join(root, from)) && existsSync(join(root, to)));
+  const moved = await open(root, to);
+  strictEqual(moved.document.getText(), source.replace('type: event', 'type: fact'));
+  strictEqual(moved.document.isDirty, true);
+  const [group] = await read(impact) as [string, string[]][];
+  strictEqual(group![0], 'Links by path to correct (1)');
+  match(group![1][0]!, /\| 守燈人 · Line 6$/);
+  await moved.document.save();
+
+  // Changing back restores the file. Leaving it in place changes the type alone.
+  strictEqual(await change({ type: 'event', isMoved: true }), true);
+  const back = await open(root, from);
+  strictEqual(back.document.getText(), source);
+  await back.document.save();
+  ok(!existsSync(join(root, to)));
+  strictEqual(await change({ type: 'fact', isMoved: false }), true);
+  ok(existsSync(join(root, from)) && !existsSync(join(root, to)));
+  match(back.document.getText(), /^type: fact$/m);
+  strictEqual(await change({ type: 'event', isMoved: false }), true);
+  await back.document.save();
+  strictEqual(readFileSync(join(root, from), 'utf8'), source);
+  rmSync(linking);
+}
+
 async function checkFilter(root: string): Promise<void> {
   await vscode.workspace.getConfiguration('workbench.quickOpen')
     .update('closeOnFocusLost', false, vscode.ConfigurationTarget.Global);
@@ -381,6 +443,7 @@ export async function run(): Promise<void> {
   await checkRelations(root, views);
   await checkImpact(root, views);
   await checkRename(root, views);
+  await checkTypeChange(root, views);
   await checkFilter(root);
   await checkReview(root, views);
   await checkFollowing(root, views);

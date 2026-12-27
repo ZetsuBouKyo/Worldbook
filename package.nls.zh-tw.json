@@ -12,6 +12,7 @@
   "impactView": "改動影響",
   "impactViewEmpty": "改寫條目前先開啟它，列出有哪些條目引用它。\n[查看改動影響](command:worldbook.showImpact)",
   "renameEntry": "條目改名",
+  "changeEntryType": "轉換條目類型",
   "previewEntry": "預覽條目",
   "showTimeline": "顯示事件時間線",
   "showRelationGraph": "顯示關係圖",

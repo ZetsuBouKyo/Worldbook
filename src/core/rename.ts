@@ -12,7 +12,7 @@ export interface Rename {
   formerName?: string;
 }
 
-function toFields(source: string): Record<string, unknown> | undefined {
+export function toFields(source: string): Record<string, unknown> | undefined {
   const doc = parseDocument(source);
   const data: unknown = doc.errors.length ? undefined : doc.toJS();
   return data && typeof data === 'object' && !Array.isArray(data)
@@ -21,7 +21,7 @@ function toFields(source: string): Record<string, unknown> | undefined {
 }
 
 /** Writes a value on one line, quoted when YAML needs it. */
-function toYaml(value: string, isInList = false): string {
+export function toYaml(value: string, isInList = false): string {
   const text = stringify(value, { lineWidth: 0 }).trimEnd();
   // Inside brackets these characters would end or split the item.
   return isInList && /^[^"'].*[,[\]{}]/.test(text) ? JSON.stringify(value) : text;

@@ -12,6 +12,7 @@
   "impactView": "Affected by a Change",
   "impactViewEmpty": "Before you rewrite an entry, open it and list what refers to it.\n[Show What a Change Affects](command:worldbook.showImpact)",
   "renameEntry": "Rename Entry",
+  "changeEntryType": "Change Entry Type",
   "previewEntry": "Preview Entry",
   "showTimeline": "Show Event Timeline",
   "showRelationGraph": "Show Relationship Graph",

@@ -24,7 +24,7 @@ const NOTES: readonly ProjectDiagnostic['code'][] = [
   'storyline-unresolved', 'storyline-unplanted', 'storyline-early',
 ];
 
-function describe(diagnostic: ProjectDiagnostic): string {
+export function describeProblem(diagnostic: ProjectDiagnostic): string {
   const { l10n } = vscode;
   const { code, field = '', id = '', section = '', target = '', also = [], yamlCode = '', names = [], value = '' } =
     diagnostic;
@@ -154,7 +154,7 @@ function toDiagnostic(root: string, problem: ProjectDiagnostic): vscode.Diagnost
   const start = new vscode.Position(problem.line - 1, problem.column - 1);
   const result = new vscode.Diagnostic(
     new vscode.Range(start, start.translate(0, (problem.section ?? problem.value ?? problem.id)?.length ?? 0)),
-    describe(problem),
+    describeProblem(problem),
     getSeverity(problem.code),
   );
   result.source = 'Worldbook';

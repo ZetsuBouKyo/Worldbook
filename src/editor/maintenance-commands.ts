@@ -6,6 +6,7 @@ import { findDocumentEntry } from './active-entry';
 import type { ProjectEntry } from './active-entry';
 import type { ImpactView } from './impact-view';
 import type { LiveProjects } from './live-projects';
+import { changeEntryType, isTypeRequest } from './type-change-command';
 
 interface RenameRequest {
   name: string;
@@ -104,6 +105,12 @@ export function registerMaintenanceCommands(
       if (choice) {
         view.setDepth(choice.depth);
       }
+    }),
+    commands.registerCommand('worldbook.changeEntryType', async (supplied?: unknown) => {
+      const document = window.activeTextEditor?.document;
+      const found = await requireEntry();
+      return !!document && !!found && changeEntryType(
+        projects, view, document, found, isTypeRequest(supplied) ? supplied : undefined);
     }),
     commands.registerCommand('worldbook.renameEntry', async (supplied?: unknown) => {
       const document = window.activeTextEditor?.document;

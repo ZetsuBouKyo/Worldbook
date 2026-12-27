@@ -5,6 +5,7 @@ import { findTextMentions } from '../core/text-mentions';
 import type { TextMention } from '../core/text-mentions';
 import { expandImpact, findImpact, findUnlinkedMentions } from '../narrative/impact';
 import type { Dependence, ImpactItem } from '../narrative/impact';
+import type { PathLink } from '../narrative/type-change';
 import { findInformed } from '../narrative/knowledge';
 import type { Knowledge } from '../narrative/knowledge';
 import type { ProjectEntry } from './active-entry';
@@ -61,6 +62,8 @@ interface Target {
   id: string;
   /** Earlier name, after a rename. */
   oldName?: string;
+  /** Links that a move of the file has broken. */
+  brokenLinks?: readonly PathLink[];
 }
 
 function describePlace({ kind, field, scene }: Dependence): string {
@@ -120,8 +123,10 @@ export class ImpactView implements vscode.TreeDataProvider<ImpactNode> {
   }
 
   /** Keeps showing this entry while the author opens others from the list. */
-  async show({ folder, entry }: ProjectEntry, oldName?: string): Promise<void> {
-    this.target = { folder, path: entry.path, id: entry.id, oldName };
+  async show(
+    { folder, entry }: ProjectEntry, oldName?: string, brokenLinks?: readonly PathLink[],
+  ): Promise<void> {
+    this.target = { folder, path: entry.path, id: entry.id, oldName, brokenLinks };
     this.changed.fire();
     await vscode.commands.executeCommand('worldbook.impact.focus');
   }
@@ -237,6 +242,9 @@ export class ImpactView implements vscode.TreeDataProvider<ImpactNode> {
         : [];
     const mention = (item: TextMention): MentionNode => ({ kind: 'mention', project, mention: item });
     const groups = [
+      ...group(l10n.t('Links by path to correct'), (target.brokenLinks ?? []).map((link) => mention({
+        ...link, term: link.target, place: 'field', field: l10n.t('Line {0}', link.line),
+      }))),
       ...(target.oldName === undefined ? [] : group(
         l10n.t('Still says "{0}"', target.oldName),
         this.findOldName(index, entry, target.oldName).map(mention))),
