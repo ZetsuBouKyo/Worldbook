@@ -302,7 +302,7 @@ export class EntryPreview {
     const panel = vscode.window.createWebviewPanel(
       'worldbook.preview', vscode.l10n.t('Preview'),
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
-      { enableScripts: true, localResourceRoots: [] },
+      { enableScripts: true, localResourceRoots: [], enableFindWidget: true },
     );
     this.panel = panel;
     this.content = undefined;
