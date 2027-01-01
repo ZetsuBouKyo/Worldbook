@@ -10,7 +10,8 @@ import { ProjectIndexes } from './project-indexes';
 const UPDATE_DELAY_MS = 200;
 
 const WARNINGS: readonly ProjectDiagnostic['code'][] = [
-  'front-matter-missing', 'field-invalid', 'type-unknown',
+  'front-matter-missing', 'field-invalid', 'value-unlisted', 'value-not-single',
+  'type-unknown',
   'reference-missing', 'reference-type-mismatch', 'link-missing',
   'requirement-unpresented', 'requirement-uncertain',
   'number-out-of-range', 'number-undeclared', 'initial-number-repeated', 'attitude-repeated',
@@ -43,6 +44,12 @@ export function describeProblem(diagnostic: ProjectDiagnostic): string {
       return l10n.t('The field "{0}" is required.', field);
     case 'field-invalid':
       return l10n.t('The value of "{0}" is not valid.', field);
+    case 'value-unlisted':
+      return l10n.t('{0} is not one of the values that .worldbook/config.yaml lists for "{1}".',
+        value, field);
+    case 'value-not-single':
+      return l10n.t('"{0}" holds one value, not a list. To allow several, add "many: true" to ' +
+        'the field in .worldbook/config.yaml.', field);
     case 'number-out-of-range':
       return l10n.t('The value of "{0}" is outside the range set in .worldbook/config.yaml.', field);
     case 'number-undeclared':

@@ -4,6 +4,7 @@ import { parse } from 'yaml';
 import { buildContext } from '../../src/context/build-context';
 import { createTask } from '../../src/context/task';
 import { filterEntries, listSearched, listTags } from '../../src/core/entry-filter';
+import { suggestFields } from '../../src/core/field-suggestions';
 import { suggestValues } from '../../src/core/fixed-values';
 import { ConfigError, parseProjectConfig } from '../../src/core/project-config';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
@@ -112,6 +113,44 @@ function suggest(marked: string): [string[], string] | undefined {
   return result && [result.items,
     text.slice(0, result.start) + (result.items[0] ?? '') + text.slice(result.end)];
 }
+
+test('suggests the names of fields that the type declares and the entry lacks', () => {
+  const list = (marked: string) => suggestFields(marked.replace('¦', ''), marked.indexOf('¦'),
+    { config })!.items;
+  const person = (lines: string) => '---\ntype: character\n' + lines + '\n---\n';
+  deepStrictEqual(list(person('p¦')), [{ field: 'playable', shape: 'value' }]);
+  deepStrictEqual(list(person('playable: true\np¦')), []);
+  deepStrictEqual(list('---\ntype: chore\np¦\n---\n').map(({ field }) => field), ['depends_on']);
+  deepStrictEqual(list(person('tra¦')), [{ field: 'traits', shape: 'value', isList: true }]);
+  deepStrictEqual(list(person('hei¦')), [{ field: 'height' }]);
+  deepStrictEqual(list('---\ntype: chore\nstat¦\n---\n')[0], { field: 'status', shape: 'value' });
+  // Names that can also be searched are listed once.
+  strictEqual(list(person('name_en¦')).length, 1);
+});
+
+test('reports values that the type does not list', () => {
+  const report = (lines: string) => {
+    const index = build({ 'a.md': 'id: chr_1\ntype: character\n' + lines });
+    strictEqual(index.entries.length, 1, lines);
+    return index.problems.flatMap(({ diagnostics }) => diagnostics.map(
+      ({ code, field, value, line, column }) => [code, field, value, line, column].join(' ')));
+  };
+  for (const fine of [
+    'playable: true', 'gender: "true"', 'gender: 男 # 註解', 'traits: [勇敢, "a, b"]',
+    'traits:\n  - 謹慎', 'traits: 勇敢', 'traits: []', 'playable:', 'gender: ""',
+    'gender: []', 'height: [1, 2]', 'height: anything', 'weight: [x]',
+  ]) {
+    deepStrictEqual(report(fine), [], fine);
+  }
+  deepStrictEqual(report('playable: "true"'), ['value-unlisted playable "true" 4 11']);
+  deepStrictEqual(report('gender: true'), ['value-unlisted gender true 4 9']);
+  deepStrictEqual(report('traits: [勇敢, 懶散, 1]'),
+    ['value-unlisted traits 懶散 4 14', 'value-unlisted traits 1 4 18']);
+  deepStrictEqual(report('traits:\n  - 勇敢\n  - 懶散 # 註解'), ['value-unlisted traits 懶散 6 5']);
+  deepStrictEqual(report('gender: [女]'), ['value-not-single gender [女] 4 9']);
+  deepStrictEqual(report('gender:\n  - 女\n  - 男'), ['value-not-single gender - 女 5 3']);
+  deepStrictEqual(report('gender: {a: 1}'), ['value-unlisted gender {a: 1} 4 9']);
+});
 
 test('suggests the values of fields', () => {
   const chore = (line: string) => '---\ntype: chore\n' + line + '\n---\n';

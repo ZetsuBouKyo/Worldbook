@@ -49,13 +49,14 @@ function suggestFieldNames(
   const start = document.positionAt(result.start);
   const range = new vscode.Range(start, document.positionAt(result.end));
   const typed = document.getText(new vscode.Range(start, position));
-  return new vscode.CompletionList(result.items.map(({ field, target, also = [], shape }, order) => {
+  return new vscode.CompletionList(result.items.map((suggestion, order) => {
+    const { field, target, also = [], shape, isList } = suggestion;
     const label = [target, ...also].flatMap((type) =>
       index.config.types.find(({ key }) => key === type)?.label ?? []).join(vscode.l10n.t(', '));
     const item = new vscode.CompletionItem(
       label ? { label: field, description: label } : field, vscode.CompletionItemKind.Property);
     item.insertText = new vscode.SnippetString().appendText(field + ': ');
-    if (shape === 'many') {
+    if (shape === 'many' || isList) {
       item.insertText.appendText('[').appendTabstop(0).appendText(']');
     }
     if (shape) {
@@ -150,6 +151,45 @@ function suggestFixedValues(
 /** The characters that VS Code itself reacts to. */
 const TRIGGERS = ['[', ' ', ',', '_', '#'];
 
+/** Whether the author wants suggestions without asking for them. */
+function isAutomatic(document: vscode.TextDocument): boolean {
+  return document.languageId === 'markdown' && document.uri.scheme === 'file' &&
+    vscode.workspace.getConfiguration('editor', document).get('suggestOnTriggerCharacters') === true;
+}
+
+/** Shows the suggestions as if VS Code had started them, so an empty list stays silent. */
+async function showSuggestions(): Promise<void> {
+  await vscode.commands.executeCommand('editor.action.triggerSuggest', { auto: true });
+}
+
+/** Long enough to tell a click from the start of a selection or of a double click. */
+const CLICK_DELAY_MS = 200;
+
+/** Shows all choices when the author clicks the value of a field that lists them. */
+async function suggestOnClick(
+  projects: LiveProjects,
+  { textEditor, selections, kind }: vscode.TextEditorSelectionChangeEvent,
+): Promise<void> {
+  const { document } = textEditor;
+  const [selection] = selections;
+  if (kind !== vscode.TextEditorSelectionChangeKind.Mouse || selections.length !== 1 ||
+      !selection!.isEmpty || !isAutomatic(document)) {
+    return;
+  }
+  const { version } = document;
+  await new Promise((done) => setTimeout(done, CLICK_DELAY_MS));
+  const isUnchanged = () => vscode.window.activeTextEditor === textEditor &&
+    document.version === version && textEditor.selections.length === 1 &&
+    textEditor.selection.isEqual(selection!);
+  const project = isUnchanged() ? await findProject(projects, document) : undefined;
+  const values = project &&
+    suggestValues(document.getText(), document.offsetAt(selection!.active), project.index);
+  // Fields for groups and loops are not chosen by clicking.
+  if (values && (values.isOwn || values.builtIn !== undefined) && isUnchanged()) {
+    await showSuggestions();
+  }
+}
+
 /**
  * Shows the suggestions while the author types. VS Code does not do this for Markdown, and the
  * setting for it would also change every text that has nothing to do with entries.
@@ -158,13 +198,12 @@ async function suggestWhileTyping(
   projects: LiveProjects,
   { document, contentChanges, reason }: vscode.TextDocumentChangeEvent,
 ): Promise<void> {
-  const { window, workspace, commands } = vscode;
+  const { window } = vscode;
   const [change] = contentChanges;
   if (!change || contentChanges.length > 1 || reason !== undefined ||
-      document.languageId !== 'markdown' || document.uri.scheme !== 'file' ||
       window.activeTextEditor?.document !== document ||
       !change.text || /[\r\n]/.test(change.text) || TRIGGERS.includes(change.text) ||
-      !workspace.getConfiguration('editor', document).get('suggestOnTriggerCharacters')) {
+      !isAutomatic(document)) {
     return;
   }
   const project = await findProject(projects, document);
@@ -197,8 +236,7 @@ async function suggestWhileTyping(
     await new Promise((done) => setTimeout(done, 20));
   }
   if (isOpen && isAtChange()) {
-    // As if VS Code had started it, so an empty list stays silent.
-    await commands.executeCommand('editor.action.triggerSuggest', { auto: true });
+    await showSuggestions();
   }
 }
 
@@ -252,6 +290,9 @@ export function registerReferenceProviders(
     }, ...TRIGGERS),
     vscode.workspace.onDidChangeTextDocument((event) => {
       void suggestWhileTyping(projects, event).catch(() => undefined);
+    }),
+    vscode.window.onDidChangeTextEditorSelection((event) => {
+      void suggestOnClick(projects, event).catch(() => undefined);
     }),
     languages.registerDefinitionProvider(MARKDOWN, {
       async provideDefinition(document, position) {

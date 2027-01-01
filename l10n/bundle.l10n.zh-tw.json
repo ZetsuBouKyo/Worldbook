@@ -69,6 +69,8 @@
   "The YAML front matter must contain field names and values.": "YAML 欄位區塊須由欄位名稱與值組成。",
   "The field \"{0}\" is required.": "缺少必要欄位「{0}」。",
   "The value of \"{0}\" is not valid.": "欄位「{0}」的值無效。",
+  "{0} is not one of the values that .worldbook/config.yaml lists for \"{1}\".": ".worldbook/config.yaml 為「{1}」列出的值不包含 {0}。",
+  "\"{0}\" holds one value, not a list. To allow several, add \"many: true\" to the field in .worldbook/config.yaml.": "「{0}」只能填一個值，不能填成清單。要填多個值時，在 .worldbook/config.yaml 的這個欄位加上 \"many: true\"。",
   "This entry type is not declared in .worldbook/config.yaml.": ".worldbook/config.yaml 未宣告這個條目類型。",
   "Worldbook could not parse this entry.": "世界書無法解析這份條目。",
   "Worldbook could not open this file. Check its permissions.": "世界書無法開啟這個檔案，請檢查權限。",

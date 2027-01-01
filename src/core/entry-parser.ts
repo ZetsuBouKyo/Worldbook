@@ -31,6 +31,10 @@ export type EntryDiagnosticCode =
   | 'front-matter-not-mapping'
   | 'field-missing'
   | 'field-invalid'
+  /** A value that the type does not list for a field of its own. */
+  | 'value-unlisted'
+  /** Several values in a field that the type declares for one. */
+  | 'value-not-single'
   | 'number-out-of-range'
   /** A number whose name the configuration does not declare. */
   | 'number-undeclared'
@@ -56,6 +60,8 @@ export interface EntryDiagnostic extends SourcePosition {
   field?: string;
   /** Code reported by the YAML parser, such as `DUPLICATE_KEY`. */
   yamlCode?: string;
+  /** First line of the value, as written in YAML. */
+  value?: string;
 }
 
 export interface ReferenceValue extends SourcePosition {
@@ -204,6 +210,15 @@ class EntryReader {
     this.diagnostics.push({ code, field, ...this.locate(path) });
   }
 
+  /** Reports a value together with its text, which tells `true` from `"true"`. */
+  reportValue(code: EntryDiagnosticCode, field: string, path: unknown[]): void {
+    const node = this.doc.getIn(path, true);
+    const source = isNode(node) && node.range
+      ? this.markdown.slice(this.offset + node.range[0], this.offset + node.range[1]) : '';
+    const value = /^[^\r\n]*/.exec(source)![0].trimEnd();
+    this.diagnostics.push({ code, field, value, ...this.locate(path) });
+  }
+
   text(field: string, isRequired = false): string | undefined {
     const value = this.fields[field];
     // Drafts keep unfilled fields as blank text, for example an unnamed character.
@@ -274,6 +289,31 @@ export function listStatuses(type: Pick<EntryType, 'fields'> | undefined): reado
   return own?.map(String) ?? STATUSES;
 }
 
+/** Compares the author's own fields with the values that the type lists. */
+function checkChoices(reader: EntryReader, type: EntryType | undefined): void {
+  for (const { field, values, isMany } of type?.fields ?? []) {
+    // The status is read like the one of Worldbook, which already reports other words.
+    if (!values || field === 'status' || !Object.hasOwn(reader.fields, field)) {
+      continue;
+    }
+    const value = reader.fields[field];
+    const isList = Array.isArray(value);
+    if (isList && !isMany) {
+      if (value.length) {
+        reader.reportValue('value-not-single', field, [field]);
+      }
+      continue;
+    }
+    (isList ? value : [value]).forEach((item: unknown, position) => {
+      const choice = typeof item === 'string' ? item.trim() : item;
+      const isFilled = choice !== undefined && choice !== null && choice !== '';
+      if (isFilled && !values.some((other) => other === choice)) {
+        reader.reportValue('value-unlisted', field, isList ? [field, position] : [field]);
+      }
+    });
+  }
+}
+
 function read(markdown: string, config: ProjectConfig): EntryParseResult {
   const header = readFrontMatter(markdown);
   if (!header) {
@@ -335,6 +375,7 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
     type = undefined;
   }
   const status = reader.choice('status', listStatuses(typeConfig));
+  checkChoices(reader, typeConfig);
   const nameStatus = reader.choice('name_status', NAME_STATUSES);
   reader.text(config.nameField);
   const names = (field: string) => reader.list(field).map((item) => item.id);

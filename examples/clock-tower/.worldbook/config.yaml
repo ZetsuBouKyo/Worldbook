@@ -47,6 +47,9 @@ types:
     images:
       - {label: 肖像, path: "pictures/portraits/{picture_key}/{looks}/*"}
       - {label: 場景, path: "pictures/scenes/{countries.picture_key}/*{picture_key}*"}
+    fields:
+      playable: {values: [true, false]}
+      temperament: {values: [謹慎, 健談, 固執], many: true}
   event:
     template: event.md
     label: 事件

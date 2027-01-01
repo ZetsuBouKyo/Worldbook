@@ -164,10 +164,11 @@ test('suggest the values that a type declares', () =>
       '  chore:', '    label: Chore', '    prefix: chore', '    directory: notes/chores',
       '    search: false', '    context: false',
       '    references: {depends_on: {target: chore, many: true}}',
-      '    fields: {status: {values: [ready, in_progress, done]}}', '',
+      '    fields:', '      status: {values: [ready, in_progress, done]}',
+      '      size: {values: [small, large]}', '      tools: {values: [rope, lamp], many: true}', '',
     ].join('\n'));
     write('notes/chores/T-001.md', '---\nid: T-001\ntype: chore\nstatus: done\n---\n');
     write('notes/chores/T-002.md',
-      '---\nid: T-002\ntype: chore\nstatus: ready\nvisibility: \ndepends_on: []\n---\n');
+      '---\nid: T-002\ntype: chore\nstatus: ready\nvisibility: \ndepends_on: []\nsize: small # now\n---\nsize: small\n');
     return root;
   }));

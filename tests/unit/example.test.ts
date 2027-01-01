@@ -24,6 +24,7 @@ import { findUnreadFolder, runQuery } from '../../src/core/query-run';
 import { toText } from '../../src/core/query-values';
 import { readProperties } from '../../src/core/properties';
 import type { Property } from '../../src/core/properties';
+import { suggestValues } from '../../src/core/fixed-values';
 import { suggestFields } from '../../src/core/field-suggestions';
 import { suggestReferences } from '../../src/core/reference-lookup';
 import { findRelatedEntries } from '../../src/core/related-entries';
@@ -327,6 +328,39 @@ test('the steps of the example about unique fields give the described results', 
   ]);
   // The rule only names characters, so a country may share the value.
   deepStrictEqual(check((_, text) => text.replace('clock_town', 'lamp_seller')), []);
+});
+
+test('the steps of the example about own fields give the described results', async () => {
+  const { config, entries } = (await new ProjectIndexes().get('examples/clock-tower'))!;
+  const read = (name: string) => readFileSync(join('examples/clock-tower',
+    entries.find((entry) => entry.name === name)!.path), 'utf8').replace(/\r\n/g, '\n');
+  const seller = read('賣燈人');
+  const typing = (line: string) => seller.replace('\nstall:', '\n' + line + '\nstall:');
+  const at = (line: string) => seller.indexOf('\nstall:') + 1 + line.length;
+  deepStrictEqual(suggestFields(typing('play'), at('play'), { config })!.items,
+    [{ field: 'playable', shape: 'value' }]);
+  deepStrictEqual(suggestValues(typing('playable: '), at('playable: '), { config })!.items,
+    ['true', 'false']);
+  deepStrictEqual(suggestFields(typing('temper'), at('temper'), { config })!.items,
+    [{ field: 'temperament', shape: 'value', isList: true }]);
+
+  const mender = read('修鐘人');
+  const click = (after: string) =>
+    suggestValues(mender, mender.indexOf(after) + after.length, { config })?.items;
+  deepStrictEqual(click('status: sp'), ['idea', 'draft', 'spec', 'deprecated']);
+  deepStrictEqual(click('temperament: [謹'), ['謹慎', '健談', '固執']);
+
+  const check = (from: string, to: string) => {
+    ok(mender.includes(from));
+    return parseEntryFile({ path: 'a.md', text: mender.replace(from, to) }, config).diagnostics
+      .map(({ code, field, value }) => [code, field, value]);
+  };
+  deepStrictEqual(check('謹慎, 固執', '謹慎, 懶散'), [['value-unlisted', 'temperament', '懶散']]);
+  deepStrictEqual(check('playable: false', 'playable: "false"'),
+    [['value-unlisted', 'playable', '"false"']]);
+  deepStrictEqual(check('playable: false', 'playable: [false]'),
+    [['value-not-single', 'playable', '[false]']]);
+  deepStrictEqual(check('playable: false', 'playable: '), []);
 });
 
 test('the steps of the example about its own modes give the described results', async () => {

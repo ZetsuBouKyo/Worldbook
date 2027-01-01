@@ -11,6 +11,8 @@ export interface FieldSuggestion {
   also?: readonly string[];
   /** Set when something comes next that can be suggested at once: IDs, a kind or a fixed word. */
   shape?: 'one' | 'many' | 'kind' | 'value';
+  /** The field holds a list, which is written in brackets. */
+  isList?: true;
 }
 
 export interface FieldSuggestions {
@@ -48,7 +50,7 @@ export function suggestFields(
   const present = new Set(
     [...header.matchAll(/^([^\s#:-][^:\r\n]*):(?=\s|$)/gm)].map(([, key]) => key));
   const type = /^type:[ \t]*["']?([^\s"'#]+)/m.exec(header)?.[1];
-  const { references: declared = [], attitudes = [], sharedValues = [] } =
+  const { references: declared = [], attitudes = [], sharedValues = [], fields = [] } =
     config.types.find(({ key }) => key === type) ?? {};
   const isRelation = isRelationType({ references: declared });
   const items = new Map<string, FieldSuggestion>();
@@ -75,6 +77,9 @@ export function suggestFields(
   for (const { path } of listStoryFields(config, type)) {
     // These hold lists of mappings, which the author lays out.
     add({ field: path.split('.')[0]! });
+  }
+  for (const { field, values, isMany } of fields) {
+    add({ field, ...(values ? { shape: 'value' } : {}), ...(isMany ? { isList: true } : {}) });
   }
   const character = config.types.find(({ key }) => key === 'character')?.key ?? '';
   add({ field: config.nameField });
