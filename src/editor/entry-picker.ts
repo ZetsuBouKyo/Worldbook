@@ -1,8 +1,9 @@
 import * as vscode from 'vscode';
-import { filterEntries, listTags } from '../core/entry-filter';
+import { filterEntries, listSearched, listTags } from '../core/entry-filter';
 import type { EntryFilter } from '../core/entry-filter';
-import { NAME_STATUSES, STATUSES } from '../core/entry-parser';
-import type { EntryStatus, NameStatus } from '../core/entry-parser';
+import { listStatuses } from '../core/entry-parser';
+import type { NameStatus } from '../core/entry-parser';
+import { NAME_STATUSES, STATUSES } from '../core/fixed-values';
 import { searchEntries } from '../core/entry-search';
 import type { SearchMatch } from '../core/entry-search';
 import type { IndexedEntry, ProjectIndex } from '../core/project-index';
@@ -33,13 +34,15 @@ function toItem({ entry, field, key, value }: SearchMatch, index: ProjectIndex):
   };
 }
 
-function getStatusLabel(status: EntryStatus | NameStatus): string {
+/** Statuses that a type declares have no other name than their own. */
+function getStatusLabel(status: string): string {
   const { l10n } = vscode;
-  return {
+  const labels: Record<string, string> = {
     idea: l10n.t('Idea'), draft: l10n.t('Draft'), spec: l10n.t('Settled'),
     deprecated: l10n.t('Deprecated'), unnamed: l10n.t('Unnamed'),
     temporary: l10n.t('Temporary name'), confirmed: l10n.t('Final name'),
-  }[status];
+  };
+  return Object.hasOwn(labels, status) ? labels[status]! : status;
 }
 
 /** Says in words what the filter keeps, or returns nothing without a filter. */
@@ -78,12 +81,13 @@ export async function chooseFilter(
         picked: (current[key] as readonly string[] | undefined)?.includes(value) ?? false,
       }))]
     : [];
-  const status = (value: string) => getStatusLabel(value as EntryStatus);
+  const types = index.config.types.filter(({ isSearched }) => isSearched);
+  const statuses = [...new Set([...STATUSES, ...types.flatMap((type) => listStatuses(type))])];
   const items: Item[] = [
-    ...group(l10n.t('Entry type'), 'types', index.config.types.map(({ key }) => key),
-      (key) => index.config.types.find((type) => type.key === key)!.label),
-    ...group(l10n.t('Status'), 'statuses', STATUSES, status),
-    ...group(l10n.t('Name'), 'nameStatuses', NAME_STATUSES, status),
+    ...group(l10n.t('Entry type'), 'types', types.map(({ key }) => key),
+      (key) => types.find((type) => type.key === key)!.label),
+    ...group(l10n.t('Status'), 'statuses', statuses, getStatusLabel),
+    ...group(l10n.t('Name'), 'nameStatuses', NAME_STATUSES, getStatusLabel),
     ...group(l10n.t('Tags'), 'tags', listTags(index), (tag) => '#' + tag),
     { label: l10n.t('References'), kind: QuickPickItemKind.Separator },
     {
@@ -101,7 +105,7 @@ export async function chooseFilter(
   const values = (key: Item['key']) =>
     chosen.filter((item) => item.key === key).map(({ value }) => value!);
   const filter: EntryFilter = {
-    types: values('types'), statuses: values('statuses') as EntryStatus[],
+    types: values('types'), statuses: values('statuses'),
     nameStatuses: values('nameStatuses') as NameStatus[], tags: values('tags'),
   };
   if (!chosen.some(({ key }) => key === 'refersTo')) {
@@ -128,7 +132,8 @@ export function pickEntry(
   const refresh = () => {
     const description = current && describeFilter(current, index);
     picker.title = description ? title + ' · ' + description : title;
-    picker.items = searchEntries(index, picker.value, current && filterEntries(index, current))
+    picker.items = searchEntries(index, picker.value,
+      listSearched(index, current ? filterEntries(index, current) : index.entries))
       .filter(({ entry }) => !types || types.includes(entry.type ?? ''))
       .map((match) => toItem(match, index));
   };

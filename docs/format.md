@@ -92,6 +92,9 @@ types:
 | `knows` | 可省略，寫在引用欄位的設定中，`target` 須為 `character`。`true` 表示欄位中的角色知道這個條目，見[角色的認知](#角色的認知) |
 | `exclusive` | 可省略，寫在引用欄位的設定中，須搭配 `many: true`。`true` 表示清單中的條目只會發生其中一個，見[分歧與合流](#分歧與合流) |
 | `reading_order` | 可省略，寫在引用欄位的設定中，須搭配 `many: true`。`true` 表示清單的排列就是閱讀順序，見[場景與閱讀順序](#場景與閱讀順序) |
+| `fields` | 可省略，寫在類型的設定中。自訂欄位與可選的值，見[自訂欄位與狀態](#自訂欄位與狀態) |
+| `search` | 可省略，寫在類型的設定中。`false` 表示這個類型不出現在條目搜尋與篩選，見[不進搜尋與創作背景](#不進搜尋與創作背景) |
+| `context` | 可省略，寫在類型的設定中。`false` 表示這個類型不會自動帶進創作背景 |
 | `ignore_references` | 可省略。不代表關聯的欄位名稱，例如 `[confused_with]`，在任何一層都有效。這些欄位的 ID 仍顯示名稱，但不算引用。不可填寫路徑、固定欄位或 `references` 已宣告的欄位 |
 | `unique_fields` | 可省略。值不可重複的欄位，見[識別欄位查重](#識別欄位查重) |
 | `images` | 可省略。尋找條目圖片的路徑，見[圖片路徑](#圖片路徑) |
@@ -110,6 +113,54 @@ types:
 | `schema_version` 比目前支援的新 | 提示更新 Worldbook，不讀取也不更動專案 |
 
 多個類型可以共用同一個 `directory`。
+
+### 自訂欄位與狀態
+
+在類型加入 `fields`，就能在填寫時列出可選的值：
+
+```yaml
+types:
+  character:
+    label: 角色
+    prefix: chr
+    directory: notes/content/characters
+    fields:
+      playable: {values: [true, false]}
+      traits: {values: [勇敢, 謹慎, 固執], many: true}
+      height: {}
+  chore:
+    label: 待辦
+    prefix: chore
+    directory: notes/chores
+    fields:
+      status: {values: [ready, in_progress, done]}
+```
+
+| 設定 | 說明 |
+|---|---|
+| `values` | 可省略。可選的值，接受文字、數字、`true` 與 `false`，不可重複。省略時不列出選項 |
+| `many` | 可省略。`true` 表示可填多個值，寫成清單 |
+
+- 只能宣告第一層欄位。名稱不可與固定欄位、名稱欄或該類型已有其他用途的欄位重複，`status` 例外。可以同時列入 `search_fields` 或 `unique_fields`。
+- 已經填好的值也會列出全部選項，選取後取代原值，保留行末註解。沒有宣告的欄位維持現狀。
+- 在 `type` 已宣告的條目中，`status`、`name_status`、`visibility` 與 `external_use` 由工具提供選項，不必宣告。
+
+宣告 `status` 會取代內建的四種狀態，只適用於該類型。須填寫 `values`，值都是文字，不可使用 `many`。清單外的值會列為問題。自訂的狀態沒有內建狀態的作用：
+
+| 內建狀態 | 作用 |
+|---|---|
+| `idea` | 在創作背景中排在後面 |
+| `deprecated` | 不進創作背景、關係圖、隸屬與數值的計算 |
+| `spec` | 創作背景不標示未定案，其餘狀態都會標示 |
+
+需要這些作用時，把對應的內建狀態也列入 `values`。
+
+### 不進搜尋與創作背景
+
+待辦等類型不屬於故事內容時，在類型加入 `search: false` 或 `context: false`，兩者可以分開使用，省略時都是 `true`：
+
+- `search: false`：不出現在搜尋、篩選與其他選取條目的清單。引用欄位與 `[[` 的補全、跳轉、失效檢查與[查詢](#查詢)照常。
+- `context: false`：文字提到名稱、連結或有引用關係時，都不會帶進創作背景。正在編輯的條目，以及作者指定或釘選的條目仍會列入。需要完全禁止交付時，改用條目的 `external_use: forbidden`。
 
 ### 識別欄位查重
 
@@ -576,7 +627,7 @@ countries: [cty_f3w8ma2k7d9p]
 |---|---|
 | `id` | 必填，專案內不可重複。改名、搬移或改類型時不變。由工具產生的 ID 為類型前綴、底線 `_` 加 12 個小寫英文字母或數字，用過就不再產生。也接受自訂的既有 ID，但工具不保留刪除後的自訂 ID，請自行避免重用。含有 `#`、`\|`、`[` 或 `]` 的 ID 只能用於引用欄位，無法用 `[[ ]]` 連結，「問題」面板會提示 |
 | `type` | 必填，設定檔宣告的類型 |
-| `status` | `idea`、`draft`、`spec`、`deprecated`，依序為靈感、草稿、定案、廢棄。廢棄條目不進創作背景 |
+| `status` | `idea`、`draft`、`spec`、`deprecated`，依序為靈感、草稿、定案、廢棄。廢棄條目不進創作背景。類型可以改用[自己的狀態](#自訂欄位與狀態) |
 | `name_status` | `unnamed`、`temporary`、`confirmed`，依序為未命名、暫名、定名 |
 | `aliases` | 別名清單，可搜尋，也會在文字中命中 |
 | `former_names` | 舊名清單，只供搜尋，不會自動命中 |

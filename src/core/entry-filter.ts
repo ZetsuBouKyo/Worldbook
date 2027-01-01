@@ -1,11 +1,11 @@
-import type { EntryStatus, NameStatus } from './entry-parser';
+import type { NameStatus } from './entry-parser';
 import { listUndeclaredReferences } from './project-index';
 import type { IndexedEntry, ProjectIndex } from './project-index';
 
 /** Values of one kind are alternatives, and every kind that is set has to match. */
 export interface EntryFilter {
   types?: readonly string[];
-  statuses?: readonly EntryStatus[];
+  statuses?: readonly string[];
   nameStatuses?: readonly NameStatus[];
   tags?: readonly string[];
   /** ID that the entry refers or links to, such as a country. */
@@ -27,7 +27,15 @@ export function filterEntries(index: ProjectIndex, filter: EntryFilter): readonl
     (filter.refersTo === undefined || refersTo(index, entry, filter.refersTo)));
 }
 
-/** Lists every tag of the project once, in a stable order. */
+/** Leaves out the types with `search: false`. */
+export function listSearched(
+  { config }: Pick<ProjectIndex, 'config'>, entries: readonly IndexedEntry[],
+): readonly IndexedEntry[] {
+  const hidden = new Set(config.types.filter(({ isSearched }) => !isSearched).map(({ key }) => key));
+  return hidden.size ? entries.filter(({ type }) => !hidden.has(type ?? '')) : entries;
+}
+
+/** Lists every tag that the search can filter by once, in a stable order. */
 export function listTags(index: ProjectIndex): string[] {
-  return [...new Set(index.entries.flatMap(({ tags }) => tags))].sort();
+  return [...new Set(listSearched(index, index.entries).flatMap(({ tags }) => tags))].sort();
 }

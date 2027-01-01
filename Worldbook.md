@@ -223,7 +223,7 @@ countries: [cty_f3w8ma2k7d9p]
 | `name_zh_tw / name_en` | 顯示名稱與可選語言欄位，依專案設定取值 |
 | `aliases / former_names` | 慣用別名與舊名，皆可搜尋。舊名預設不自動觸發 |
 | `name_status` | `unnamed / temporary / confirmed`，與故事定案程度分開 |
-| `status` | `idea / draft / spec / deprecated`。預設只將 spec 作為定案，選中的 draft 標為草稿 |
+| `status` | `idea / draft / spec / deprecated`。預設只將 spec 作為定案，選中的 draft 標為草稿。類型可在 `fields` 宣告自己的狀態，也可用 `search` 與 `context` 排除在搜尋與創作背景之外，見 [U45](issues/U45-custom-fields-and-choices.md) |
 | `version` | 可選發行計畫，與世界內時間、公開權限分開 |
 | `keywords / tags` | 前者觸發設定，後者分類，也可只用名稱 |
 | `organizations` | 角色所屬的組織 ID。成員名單由組織反查，不在組織重複維護 |

@@ -36,6 +36,8 @@ export function describeConfigError({ field, reason, detail = '' }: ConfigError)
     case 'version-newer':
       return l10n.t(
         'This project uses a newer format. Update Worldbook to open it. Nothing was changed.');
+    case 'choice':
+      return l10n.t('"{0}" must be text, a number, true or false.', field);
     case 'path':
       return l10n.t('"{0}" must be a path inside the project, written with "/".', field);
     case 'prefix':

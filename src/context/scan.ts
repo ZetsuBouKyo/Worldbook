@@ -39,6 +39,9 @@ export interface ScanInput {
   currentPath?: string;
 }
 
+/** The author chose these entries, or is writing them. */
+const PICKED: readonly ReasonKind[] = ['required', 'pinned', 'position', 'viewpoint', 'current'];
+
 // One character, such as 雪 or 王, is part of too many other words to count as a mention.
 const MIN_TERM_LENGTH = 2;
 
@@ -57,8 +60,15 @@ interface Term {
   key: string;
 }
 
+/** Entries of types with `context: false` only take part when the author picks them. */
+function createTypeCheck({ config }: ProjectIndex): (entry: IndexedEntry) => boolean {
+  const hidden = new Set(
+    config.types.filter(({ isInContext }) => !isInContext).map(({ key }) => key));
+  return ({ type }) => !hidden.has(type ?? '');
+}
+
 function listTerms(index: ProjectIndex): Term[] {
-  return index.entries.flatMap((entry) => [
+  return index.entries.filter(createTypeCheck(index)).flatMap((entry) => [
     ...(entry.name === entry.id ? [] : [['name', entry.name] as const]),
     ...entry.aliases.map((term) => ['alias', term] as const),
     ...entry.keywords.map((term) => ['keyword', term] as const),
@@ -116,10 +126,14 @@ export function collectCandidates(
   const settings = getSettings(task, index.config);
   const text = settings.matchText ? scan.text : '';
   const candidates = new Map<string, Candidate>();
+  const isInContext = createTypeCheck(index);
   const add = (
     entry: IndexedEntry, reason: Reason, distance: number, isAmbiguous = false,
     via: IndexedEntry[] = [],
   ) => {
+    if (!isInContext(entry) && !PICKED.includes(reason.kind)) {
+      return;
+    }
     const known = candidates.get(entry.path);
     if (known) {
       known.reasons.push(reason);

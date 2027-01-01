@@ -42,16 +42,18 @@ const SETTINGS: Readonly<Record<string, readonly string[]>> = {
   ],
   'types.*': [
     'label', 'prefix', 'directory', 'template', 'references', 'images', 'kinds', 'attitudes',
-    'shared_values',
+    'shared_values', 'fields', 'search', 'context',
   ],
   'types.*.references.*': REFERENCE,
   'types.*.images.*': ['label', 'path'],
+  'types.*.fields.*': ['values', 'many'],
   'types.*.kinds.*': ['label', 'from', 'to', 'mutual', 'membership', 'categories'],
   'types.*.attitudes.*': NUMBER,
   'types.*.shared_values.*': [...NUMBER, 'by_direction'],
 };
 const OPEN = [
-  'types', 'types.*.references', 'types.*.attitudes', 'types.*.shared_values', 'context.modes',
+  'types', 'types.*.references', 'types.*.attitudes', 'types.*.shared_values', 'types.*.fields',
+  'context.modes',
 ];
 
 /** Counts the letters to add, remove or replace to get from one word to the other. */
@@ -95,7 +97,8 @@ export function findSetting(doc: Document.Parsed, lines: LineCounter, field: str
         [node, key] = [pair.value, pair.key];
       } else if (isSeq(node) && node.items[Number(step)]) {
         node = node.items[Number(step)];
-        key = isMap(node) ? node.items[0]?.key : node;
+        // An item without text of its own stands where the list does.
+        key = isScalar(node) ? node : isMap(node) && node.items[0]?.key || key;
       } else {
         break;
       }

@@ -151,3 +151,23 @@ for (const roots of [['fog-harbor', 'star-harbor'], ['star-harbor', 'fog-harbor'
       return workspace;
     }, { WORLDBOOK_TEST_ROOTS: roots.join() }));
 }
+
+test('suggest the values that a type declares', () =>
+  runInHost('integration/custom-fields.test.js', 'en', (profile) => {
+    const root = join(profile, 'project');
+    const write = (path: string, text: string) => {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    };
+    write('.worldbook/config.yaml', [
+      'schema_version: 1', 'project_id: chores', 'language: en', 'name_field: name', 'types:',
+      '  chore:', '    label: Chore', '    prefix: chore', '    directory: notes/chores',
+      '    search: false', '    context: false',
+      '    references: {depends_on: {target: chore, many: true}}',
+      '    fields: {status: {values: [ready, in_progress, done]}}', '',
+    ].join('\n'));
+    write('notes/chores/T-001.md', '---\nid: T-001\ntype: chore\nstatus: done\n---\n');
+    write('notes/chores/T-002.md',
+      '---\nid: T-002\ntype: chore\nstatus: ready\nvisibility: \ndepends_on: []\n---\n');
+    return root;
+  }));

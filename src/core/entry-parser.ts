@@ -2,7 +2,9 @@ import { isNode, parseDocument, visit } from 'yaml';
 import type { Document } from 'yaml';
 import { readFrontMatter } from './entry';
 import { getEntryName } from './entry-name';
-import { MEMBER_ENDS } from './fixed-values';
+import {
+  EXTERNAL_USES, MEMBER_ENDS, NAME_STATUSES, STATUSES, VISIBILITIES,
+} from './fixed-values';
 import type { MemberEnds } from './fixed-values';
 import { listFieldIds } from './front-matter-ids';
 import { findHeadings } from './headings';
@@ -11,21 +13,14 @@ import type { KnowledgeRecord } from './knowledge-fields';
 import { readAttitudes, readSharedNumbers } from './number-fields';
 import type { Attitude, RecordedNumber } from './number-fields';
 import { RESERVED_FIELDS } from './project-config';
-import type { ProjectConfig } from './project-config';
+import type { EntryType, ProjectConfig } from './project-config';
 import { isRelationType } from './relation-kinds';
 import { listStoryFields, readStoryFields } from './story-fields';
 import type { Clue, StoryData } from './story-fields';
 import { findWikilinks, maskNonProse } from './wikilinks';
 
-export const STATUSES = ['idea', 'draft', 'spec', 'deprecated'] as const;
-export const NAME_STATUSES = ['unnamed', 'temporary', 'confirmed'] as const;
-
-const VISIBILITIES = ['author', 'player'] as const;
-const EXTERNAL_USES = ['allowed', 'confirm', 'forbidden'] as const;
-
 export type Visibility = (typeof VISIBILITIES)[number];
 export type ExternalUse = (typeof EXTERNAL_USES)[number];
-export type EntryStatus = (typeof STATUSES)[number];
 export type NameStatus = (typeof NAME_STATUSES)[number];
 
 export type EntryDiagnosticCode =
@@ -115,7 +110,8 @@ export interface ParsedEntry {
   idPosition: SourcePosition;
   /** Undefined when the type is missing, invalid or not declared in the project. */
   type?: string;
-  status?: EntryStatus;
+  /** One of `STATUSES`, or of the statuses that the type declares instead. */
+  status?: string;
   /** Value of the configured name field, or the ID when it is empty. */
   name: string;
   nameStatus?: NameStatus;
@@ -270,6 +266,12 @@ class EntryReader {
   }
 }
 
+/** The statuses of a type. Its own ones replace those of Worldbook. */
+export function listStatuses(type: Pick<EntryType, 'fields'> | undefined): readonly string[] {
+  const own = type?.fields.find(({ field }) => field === 'status')?.values;
+  return own?.map(String) ?? STATUSES;
+}
+
 function read(markdown: string, config: ProjectConfig): EntryParseResult {
   const header = readFrontMatter(markdown);
   if (!header) {
@@ -325,7 +327,7 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
     reader.report('type-unknown', 'type');
     type = undefined;
   }
-  const status = reader.choice('status', STATUSES);
+  const status = reader.choice('status', listStatuses(typeConfig));
   const nameStatus = reader.choice('name_status', NAME_STATUSES);
   reader.text(config.nameField);
   const names = (field: string) => reader.list(field).map((item) => item.id);

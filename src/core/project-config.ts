@@ -58,6 +58,17 @@ export interface RelationKind {
   categories?: RelationCategory[];
 }
 
+/** A value that an author can choose. */
+export type FieldChoice = string | number | boolean;
+
+/** A field of the author's own, at the top level of the front matter. */
+export interface CustomField {
+  field: string;
+  /** Left out when any value fits. */
+  values?: FieldChoice[];
+  isMany?: true;
+}
+
 export interface EntryType {
   key: string;
   label: string;
@@ -72,6 +83,12 @@ export interface EntryType {
   attitudes: NumberField[];
   /** Numbers that both ends of a relation share. */
   sharedValues: NumberField[];
+  /** Further fields, and `status` when the type has statuses of its own. */
+  fields: CustomField[];
+  /** False for types that the search for entries leaves out. */
+  isSearched: boolean;
+  /** False for types that only reach the background when the author picks an entry. */
+  isInContext: boolean;
 }
 
 // Keys with a fixed meaning cannot be redeclared as name, search or reference fields.
@@ -131,7 +148,7 @@ export type ConfigReason =
   | 'missing' | 'text' | 'list' | 'mapping' | 'flag' | 'number' | 'whole-number' | 'positive-number'
   | 'yaml' | 'yaml-tab' | 'yaml-duplicate' | 'yaml-alias'
   | 'version' | 'version-newer'
-  | 'path' | 'prefix' | 'mode' | 'image-path' | 'range'
+  | 'choice' | 'path' | 'prefix' | 'mode' | 'image-path' | 'range'
   | 'taken' | 'nested' | 'repeated' | 'once' | 'both-ends' | 'both-orders'
   | 'target-unknown' | 'target-same-type' | 'target-character' | 'target-without-order'
   | 'also-marked' | 'needs-many' | 'needs-one' | 'needs-ends' | 'needs-group' | 'character-only';
@@ -370,6 +387,55 @@ function numbers(
   };
 }
 
+function customFields(
+  value: unknown, owner: string, { references: declared, attitudes, sharedValues }:
+  Pick<EntryType, 'references' | 'attitudes' | 'sharedValues'>,
+): CustomField[] {
+  const names = declared.map(({ field }) => field);
+  const taken = [
+    ...RESERVED_FIELDS.filter((field) => field !== 'status'), ...names,
+    ...(attitudes.length ? ['attitudes'] : []), ...sharedValues.map(({ key }) => key),
+    ...(['from', 'to'].every((end) => names.includes(end))
+      ? ['kind', 'mutual', 'applies_to_members'] : []),
+    ...(declared.some(({ isStoryOrder }) => isStoryOrder) ? ['loop_start'] : []),
+  ];
+  return Object.entries(value === undefined ? {} : mapping(value, owner + '.fields'))
+    .map(([field, item]) => {
+      const name = owner + '.fields.' + field;
+      if (taken.includes(field) || field.includes('.')) {
+        throw new ConfigError(name, field.includes('.') ? 'nested' : 'taken');
+      }
+      const data = mapping(item, name);
+      const isMany = flag(data.many, name + '.many');
+      // Worldbook reads the status itself, as one word.
+      const isStatus = field === 'status';
+      if (isStatus && isMany) {
+        throw new ConfigError(name + '.many', 'needs-one');
+      }
+      if (data.values === undefined && !isStatus) {
+        return { field, ...(isMany ? { isMany } : {}) };
+      }
+      const values: FieldChoice[] = [];
+      list(data.values, name + '.values').forEach((choice, position) => {
+        const place = name + '.values[' + position + ']';
+        const isOther = typeof choice === 'boolean' ||
+          typeof choice === 'number' && Number.isFinite(choice);
+        if (!isStatus && !isOther && typeof choice !== 'string') {
+          throw new ConfigError(place, 'choice');
+        }
+        const entry = isOther && !isStatus ? choice as number | boolean : text(choice, place);
+        if (values.includes(entry)) {
+          throw new ConfigError(place, 'repeated');
+        }
+        values.push(entry);
+      });
+      if (!values.length) {
+        throw new ConfigError(name + '.values');
+      }
+      return { field, values, ...(isMany ? { isMany } : {}) };
+    });
+}
+
 function contextDepth(value: unknown): ProjectConfig['contextDepth'] {
   const { depth } = value === undefined ? {} : mapping(value, 'context');
   const result: ProjectConfig['contextDepth'] = {};
@@ -510,6 +576,7 @@ function readConfig(doc: Document.Parsed): Omit<ProjectConfig, 'warnings'> {
       throw new ConfigError(key + '.prefix', 'prefix');
     }
     const declared = references(item.references, key, entries.map(([type]) => type.trim()));
+    const counted = numbers(item, key, declared);
     return {
       key: text(key, 'types'),
       label: text(item.label, key + '.label'),
@@ -521,7 +588,10 @@ function readConfig(doc: Document.Parsed): Omit<ProjectConfig, 'warnings'> {
       references: declared,
       images: images(item.images, key, declared),
       kinds: kinds(item.kinds, key, declared),
-      ...numbers(item, key, declared),
+      ...counted,
+      fields: customFields(item.fields, key, { references: declared, ...counted }),
+      isSearched: item.search === undefined || flag(item.search, key + '.search'),
+      isInContext: item.context === undefined || flag(item.context, key + '.context'),
     };
   });
   const nameField = text(data.name_field, 'name_field');
@@ -550,6 +620,9 @@ function readConfig(doc: Document.Parsed): Omit<ProjectConfig, 'warnings'> {
     const taken = type.sharedValues.find(({ key }) => names.includes(key));
     if (taken) {
       throw new ConfigError(type.key + '.shared_values.' + taken.key, 'taken');
+    }
+    if (type.fields.some(({ field }) => field === nameField)) {
+      throw new ConfigError(type.key + '.fields.' + nameField, 'taken');
     }
     for (const [key, name] of [
       ['isValidFrom', 'valid_from'], ['isValidUntil', 'valid_until'],
@@ -582,6 +655,11 @@ function readConfig(doc: Document.Parsed): Omit<ProjectConfig, 'warnings'> {
         target.references.find((other) => READ_FIELDS.includes(other.field));
       if (taken) {
         throw new ConfigError(target.key + '.references.' + taken.field, 'taken');
+      }
+      const custom = reference.isReadingOrder &&
+        target.fields.find((other) => READ_FIELDS.includes(other.field));
+      if (custom) {
+        throw new ConfigError(target.key + '.fields.' + custom.field, 'taken');
       }
     }
   }

@@ -101,9 +101,26 @@ function suggestKindNames(
 }
 
 /** Explains the words that a field accepts. */
-function describeValue(value: string): string {
+function describeValue(value: string, builtIn: string | undefined): string {
   const { l10n } = vscode;
-  const words: Record<string, string> = {
+  const fields: Record<string, Record<string, string>> = {
+    status: {
+      idea: l10n.t('Idea'), draft: l10n.t('Draft'), spec: l10n.t('Settled'),
+      deprecated: l10n.t('Deprecated'),
+    },
+    name_status: {
+      unnamed: l10n.t('Unnamed'), temporary: l10n.t('Temporary name'),
+      confirmed: l10n.t('Final name'),
+    },
+    visibility: {
+      author: l10n.t('Only for the author'), player: l10n.t('May be shown to players'),
+    },
+    external_use: {
+      allowed: l10n.t('May be handed over'), confirm: l10n.t('Ask before handing over'),
+      forbidden: l10n.t('Must not leave the project'),
+    },
+  };
+  const words: Record<string, string> = builtIn !== undefined ? fields[builtIn] ?? {} : {
     from: l10n.t('Members of the group in "from"'), to: l10n.t('Members of the group in "to"'),
     both: l10n.t('Members of both groups'), true: l10n.t('The first event of the loop for readers'),
   };
@@ -113,13 +130,18 @@ function describeValue(value: string): string {
 function suggestFixedValues(
   document: vscode.TextDocument, position: vscode.Position, index: ProjectIndex,
 ): vscode.CompletionList | undefined {
-  const result = suggestValues(document.getText(), document.offsetAt(position), index);
+  const text = document.getText();
+  const offset = document.offsetAt(position);
+  const result = suggestValues(text, offset, index);
   const range = result &&
     new vscode.Range(document.positionAt(result.start), document.positionAt(result.end));
+  const typed = result && text.slice(result.start, offset);
   return result && new vscode.CompletionList(result.items.map((value, order) => {
     const item = new vscode.CompletionItem(
-      { label: value, description: describeValue(value) }, vscode.CompletionItemKind.EnumMember);
+      { label: value, description: result.isOwn ? '' : describeValue(value, result.builtIn) }, vscode.CompletionItemKind.EnumMember);
     item.range = range;
+    // The core already chose what fits, which can be more than what starts with the same letters.
+    item.filterText = typed || value;
     item.sortText = String(order).padStart(6, '0');
     return item;
   }), true);
@@ -162,7 +184,7 @@ async function suggestWhileTyping(
     : kinds
     ? kinds.items.some(({ insertText }) => insertText !== kind)
     : values
-    ? values.items.some((item) => item !== text.slice(values.start, values.end))
+    ? !values.items.includes(text.slice(values.start, values.end))
     : (suggestFields(text, offset, project.index)?.items.length ?? 0) > 0;
   const { version } = document;
   const isAtChange = () => {

@@ -93,7 +93,7 @@
 | [U40](U40-public-use.md) | 讓其他人能夠使用 | `decided` | 全部採用 MIT，在 GitHub 發布 VSIX，暫不上架，任務為 [Z1～Z6](../tasks/Z.md) |
 | [U42](U42-excluded-type-folders.md) | 類型目錄被排除 | `decided` | 移除 `notes/ideas` 的預設排除，類型目錄被排除時警告，任務為 [H13](../tasks/H.md) |
 | [U44](U44-query-plain-pages.md) | 查詢不是條目的 Markdown 檔案 | `decided` | 在設定檔列出可查詢的資料夾，只供查詢使用，任務為 [L6](../tasks/L.md) |
-| [U45](U45-custom-fields-and-choices.md) | 自訂欄位與可選的值 | `decided` | 在各類型的 `fields` 宣告欄位與選項，清單外的值只警告，任務為 [Q1～Q6](../tasks/Q.md) |
+| [U45](U45-custom-fields-and-choices.md) | 自訂欄位與可選的值 | `decided` | 在各類型的 `fields` 宣告欄位與選項，清單外的值只警告，任務為 [Q1～Q8](../tasks/Q.md) |
 
 ## 改用 GitHub Issues 時
 
