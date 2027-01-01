@@ -376,3 +376,98 @@ test('prefers unsaved text until it is undone, and keeps overlapping updates in 
   await rm(join(root, copy));
   deepStrictEqual(await indexes.update(root, [copy]), before);
 });
+
+const ORBIT = `schema_version: 1
+project_id: orbit-test
+language: en
+name_field: title
+types:
+  star:
+    label: Star
+    prefix: str
+    directory: stars
+    references: {near: {target: star, many: true}}
+`;
+
+test('leaves files without an ID and a type alone when the project asks for it', () => {
+  const lost = 'str_7km2x9qp4n8h';
+  const sources = Object.entries({
+    a: '---\nid: str_a\ntype: star\nnear: [README, tags]\n---\n[[README]]\n',
+    README: '# About this folder\n',
+    empty: '',
+    tags: '---\ntitle: Tags\ntags: [red]\n---\n',
+    blank: '---\nid:\ntype: ""\n---\n',
+    // Each of these is more likely an entry with a mistake.
+    idOnly: '---\nid: str_b\n---\n',
+    typeOnly: '---\ntype: star\n---\n',
+    numberId: '---\nid: 7\n---\n',
+    yaml: '---\ntitle: [\n---\n',
+    unclosed: '---\ntitle: Open\n',
+    list: '---\n- title\n---\n',
+    [lost]: '# Lost its fields\n',
+  }).map(([name, text]) => ({ path: 'stars/' + name + '.md', text }));
+  const build = (setting: string) => {
+    const config = parseProjectConfig(ORBIT + setting);
+    return buildProjectIndex('root', config, [
+      ...sources.map((source) => parseEntryFile(source, config)),
+      parseEntryFile({ path: 'stars/locked.md' }, config),
+    ]);
+  };
+  const reported = [
+    ['stars/idOnly.md', 'field-missing:1:1'],
+    ['stars/list.md', 'front-matter-not-mapping:2:1'],
+    ['stars/locked.md', 'file-unreadable:1:1'],
+    ['stars/numberId.md', 'field-invalid:2:5'],
+    ['stars/' + lost + '.md', 'front-matter-missing:1:1'],
+    ['stars/typeOnly.md', 'field-missing:1:1'],
+    ['stars/unclosed.md', 'front-matter-unclosed:1:1'],
+    ['stars/yaml.md', 'yaml-syntax:3:1'],
+  ];
+  const ignoring = build('ignore_plain_files: true\n');
+  deepStrictEqual(problems(ignoring), [
+    // Files that are left alone do not hide that the entry does not exist.
+    ['stars/a.md', 'reference-missing:4:8', 'reference-missing:4:16', 'link-unresolved:6:3'],
+    ...reported,
+  ]);
+  const plain = [
+    ['stars/README.md', 'front-matter-missing:1:1'],
+    ['stars/blank.md', 'field-missing:2:4'],
+    ['stars/empty.md', 'front-matter-missing:1:1'],
+    ['stars/tags.md', 'field-missing:1:1'],
+  ];
+  for (const setting of ['', 'ignore_plain_files: false\n']) {
+    const index = build(setting);
+    deepStrictEqual(problems(index), [...reported, ...plain].sort(([a], [b]) => a! < b! ? -1 : 1));
+    deepStrictEqual(index.entries, ignoring.entries);
+  }
+});
+
+test('follows edits that turn a plain file into an entry and back', async (t) => {
+  const [root] = await copies(t, 'fog-harbor') as [string];
+  const config = join(root, '.worldbook/config.yaml');
+  await writeFile(config, 'ignore_plain_files: true\n' + await readFile(config, 'utf8'));
+  const path = 'notes/content/characters/guide.md';
+  const actor = join(root, actorPath);
+  await writeFile(actor, await readFile(actor, 'utf8') + '\n[[guide]]\n');
+  const unsaved = new Map<string, string>();
+  const indexes = new ProjectIndexes((file) => unsaved.get(file));
+  const check = async (entries: number, codes: string[]) => {
+    const index = await indexes.update(root, [path]);
+    strictEqual(index!.entries.length, entries);
+    deepStrictEqual(index!.problems.flatMap(({ diagnostics }) =>
+      diagnostics.map(({ code }) => code)), codes);
+    deepStrictEqual(await new ProjectIndexes((file) => unsaved.get(file)).get(root), index);
+  };
+  await indexes.get(root);
+  await check(6, ['link-unresolved']);
+  await writeFile(join(root, path), '# Guide\n');
+  await check(6, ['link-unresolved']);
+  unsaved.set(join(root, path), '---\nid: guide\n---\n');
+  await check(7, ['field-missing']);
+  unsaved.set(join(root, path), '---\nid: guide\ntype: character\n---\n');
+  await check(7, []);
+  unsaved.set(join(root, path), '---\ntype: character\n---\n');
+  await check(6, ['field-missing']);
+  unsaved.set(join(root, path), '---\nname_zh_tw: 說明\n---\n');
+  await check(6, ['link-unresolved']);
+});

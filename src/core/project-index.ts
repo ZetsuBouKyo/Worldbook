@@ -20,6 +20,8 @@ export interface EntrySource {
 /** The parsed form of one file. It depends on no other file, so it can be reused on updates. */
 export interface EntryFile extends EntryParseResult {
   path: string;
+  /** Left out of the index and of the problems, as `ignore_plain_files` asks. */
+  isIgnored?: true;
 }
 
 export interface IndexedEntry extends ParsedEntry {
@@ -110,10 +112,20 @@ export interface ProjectIndex {
   problems: readonly FileProblem[];
 }
 
+/** The file name without its extension, which is the ID of entries that this tool creates. */
+function getFileId(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '');
+}
+
 export function parseEntryFile({ path, text }: EntrySource, config: ProjectConfig): EntryFile {
-  return text === undefined
-    ? { path, diagnostics: [{ code: 'file-unreadable', line: 1, column: 1 }] }
-    : { path, ...parseEntry(text, config) };
+  if (text === undefined) {
+    return { path, diagnostics: [{ code: 'file-unreadable', line: 1, column: 1 }] };
+  }
+  const result = parseEntry(text, config);
+  // A file named after a generated ID was an entry once, so losing its fields is a mistake.
+  return config.ignoresPlainFiles && result.isPlain && !isGeneratedId(getFileId(path))
+    ? { path, isIgnored: true, diagnostics: [] }
+    : { path, ...result };
 }
 
 /** Lists the IDs of undeclared fields that count as references, because an entry uses them. */
@@ -292,10 +304,11 @@ export function buildProjectIndex(
   const entriesById = new Map<string, IndexedEntry[]>();
   const unidentified = new Set<string>();
   // Directory listing order varies by file system, so sort without depending on the locale.
-  const sorted = [...files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  const sorted = [...files].filter(({ isIgnored }) => !isIgnored)
+    .sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   const indexed = sorted.map((file) => {
     if (!file.entry) {
-      unidentified.add(file.path.slice(file.path.lastIndexOf('/') + 1).replace(/\.md$/i, ''));
+      unidentified.add(getFileId(file.path));
       return { file };
     }
     const entry = { ...file.entry, path: file.path };

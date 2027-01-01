@@ -168,6 +168,8 @@ export interface ParsedEntry {
 export interface EntryParseResult {
   /** Missing only when the file cannot be identified as an entry. */
   entry?: ParsedEntry;
+  /** Neither the ID nor the type is filled in, so the file may not be meant as an entry. */
+  isPlain?: true;
   diagnostics: EntryDiagnostic[];
 }
 
@@ -277,7 +279,10 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
   if (!header) {
     const isOpened = /^\uFEFF?---[ \t]*\r?(?:\n|$)/.test(markdown);
     const code = isOpened ? 'front-matter-unclosed' : 'front-matter-missing';
-    return { diagnostics: [{ code, line: 1, column: 1 }] };
+    return {
+      ...(isOpened ? {} : { isPlain: true as const }),
+      diagnostics: [{ code, line: 1, column: 1 }],
+    };
   }
   const doc = parseDocument(header.source);
   const problems = [...doc.errors, ...doc.warnings];
@@ -319,7 +324,9 @@ function read(markdown: string, config: ProjectConfig): EntryParseResult {
   const reader = new EntryReader(markdown, doc, header.offset, fields);
   const id = reader.text('id', true);
   if (id === undefined) {
-    return { diagnostics: reader.diagnostics };
+    const isPlain = [fields.id, fields.type].every((value) =>
+      value === undefined || value === null || typeof value === 'string' && !value.trim());
+    return { ...(isPlain ? { isPlain } : {}), diagnostics: reader.diagnostics };
   }
   let type = reader.text('type', true);
   const typeConfig = config.types.find((candidate) => candidate.key === type);

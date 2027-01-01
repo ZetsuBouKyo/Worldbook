@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
-import { ConfigError } from '../../src/core/project-config';
+import { ConfigError, parseProjectConfig } from '../../src/core/project-config';
 import { initializeProject, ProjectPathError, readProject } from '../../src/editor/project-files';
 
 const bundled = resolve('templates');
@@ -25,6 +25,7 @@ test('creates independent projects with all bundled templates and content direct
   const { config, created } = await initializeProject(first, bundled);
   strictEqual(created, 10);
   strictEqual(config.types.length, 8);
+  strictEqual(config.ignoresPlainFiles, true);
   for (const type of config.types) {
     strictEqual((await stat(join(first, type.directory))).isDirectory(), true);
     const name = type.template!;
@@ -70,4 +71,16 @@ test('a linked template directory cannot redirect writes outside the project', a
   await symlink(outside, join(root, '.worldbook/templates'), 'junction');
   await rejects(initializeProject(root, bundled), ProjectPathError);
   deepStrictEqual(await readdir(outside), []);
+});
+
+test('a project from before `ignore_plain_files` keeps its configuration', async (t) => {
+  const root = await temp(t);
+  const file = join(root, '.worldbook/config.yaml');
+  const older = (await readFile(join(bundled, 'config.yaml'), 'utf8'))
+    .replace(/^ignore_plain_files: .*\r?\n/m, '');
+  strictEqual(parseProjectConfig(older).ignoresPlainFiles, false);
+  await mkdir(join(root, '.worldbook'));
+  await writeFile(file, older);
+  strictEqual((await initializeProject(root, bundled)).config.ignoresPlainFiles, false);
+  strictEqual(await readFile(file, 'utf8'), older);
 });

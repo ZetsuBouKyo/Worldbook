@@ -194,3 +194,18 @@ test('reads optional search fields and rejects keys that already have a meaning'
     throws(() => withFields(bad), ConfigError, bad);
   }
 });
+
+test('reads whether plain files are ignored, and points to any other value', () => {
+  const lines = source.replace(/\r\n/g, '\n').replace(/^ignore_plain_files: .*\n/m, '');
+  const read = (value: string) =>
+    parseProjectConfig(lines + 'ignore_plain_files: ' + value + '\n');
+  strictEqual(parseProjectConfig(lines).ignoresPlainFiles, false);
+  strictEqual(read('false').ignoresPlainFiles, false);
+  strictEqual(read('true').ignoresPlainFiles, true);
+  deepStrictEqual(read('true').warnings, []);
+  for (const bad of ['yes', '"true"', '1', '[true]', '']) {
+    throws(() => read(bad), (error) => error instanceof ConfigError &&
+      error.field === 'ignore_plain_files' && error.reason === 'flag' &&
+      error.place?.line === lines.split('\n').length && error.place.column === 1, bad);
+  }
+});

@@ -178,6 +178,7 @@ project_id: tides
 language: zh_tw
 name_field: name_zh_tw
 exclude: [notes/views, notes/proposals, notes/archive]
+ignore_plain_files: true
 types:
   country:
     label: 國度
@@ -193,6 +194,8 @@ types:
 ```
 
 `language` 記錄創作專案的主要語言，`name_field` 指定條目優先顯示的名稱欄位。兩者都獨立於 VS Code 的顯示語言，詳見[文件與介面語言策略](#文件與介面語言策略)。
+
+`ignore_plain_files` 為 `true` 時，類型目錄中沒有 `id` 與 `type` 的檔案視為說明文件，不進入索引，也不提示。很可能是有誤的條目仍會提示，例如只填寫其中一個。省略時不略過，見 [U43](issues/U43-exclude-single-files.md)。
 
 加一個星球、派系或武器類型，應能單靠設定取得建立、搜尋、補全與跳轉。含專案特有推演規則的功能可日後另做模組。第一版只讀取宣告式設定，範本不得執行專案提供的任意程式碼。
 

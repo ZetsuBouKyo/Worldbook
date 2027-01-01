@@ -62,6 +62,7 @@ language: zh_tw
 name_field: name_zh_tw
 search_fields: [name_en]
 exclude: [notes/views, notes/archive]
+ignore_plain_files: true
 types:
   character:
     label: 角色
@@ -84,6 +85,7 @@ types:
 | `search_fields` | 可省略。其他可供搜尋的文字欄位，例如英文名。只供搜尋，不會在文字中自動命中，也不影響顯示名稱。禁止外送的條目仍會檢查這些名稱是否外洩 |
 | `exclude` | 不讀取的資料夾，不分大小寫。類型的 `directory` 或 `query_directories` 的資料夾位於其中時，檔案不會讀取，並在該行顯示警告。`notes/proposals` 一律不讀取 |
 | `query_directories` | 可省略。[查詢](#查詢)另外讀取的資料夾，例如 `[notes/tasks]`，包含子資料夾。其中的 Markdown 檔案不會成為條目，見[不是條目的檔案](#不是條目的檔案) |
+| `ignore_plain_files` | 可省略。`true` 表示略過類型目錄中沒有 `id` 與 `type` 的檔案，見[類型目錄中的說明文件](#類型目錄中的說明文件)。新專案預設寫上 `true` |
 | `types` | 條目類型。`prefix` 是新 ID 的前綴，`directory` 是存放位置，`template` 可省略 |
 | `references` | 存放其他條目 ID 的欄位。`target` 須為已宣告的類型，`many: true` 表示清單，省略時只存一個 ID。只能宣告第一層欄位，填寫 `shifts.keeper` 這類路徑會視為設定錯誤 |
 | `also` | 可省略，寫在引用欄位的設定中。`target` 以外也接受的類型，例如 `[organization]`，見[接受多種類型](#接受多種類型) |
@@ -113,6 +115,22 @@ types:
 | `schema_version` 比目前支援的新 | 提示更新 Worldbook，不讀取也不更動專案 |
 
 多個類型可以共用同一個 `directory`。
+
+### 類型目錄中的說明文件
+
+類型目錄與其子資料夾中的每個 `.md` 都視為條目。要在裡面放 `README.md` 這類說明文件時，在設定檔加入：
+
+```yaml
+ignore_plain_files: true
+```
+
+- `id` 與 `type` 都沒有填寫的檔案不算條目，不列入「問題」面板，也不進入搜尋、引用檢查、創作背景與查詢。沒有開頭欄位，或只有其他欄位，都適用。
+- 下列檔案很可能是有誤的條目，仍會提示：`id` 與 `type` 只填寫其中一個、YAML 有誤、開頭欄位沒有結尾或不是欄位與值，以及檔名符合工具產生的 ID 格式，例如 `chr_7km2x9qp4n8h.md`。
+- 引用的 ID 與略過的檔案同名時，仍會提示找不到條目。
+- 補上 `id` 與 `type` 後，檔案就成為條目。
+- 省略或 `false` 時不略過，這些檔案都會提示。既有專案不會自動加上這項設定。
+
+啟用後，手動建立的條目若完全漏寫 `id` 與 `type`，不會提示。
 
 ### 自訂欄位與狀態
 
@@ -787,7 +805,7 @@ query_directories: [notes/tasks]
 - 檔案可以沒有開頭欄位或 ID。欄位照原文讀取，`status` 可填任何值，不受條目的四種狀態限制。YAML 有誤時仍會列出檔案，欄位視為沒有填寫。
 - 檔案只供查詢使用，不進入搜尋、補全、關係圖、創作背景與交付，也不列入「問題」面板。
 - `id` 只是一般欄位，不能用來引用檔案。`link` 可用路徑或檔名找到檔案，與條目同名時以條目優先。
-- 位於類型目錄的檔案只依條目的規則處理，`exclude` 的資料夾不會讀取。
+- 位於類型目錄的檔案只依條目的規則處理，以 `ignore_plain_files` 略過的檔案也不列入查詢。`exclude` 的資料夾不會讀取。
 - 查詢沒有結果，而 `FROM` 的資料夾都不在讀取範圍時，預覽會說明原因。
 
 ## 匯出檔

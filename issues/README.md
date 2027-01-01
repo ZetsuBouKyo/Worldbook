@@ -41,12 +41,6 @@
 |---|---|---|
 | [U13](U13-entry-images.md) | 瀏覽條目的圖片 | |
 
-### 識別與檢查
-
-| 編號 | 問題 | 優先 |
-|---|---|---|
-| [U43](U43-exclude-single-files.md) | 排除條目資料夾中的說明文件 | |
-
 ## 已結案
 
 | 編號 | 問題 | 狀態 | 結果 |
@@ -92,6 +86,7 @@
 | [U41](U41-count-references.md) | 在查詢中計算引用數量 | `decided` | 支援 Dataview 的分組與展開語法，不自訂計數函式，任務為 [L5](../tasks/L.md) |
 | [U40](U40-public-use.md) | 讓其他人能夠使用 | `decided` | 全部採用 MIT，在 GitHub 發布 VSIX，暫不上架，任務為 [Z1～Z6](../tasks/Z.md) |
 | [U42](U42-excluded-type-folders.md) | 類型目錄被排除 | `decided` | 移除 `notes/ideas` 的預設排除，類型目錄被排除時警告，任務為 [H13](../tasks/H.md) |
+| [U43](U43-exclude-single-files.md) | 排除條目資料夾中的說明文件 | `decided` | 以 `ignore_plain_files` 略過沒有 `id` 與 `type` 的檔案，任務為 [H14、H15](../tasks/H.md) |
 | [U44](U44-query-plain-pages.md) | 查詢不是條目的 Markdown 檔案 | `decided` | 在設定檔列出可查詢的資料夾，只供查詢使用，任務為 [L6](../tasks/L.md) |
 | [U45](U45-custom-fields-and-choices.md) | 自訂欄位與可選的值 | `decided` | 在各類型的 `fields` 宣告欄位與選項，清單外的值只警告，任務為 [Q1～Q8](../tasks/Q.md) |
 

@@ -131,6 +131,8 @@ export interface ProjectConfig {
   exclude: string[];
   /** Folders whose Markdown files only queries read, without making them entries. */
   queryDirectories: string[];
+  /** Whether files with neither an ID nor a type are left alone instead of reported. */
+  ignoresPlainFiles: boolean;
   /** Front matter keys, at any depth, whose IDs do not express a relation. */
   ignoredReferences: string[];
   uniqueFields: UniqueField[];
@@ -675,6 +677,7 @@ function readConfig(doc: Document.Parsed): Omit<ProjectConfig, 'warnings'> {
       PROPOSAL_DIRECTORY, ...exclude.map((path) => relativePath(path, 'exclude')),
     ])],
     queryDirectories: [...new Set(queryDirectories)],
+    ignoresPlainFiles: flag(data.ignore_plain_files, 'ignore_plain_files'),
     ignoredReferences,
     uniqueFields: uniqueFields(data.unique_fields, types),
     contextDepth: contextDepth(data.context),
