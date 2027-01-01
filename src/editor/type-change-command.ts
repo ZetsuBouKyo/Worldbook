@@ -157,8 +157,10 @@ export async function changeEntryType(
     isMoved = choice.isMoved;
   }
   const newPath = isMoved ? path : entry.path;
-  const links = findBrokenPaths(index, entry, newPath)
-    .map((link) => link.entry === entry ? { ...link, entry: { ...entry, path: newPath } } : link);
+  // Other files can change while the question is open, so the links come from the present index.
+  const current = await projects.current(folder) ?? index;
+  const links = findBrokenPaths(current, entry, newPath).map((link) =>
+    link.entry.path === entry.path ? { ...link, entry: { ...link.entry, path: newPath } } : link);
   if (isMoved && await isTaken()) {
     return false;
   }

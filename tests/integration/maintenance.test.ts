@@ -29,8 +29,39 @@ function getSnapshot({ background }: WorldbookViews) {
   return background.getSnapshot(vscode.workspace.workspaceFolders![0]!);
 }
 
+/** Without focus, VS Code may neither switch files nor undo. That says nothing about Worldbook. */
+function explainFocus(problem: string): string {
+  return problem + (vscode.window.state.focused ? '' :
+    ' The test window has no focus. Leave the computer alone and run this test again.');
+}
+
+/** Opens a file and makes sure that it really came to the front. */
+async function show(
+  target: vscode.Uri | vscode.TextDocument, options: vscode.TextDocumentShowOptions = {},
+): Promise<vscode.TextEditor> {
+  const document = 'uri' in target ? target : await vscode.workspace.openTextDocument(target);
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const editor = await vscode.window.showTextDocument(document, { preview: false, ...options });
+    if (vscode.window.activeTextEditor?.document === document) {
+      return editor;
+    }
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  throw new Error(explainFocus('The editor did not switch to ' + document.uri.path + '.'));
+}
+
 async function open(root: string, path: string): Promise<vscode.TextEditor> {
-  return vscode.window.showTextDocument(vscode.Uri.file(join(root, path)), { preview: false });
+  return show(vscode.Uri.file(join(root, path)));
+}
+
+/** Undoes changes until the document has its earlier text again. */
+async function undoTo(document: vscode.TextDocument, text: string): Promise<void> {
+  for (let attempt = 0; attempt < 50 && document.getText() !== text; attempt++) {
+    await show(document, { viewColumn: vscode.ViewColumn.One });
+    await vscode.commands.executeCommand('undo');
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  strictEqual(document.getText(), text, explainFocus('The change was not undone.'));
 }
 
 async function checkRelations(root: string, { related }: WorldbookViews): Promise<void> {
@@ -53,7 +84,8 @@ async function checkImpact(root: string, views: WorldbookViews): Promise<void> {
   strictEqual((await labels()).some((label) => label.startsWith('Indirect, layer 2 (')), true);
   const listBackground = async () =>
     (await getSnapshot(views))!.result.items.map(({ entry }) => entry.id);
-  // The background follows the editor after a short delay.
+  // The background follows the editor after a short delay, and still shows the previous file.
+  views.background.settle();
   for (let attempt = 0; attempt < 50 && !(await listBackground()).length; attempt++) {
     await new Promise((done) => setTimeout(done, 100));
   }
@@ -89,6 +121,7 @@ async function checkImpact(root: string, views: WorldbookViews): Promise<void> {
 
   // The fixture does not mark participants, so only the record counts.
   const event = await open(root, 'notes/lore/events/' + EVENT + '.md');
+  const original = event.document.getText();
   await event.edit((edit) => edit.insert(new vscode.Position(1, 0),
     `known_by: [{who: ${MASTER}, as: mistaken, strength: 80, since: ${EVENT}, belief: 以為沒事}]\n`));
   await vscode.commands.executeCommand('worldbook.showImpact');
@@ -123,7 +156,7 @@ async function checkImpact(root: string, views: WorldbookViews): Promise<void> {
   match(preview, /港務長誤信（80／100，.+）：以為沒事/);
   strictEqual(preview.includes('燈塔熄滅'), false, preview);
   await background.setTask(folder, task);
-  await vscode.commands.executeCommand('undo');
+  await undoTo(event.document, original);
   strictEqual(event.document.isDirty, false);
 }
 
@@ -147,25 +180,23 @@ async function checkRename(root: string, { impact }: WorldbookViews): Promise<vo
   ok(texts.some(({ description }) => String(description).endsWith('Heading')));
   ok(texts.some(({ label, description }) =>
     String(label).includes('港務長遞來') && String(description) === '燈塔熄滅 · Text'));
-  await vscode.window.showTextDocument(document);
-  for (let attempt = 0; attempt < 50 && document.getText() !== before; attempt++) {
-    await vscode.window.showTextDocument(document);
-    await vscode.commands.executeCommand('undo');
-    await new Promise((done) => setTimeout(done, 100));
-  }
-  strictEqual(document.getText(), before);
-  await document.save();
-}
+  await undoTo(document, before);
+  await document.save();}
 
 /** Moves a file as well, so the path of the document changes. */
-async function checkTypeChange(root: string, { impact }: WorldbookViews): Promise<void> {
+async function checkTypeChange(root: string, views: WorldbookViews): Promise<void> {
   const from = 'notes/lore/events/' + EVENT + '.md';
   const to = 'notes/lore/facts/' + EVENT + '.md';
   const change = (request: { type: string; isMoved?: boolean }) =>
     vscode.commands.executeCommand<boolean>('worldbook.changeEntryType', request);
-  const source = readFileSync(join(root, from), 'utf8');
+  const { impact } = views;
+  // The entry links to a file beside it, which the move leaves behind.
+  const original = readFileSync(join(root, from), 'utf8');
+  const eol = original.includes('\r\n') ? '\r\n' : '\n';
+  const source = original + eol + '[同夜](beside.md)' + eol;
+  writeFileSync(join(root, from), source);
   const linking = join(root, 'notes/content/characters/linking.md');
-  writeFileSync(linking, '---\nid: chr_linking\ntype: character\nname_zh_tw: 守燈人\n---\n[燈塔](../../lore/events/' +
+  const link = () => writeFileSync(linking, '---\nid: chr_linking\ntype: character\nname_zh_tw: 守燈人\n---\n[燈塔](../../lore/events/' +
     EVENT + '.md)\n');
   await open(root, from);
   for (let attempt = 0; attempt < 50 && !(await vscode.commands.executeCommand<boolean>(
@@ -189,6 +220,14 @@ async function checkTypeChange(root: string, { impact }: WorldbookViews): Promis
   void result.then(() => { isDone = true; });
   await new Promise((done) => setTimeout(done, 1000));
   strictEqual(isDone, false);
+  // A link that another file gets in the meantime counts as well.
+  link();
+  const isIndexed = async () =>
+    (await getSnapshot(views))?.index.entriesById.has('chr_linking') === true;
+  for (let attempt = 0; attempt < 50 && !await isIndexed(); attempt++) {
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  ok(await isIndexed());
   ok(existsSync(join(root, from)) && !existsSync(join(root, to)));
   for (let attempt = 0; attempt < 40 && !isDone; attempt++) {
     await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
@@ -200,8 +239,12 @@ async function checkTypeChange(root: string, { impact }: WorldbookViews): Promis
   strictEqual(moved.document.getText(), source.replace('type: event', 'type: fact'));
   strictEqual(moved.document.isDirty, true);
   const [group] = await read(impact) as [string, string[]][];
-  strictEqual(group![0], 'Links by path to correct (1)');
+  strictEqual(group![0], 'Links by path to correct (2)');
   match(group![1][0]!, /\| 守燈人 · Line 6$/);
+  match(group![1][1]!, /^\[同夜\]\(beside\.md\) \| 燈塔熄滅 · Line \d+$/);
+  // The link in the entry itself leads to the new place of its file.
+  const [, own] = await impact.getChildren((await impact.getChildren())[0]);
+  ok(String(impact.getTreeItem(own!).tooltip).endsWith('\n' + to));
   await moved.document.save();
 
   // Changing back restores the file. Leaving it in place changes the type alone.
@@ -217,6 +260,14 @@ async function checkTypeChange(root: string, { impact }: WorldbookViews): Promis
   await back.document.save();
   strictEqual(readFileSync(join(root, from), 'utf8'), source);
   rmSync(linking);
+  // VS Code may still be reading the saved file, so the editor puts back the text.
+  const { document } = await show(back.document);
+  const restore = new vscode.WorkspaceEdit();
+  restore.replace(document.uri,
+    new vscode.Range(0, 0, document.lineCount, 0), original);
+  strictEqual(await vscode.workspace.applyEdit(restore), true);
+  strictEqual(await document.save(), true);
+  strictEqual(readFileSync(join(root, from), 'utf8'), original);
 }
 
 async function checkFilter(root: string): Promise<void> {
@@ -244,7 +295,7 @@ async function checkReview(root: string, views: WorldbookViews): Promise<void> {
   const uri = vscode.Uri.file(path);
   match(readFileSync(path, 'utf8'), new RegExp('sources:[^]*' + EVENT + ': sha256-'));
   const mark = async (text: string, request: Parameters<typeof review.mark>[0]) => {
-    const editor = await vscode.window.showTextDocument(uri, { preview: false });
+    const editor = await show(uri);
     const start = editor.document.getText().lastIndexOf(text);
     editor.selection = new vscode.Selection(
       editor.document.positionAt(start), editor.document.positionAt(start + text.length));
@@ -310,7 +361,7 @@ async function checkReview(root: string, views: WorldbookViews): Promise<void> {
     'Reviewed · 0 of 3 not decided');
 
   // Deleting closes the file as well. The test leaves nothing in the recycle bin.
-  await vscode.window.showTextDocument(vscode.Uri.file(path));
+  await show(vscode.Uri.file(path));
   const node = { kind: 'file' as const, file: (await items())[0]!.file };
   strictEqual(await review.remove(node, async () => false, false), false);
   strictEqual(existsSync(path), true);
@@ -326,7 +377,7 @@ async function checkReview(root: string, views: WorldbookViews): Promise<void> {
 async function checkUndoneAdoption(root: string, { proposals, review }: WorldbookViews): Promise<void> {
   const path = (await vscode.commands.executeCommand<string>('worldbook.saveProposal', '燈會每年換一盞燈。'))!;
   const document = await vscode.workspace.openTextDocument(path);
-  const editor = await vscode.window.showTextDocument(document, { preview: false });
+  const editor = await show(document);
   const start = document.positionAt(document.getText().lastIndexOf('燈會'));
   editor.selection = new vscode.Selection(start, document.lineAt(start.line).range.end);
   strictEqual(await review.mark({ kind: 'new', name: '燈會' }), true);
@@ -344,12 +395,7 @@ async function checkUndoneAdoption(root: string, { proposals, review }: Worldboo
   const fileOf = (id: string) => join(root, 'notes/content/characters', id + '.md');
   const first = await adopt();
   const draft = readFileSync(fileOf(first), 'utf8');
-  for (let attempt = 0; attempt < 50 && document.getText() !== before; attempt++) {
-    await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.One });
-    await vscode.commands.executeCommand('undo');
-    await new Promise((done) => setTimeout(done, 100));
-  }
-  strictEqual(document.getText(), before);
+  await undoTo(document, before);
   strictEqual(await document.save(), true);
   // Undoing the decision never removes the draft, which may hold new text by now.
   strictEqual(readFileSync(fileOf(first), 'utf8'), draft);
@@ -387,10 +433,10 @@ async function checkFollowing(root: string, { background, handoff }: WorldbookVi
   const far = write('far', '這一句沒有提到任何人。\n');
   const settle = () => new Promise((done) => setTimeout(done, 700));
   const count = async () => (await getSnapshot({ background } as WorldbookViews))!.result.items.length;
-  const show = (uri: vscode.Uri, viewColumn = vscode.ViewColumn.One) =>
-    vscode.window.showTextDocument(uri, { viewColumn, preview: false });
+  const showIn = (uri: vscode.Uri, viewColumn = vscode.ViewColumn.One) =>
+    show(uri, { viewColumn });
   const startFar = async () => {
-    await show(far);
+    await showIn(far);
     await settle();
     strictEqual(await count(), 0);
   };
@@ -407,7 +453,7 @@ async function checkFollowing(root: string, { background, handoff }: WorldbookVi
   ok(await count(), 'The file was skipped.');
 
   // The cursor of a file in the back moves, for example when text is inserted there.
-  const back = await show(near, vscode.ViewColumn.Two);
+  const back = await showIn(near, vscode.ViewColumn.Two);
   await startFar();
   back.selection = new vscode.Selection(0, 3, 0, 3);
   await settle();
