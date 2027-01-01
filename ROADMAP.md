@@ -29,6 +29,7 @@
 | 1.9 關係的沿用 | [W1～W5](tasks/W.md) | 群組的關係可沿用到成員，個人的關係優先，範圍見 [U38](issues/U38-membership-and-inherited-relations.md) |
 | 1.10 關係的細節 | [X1～X4](tasks/X.md) | 數值分方向、隸屬帶有時間與身分、關係的大類，範圍見 [U38](issues/U38-membership-and-inherited-relations.md) |
 | 1.11 分歧與迴圈 | [Y1～Y5](tasks/Y.md) | 互斥的世界線、合流，以及標明起點的劇情迴圈，範圍見 [U38](issues/U38-membership-and-inherited-relations.md) |
+| 1.12 自訂欄位 | [Q1～Q6](tasks/Q.md) | 在設定檔宣告自訂欄位與可選的值，補全名稱，點選即可換值，範圍見 [U45](issues/U45-custom-fields-and-choices.md) |
 | 公開與發布 | [Z1～Z6](tasks/Z.md) | 授權、更新紀錄、回報指引、GitHub 發布與英文說明，範圍見 [U40](issues/U40-public-use.md) |
 
 0.2 與 0.3 由作者決定提前開發，斷網驗收（D6）無限期擱置，不作為 0.4.0 與 1.0.0 的條件。0.4 先完成故事位置，作者寫過一篇前傳後再進行其他項目。共用世界書、模型連線、MCP 和遊戲輸出適配等候實際需求，尚未排入版本。各階段的完成條件見[企劃第 09 章](Worldbook.md#09-開發順序與驗收)。
