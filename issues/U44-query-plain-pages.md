@@ -5,7 +5,7 @@ topic: 瀏覽與檢視
 source: 實際使用時想用查詢列出待辦與問題檔，預覽沒有結果
 ---
 
-# U43 查詢不是條目的 Markdown 檔案
+# U44 查詢不是條目的 Markdown 檔案
 
 [清單](README.md)
 
