@@ -82,7 +82,8 @@ types:
 | `language` | 創作語言，影響草稿與交付文字的固定標題。以 `zh` 開頭時使用中文，其餘使用英文 |
 | `name_field` | 存放顯示名稱的欄位 |
 | `search_fields` | 可省略。其他可供搜尋的文字欄位，例如英文名。只供搜尋，不會在文字中自動命中，也不影響顯示名稱。禁止外送的條目仍會檢查這些名稱是否外洩 |
-| `exclude` | 不讀取的資料夾，不分大小寫。類型的 `directory` 位於其中時，條目不會進入索引，並在該行顯示警告。`notes/proposals` 一律不讀取 |
+| `exclude` | 不讀取的資料夾，不分大小寫。類型的 `directory` 或 `query_directories` 的資料夾位於其中時，檔案不會讀取，並在該行顯示警告。`notes/proposals` 一律不讀取 |
+| `query_directories` | 可省略。[查詢](#查詢)另外讀取的資料夾，例如 `[notes/tasks]`，包含子資料夾。其中的 Markdown 檔案不會成為條目，見[不是條目的檔案](#不是條目的檔案) |
 | `types` | 條目類型。`prefix` 是新 ID 的前綴，`directory` 是存放位置，`template` 可省略 |
 | `references` | 存放其他條目 ID 的欄位。`target` 須為已宣告的類型，`many: true` 表示清單，省略時只存一個 ID。只能宣告第一層欄位，填寫 `shifts.keeper` 這類路徑會視為設定錯誤 |
 | `also` | 可省略，寫在引用欄位的設定中。`target` 以外也接受的類型，例如 `[organization]`，見[接受多種類型](#接受多種類型) |
@@ -665,7 +666,7 @@ pinned:
 
 ## 查詢
 
-寫在任何 Markdown 檔案的 `dataview` 程式碼區塊，語法是 Dataview 查詢語言的子集。查詢只讀取條目，不寫回檔案，也不執行程式碼。用法見[操作指南](guide.md#用查詢條列條目)。
+寫在任何 Markdown 檔案的 `dataview` 程式碼區塊，語法是 Dataview 查詢語言的子集。查詢讀取條目與[另外列出的檔案](#不是條目的檔案)，不寫回檔案，也不執行程式碼。用法見[操作指南](guide.md#用查詢條列條目)。
 
 ```dataview
 TABLE name_en AS 英文名, status AS 狀態
@@ -716,13 +717,27 @@ SORT name_zh_tw ASC
 
 與 Dataview 的差異：
 
-- 只列出 Worldbook 條目，沒有 ID 的 Markdown 檔案不列入。Dataview 會列出所有檔案。
-- 條目顯示名稱，不顯示檔名。欄位的值是其他條目的 ID 時，顯示成該條目的連結，比較時仍使用 ID。
+- 只列出 Worldbook 條目，以及 `query_directories` 中的 Markdown 檔案。Dataview 會列出所有檔案。
+- 條目顯示名稱，不顯示檔名。其他檔案顯示第一個一級標題，沒有標題時才顯示檔名。欄位的值是其他條目的 ID 時，顯示成該條目的連結，比較時仍使用 ID。
 - 文字依專案的 `language` 排序，中文的順序可能與 Dataview 不同。欄位中的 Markdown 與連結顯示為原文。
 - 沒有 `SORT` 時依檔案路徑排列，Dataview 的順序可能不同。
 - `link` 找不到條目時只顯示文字，Dataview 會顯示失效的連結。
 - `filter` 的對象不是清單時沒有值，Dataview 會略過該列或回報錯誤。
 - 不支援 `TASK`、`CALENDAR`、標籤與連結來源、`this`、加減乘除、`filter` 條件以外的 `=>`、行內查詢、行內欄位、`dataviewjs` 與上表以外的函式。使用時顯示原因與行號，不顯示部分結果。
+
+### 不是條目的檔案
+
+待辦、任務這類 Markdown 檔案不必做成條目，也能用查詢列出。在設定檔加入它們的資料夾，路徑從專案根目錄算起：
+
+```yaml
+query_directories: [notes/tasks]
+```
+
+- 檔案可以沒有開頭欄位或 ID。欄位照原文讀取，`status` 可填任何值，不受條目的四種狀態限制。YAML 有誤時仍會列出檔案，欄位視為沒有填寫。
+- 檔案只供查詢使用，不進入搜尋、補全、關係圖、創作背景與交付，也不列入「問題」面板。
+- `id` 只是一般欄位，不能用來引用檔案。`link` 可用路徑或檔名找到檔案，與條目同名時以條目優先。
+- 位於類型目錄的檔案只依條目的規則處理，`exclude` 的資料夾不會讀取。
+- 查詢沒有結果，而 `FROM` 的資料夾都不在讀取範圍時，預覽會說明原因。
 
 ## 匯出檔
 

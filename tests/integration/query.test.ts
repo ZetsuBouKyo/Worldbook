@@ -72,7 +72,7 @@ export async function run(): Promise<void> {
     '```yaml\nLIST: 1\n```\n\n```dataviewjs\ndv.pages()\n```\n\n' +
     '```dataview\nLIST FROM "nowhere"\n```\n'));
   ok(broken.includes('Line 5: &#34;=&#62;&#34; only fits the condition of filter'), broken);
-  ok(broken.includes('No entries match this query.'), broken);
+  ok(broken.includes('No entries match this query. Queries do not read the folder &#34;nowhere&#34;.'), broken);
   ok(broken.includes('language-yaml') && broken.includes('dv.pages()'), broken);
 
   // The number of references follows the entries, also before they are saved.
@@ -91,6 +91,23 @@ export async function run(): Promise<void> {
     entry.positionAt(place), entry.positionAt(place + 'countries: [cty_4h8mq2w7kx9d]'.length)));
   strictEqual(await vscode.workspace.applyEdit(leave), true);
   await until(counts, (html) => html.includes('>國度頁</a></td><td>1</td>'));
+
+  // Files of the listed folders are shown as well, and follow changes that are not saved.
+  const tasks = await open(join(root, 'notes/views/tasks.md'));
+  const todo = await until(tasks, (html) => html.includes('>整理燈的價格</a>'));
+  ok(todo.includes('<th>Entry (2)</th>') &&
+    todo.includes('href="../tasks/002_lamp_prices.md"'), todo);
+  const job = await open(join(root, 'notes/tasks/002_lamp_prices.md'));
+  const finish = new vscode.WorkspaceEdit();
+  const status = job.getText().indexOf('ready');
+  finish.replace(job.uri,
+    new vscode.Range(job.positionAt(status), job.positionAt(status + 5)), 'done');
+  strictEqual(await vscode.workspace.applyEdit(finish), true);
+  await until(tasks, (html) => html.includes('<th>Entry (1)</th>') && !html.includes('>整理燈的價格</a>'));
+  await write(join(root, 'notes/tasks/004_new.md'), '# 新的待辦\n');
+  await until(tasks, (html) => html.includes('>新的待辦</a>'));
+  strictEqual(vscode.languages.getDiagnostics()
+    .some(([uri, found]) => uri.path.includes('/notes/tasks/') && found.length), false);
 
   const outside = await render(await write(join(dirname(root), 'outside.md'),
     '```dataview\nLIST\n```\n'));

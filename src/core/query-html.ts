@@ -1,5 +1,6 @@
 import { escapeHtml } from './html';
-import type { IndexedEntry, ProjectIndex } from './project-index';
+import type { ProjectIndex } from './project-index';
+import type { QueryItem } from './query-page';
 import type { QueryResult, QueryRow } from './query-run';
 import { isRecord, QueryLink, QueryRecord, toText } from './query-values';
 import type { QueryValue } from './query-values';
@@ -19,12 +20,12 @@ export function renderQueryResult(
   { kind, showsEntry, groupTitle, titles, rows }: QueryResult,
   index: Pick<ProjectIndex, 'entriesById'>,
   text: QueryPageText,
-  getLink: (entry: IndexedEntry) => string,
+  getLink: (entry: QueryItem) => string,
 ): string {
   if (!rows.length) {
     return `<p><em>${escapeHtml(text.empty)}</em></p>`;
   }
-  const renderLink = (entry: IndexedEntry, label = entry.name) => {
+  const renderLink = (entry: QueryItem, label = entry.name) => {
     const link = escapeHtml(getLink(entry));
     return `<a href="${link}" data-href="${link}" title="${escapeHtml(entry.path)}">` +
       `${escapeHtml(label)}</a>`;

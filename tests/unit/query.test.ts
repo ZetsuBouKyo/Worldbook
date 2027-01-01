@@ -47,7 +47,7 @@ function read(source: string) {
 /** IDs without their prefix or values of a group, followed by the values of each column. */
 function list(source: string, index = harbor, now?: Date): string[] {
   return runQuery(index, read(source), now).rows.map(({ entry, key, values }) =>
-    [entry ? entry.id.slice(4) : toText(key), ...values.map(toText)].join('|'));
+    [entry ? entry.id!.slice(4) : toText(key), ...values.map(toText)].join('|'));
 }
 
 function where(condition: string, now?: Date): string {

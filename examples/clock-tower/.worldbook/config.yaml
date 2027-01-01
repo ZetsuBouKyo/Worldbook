@@ -7,6 +7,7 @@ ignore_references: [inspired_by]
 unique_fields:
   - {field: picture_key, types: [character]}
 exclude: [notes/views, notes/proposals, notes/archive]
+query_directories: [notes/tasks]
 context:
   modes:
     refine-character:

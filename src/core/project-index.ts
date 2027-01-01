@@ -7,6 +7,7 @@ import { findSection } from './headings';
 import { listRecordIds } from './knowledge-fields';
 import { acceptsType } from './project-config';
 import type { ProjectConfig } from './project-config';
+import type { QueryItem } from './query-page';
 import { isLinkableId } from './wikilinks';
 
 export interface EntrySource {
@@ -103,6 +104,8 @@ export interface ProjectIndex {
   entries: readonly IndexedEntry[];
   /** Every entry using an ID. More than one means a duplicate, which is never resolved here. */
   entriesById: ReadonlyMap<string, readonly IndexedEntry[]>;
+  /** Files that are no entries. Only queries may use them. */
+  pages: readonly QueryItem[];
   /** Files with problems of their own or in relation to the rest of the project. */
   problems: readonly FileProblem[];
 }
@@ -283,6 +286,7 @@ export function buildProjectIndex(
   root: string,
   config: ProjectConfig,
   files: Iterable<EntryFile>,
+  pages: Iterable<QueryItem> = [],
 ): ProjectIndex {
   const entries: IndexedEntry[] = [];
   const entriesById = new Map<string, IndexedEntry[]>();
@@ -315,5 +319,7 @@ export function buildProjectIndex(
       problems.push({ path: file.path, diagnostics });
     }
   }
-  return { root, projectId: config.projectId, config, entries, entriesById, problems };
+  return {
+    root, projectId: config.projectId, config, entries, entriesById, pages: [...pages], problems,
+  };
 }

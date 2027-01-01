@@ -6,7 +6,8 @@ import type { ProjectIndex } from '../core/project-index';
 import { renderQueryResult } from '../core/query-html';
 import { parseQuery } from '../core/query-parser';
 import type { QueryProblem } from '../core/query-parser';
-import { runQuery } from '../core/query-run';
+import { findUnreadFolder, runQuery } from '../core/query-run';
+import type { UnreadFolder } from '../core/query-run';
 import type { LiveProjects } from './live-projects';
 
 /** The parts of markdown-it that are used here. VS Code brings its own copy. */
@@ -64,6 +65,19 @@ function describeProblem({ code, text }: QueryProblem): string {
   }
 }
 
+function describeEmptyResult(folder: UnreadFolder | undefined): string {
+  const { l10n } = vscode;
+  const message = l10n.t('No entries match this query.');
+  if (!folder) {
+    return message;
+  }
+  return message + ' ' + (folder.excluded === undefined
+    ? l10n.t('Queries do not read the folder "{0}". To list its Markdown files, add it to ' +
+      '"query_directories" in .worldbook/config.yaml.', folder.path)
+    : l10n.t('The folder "{0}" is not read, because "exclude" in .worldbook/config.yaml ' +
+      'contains "{1}".', folder.path, folder.excluded));
+}
+
 /** A page with queries. `path` is relative to the project root. */
 interface QueryPage {
   index: ProjectIndex;
@@ -90,7 +104,7 @@ function renderQuery(source: string, line: number, { index, path, linesBefore }:
   }
   const directory = posix.dirname('/' + path);
   return renderQueryResult(runQuery(index, query), index, {
-    entry: l10n.t('Entry'), empty: l10n.t('No entries match this query.'),
+    entry: l10n.t('Entry'), empty: describeEmptyResult(findUnreadFolder(index.config, query)),
   }, (entry) => {
     const link = posix.relative(directory, '/' + entry.path)
       .split('/').map(encodeURIComponent).join('/');

@@ -86,6 +86,7 @@
 | [U41](U41-count-references.md) | 在查詢中計算引用數量 | `decided` | 支援 Dataview 的分組與展開語法，不自訂計數函式，任務為 [L5](../tasks/L.md) |
 | [U40](U40-public-use.md) | 讓其他人能夠使用 | `decided` | 全部採用 MIT，在 GitHub 發布 VSIX，暫不上架，任務為 [Z1～Z6](../tasks/Z.md) |
 | [U42](U42-excluded-type-folders.md) | 類型目錄被排除 | `decided` | 移除 `notes/ideas` 的預設排除，類型目錄被排除時警告，任務為 [H13](../tasks/H.md) |
+| [U43](U43-query-plain-pages.md) | 查詢不是條目的 Markdown 檔案 | `decided` | 在設定檔列出可查詢的資料夾，只供查詢使用，任務為 [L6](../tasks/L.md) |
 
 ## 改用 GitHub Issues 時
 

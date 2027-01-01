@@ -3,7 +3,11 @@ import { join } from 'node:path';
 import type { ProjectConfig } from '../core/project-config';
 import { buildProjectIndex, parseEntryFile } from '../core/project-index';
 import type { EntryFile, ProjectIndex } from '../core/project-index';
-import { isEntryFile, listEntryFiles, readProject } from './project-files';
+import { readQueryPage } from '../core/query-page';
+import type { QueryItem } from '../core/query-page';
+import {
+  isEntryFile, isQueryPage, listEntryFiles, listQueryPages, readProject,
+} from './project-files';
 
 /** Returns the text of a file with unsaved edits, or undefined to read it from disk. */
 export type ReadUnsaved = (path: string) => string | undefined;
@@ -11,6 +15,7 @@ export type ReadUnsaved = (path: string) => string | undefined;
 interface LoadedProject {
   config: ProjectConfig;
   files: ReadonlyMap<string, EntryFile>;
+  pages: ReadonlyMap<string, QueryItem>;
   index: ProjectIndex;
 }
 
@@ -88,7 +93,24 @@ export class ProjectIndexes {
         files.set(path, file);
       }
     }
-    return { config, files, index: buildProjectIndex(root, config, files.values()) };
+    const pages = new Map<string, QueryItem>();
+    for (const path of await listQueryPages(root, config)) {
+      const page = await this.readPage(root, path);
+      if (page) {
+        pages.set(path, page);
+      }
+    }
+    return this.build(root, config, files, pages);
+  }
+
+  private build(
+    root: string,
+    config: ProjectConfig,
+    files: ReadonlyMap<string, EntryFile>,
+    pages: ReadonlyMap<string, QueryItem>,
+  ): LoadedProject {
+    const index = buildProjectIndex(root, config, files.values(), pages.values());
+    return { config, files, pages, index };
   }
 
   private async apply(
@@ -98,14 +120,18 @@ export class ProjectIndexes {
   ): Promise<LoadedProject | undefined> {
     const { config } = project;
     const files = new Map(project.files);
+    const pages = new Map(project.pages);
+    const directories = [
+      ...config.types.map(({ directory }) => directory), ...config.queryDirectories,
+    ];
     for (const path of new Set(paths)) {
-      if (!config.types.some(({ directory }) =>
+      if (!directories.some((directory) =>
         isWithin(path, directory) || isWithin(directory, path))) {
         continue;
       }
       // Moving or deleting a folder may be reported once, without its files.
       if (await isDirectory(join(root, path)) ||
-          [...files.keys()].some((file) => file.startsWith(path + '/'))) {
+          [...files.keys(), ...pages.keys()].some((file) => file.startsWith(path + '/'))) {
         return this.load(root);
       }
       const file = await isEntryFile(root, config, path)
@@ -116,8 +142,26 @@ export class ProjectIndexes {
       } else {
         files.delete(path);
       }
+      const page = await isQueryPage(root, config, path)
+        ? await this.readPage(root, path)
+        : undefined;
+      if (page) {
+        pages.set(path, page);
+      } else {
+        pages.delete(path);
+      }
     }
-    return { config, files, index: buildProjectIndex(root, config, files.values()) };
+    return this.build(root, config, files, pages);
+  }
+
+  /** Resolves to undefined when the file is gone. */
+  private async readPage(root: string, path: string): Promise<QueryItem | undefined> {
+    const file = join(root, path);
+    try {
+      return readQueryPage(path, this.readUnsaved(file) ?? await readFile(file, 'utf8'));
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'ENOENT' ? undefined : readQueryPage(path);
+    }
   }
 
   private async read(

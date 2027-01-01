@@ -165,6 +165,10 @@ test('names settings without effect, and the project still works', () => {
   deepStrictEqual(check(lines.replace('notes/lore/facts', 'notes/proposals/facts')), [[
     'directory-excluded', 'notes/proposals/facts', 'notes/proposals',
     'directory: notes/proposals/facts', 21]]);
+  const pages = (folders: string) => check(lines + 'query_directories: [' + folders + ']\n');
+  deepStrictEqual(pages('notes/tasks, notes/lore'), []);
+  deepStrictEqual(pages('notes/tasks, notes/views/all'), [['directory-excluded', 'notes/views/all',
+    'notes/views', 'query_directories: [notes/tasks, notes/views/all]', 15]]);
   // Several types may share a folder, and names that the author chooses are never judged.
   deepStrictEqual(check(lines.replace('notes/lore/facts', 'notes/lore/events')
     .replace('affection:', 'targt:')), []);

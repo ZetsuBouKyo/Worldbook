@@ -112,6 +112,8 @@ export interface ProjectConfig {
   /** Further front matter keys whose text can be searched, such as names in other languages. */
   searchFields: string[];
   exclude: string[];
+  /** Folders whose Markdown files only queries read, without making them entries. */
+  queryDirectories: string[];
   /** Front matter keys, at any depth, whose IDs do not express a relation. */
   ignoredReferences: string[];
   uniqueFields: UniqueField[];
@@ -584,6 +586,8 @@ function readConfig(doc: Document.Parsed): Omit<ProjectConfig, 'warnings'> {
     }
   }
   const exclude = list(data.exclude, 'exclude');
+  const queryDirectories = list(data.query_directories, 'query_directories')
+    .map((path, at) => relativePath(path, `query_directories[${at}]`));
   return {
     projectId: text(data.project_id, 'project_id'),
     language: text(data.language, 'language'),
@@ -592,6 +596,7 @@ function readConfig(doc: Document.Parsed): Omit<ProjectConfig, 'warnings'> {
     exclude: [...new Set([
       PROPOSAL_DIRECTORY, ...exclude.map((path) => relativePath(path, 'exclude')),
     ])],
+    queryDirectories: [...new Set(queryDirectories)],
     ignoredReferences,
     uniqueFields: uniqueFields(data.unique_fields, types),
     contextDepth: contextDepth(data.context),

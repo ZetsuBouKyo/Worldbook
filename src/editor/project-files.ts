@@ -65,8 +65,12 @@ function isExcluded(config: ProjectConfig, directory: string): boolean {
   return config.exclude.some((item) => item.toLowerCase() === name);
 }
 
-/** Lists Markdown files in the configured directories as root-relative paths, skipping links. */
-export async function listEntryFiles(root: string, config: ProjectConfig): Promise<string[]> {
+/** Lists Markdown files in the given directories as root-relative paths, skipping links. */
+async function listFiles(
+  root: string,
+  config: ProjectConfig,
+  directories: readonly string[],
+): Promise<string[]> {
   const files: string[] = [];
   const visited = new Set<string>();
 
@@ -85,7 +89,7 @@ export async function listEntryFiles(root: string, config: ProjectConfig): Promi
     }
   }
 
-  for (const { directory } of config.types) {
+  for (const directory of directories) {
     let path = root;
     let relative = '';
     for (const part of directory.split('/')) {
@@ -102,14 +106,59 @@ export async function listEntryFiles(root: string, config: ProjectConfig): Promi
   return files;
 }
 
-/** Applies the rules of listEntryFiles to one path. */
-export async function isEntryFile(
+function isInside(path: string, directories: readonly string[]): boolean {
+  return directories.some((directory) => path.startsWith(directory + '/'));
+}
+
+function getEntryDirectories({ types }: ProjectConfig): string[] {
+  return types.map(({ directory }) => directory);
+}
+
+export function listEntryFiles(root: string, config: ProjectConfig): Promise<string[]> {
+  return listFiles(root, config, getEntryDirectories(config));
+}
+
+export function isEntryFile(
   root: string,
   config: ProjectConfig,
   relative: string,
 ): Promise<boolean> {
-  if (!/\.md$/i.test(relative) ||
-      !config.types.some(({ directory }) => relative.startsWith(directory + '/'))) {
+  return isListed(root, config, getEntryDirectories(config), relative);
+}
+
+/** Lists the files that only queries read. Files in the directory of a type are never among them. */
+export async function listQueryPages(root: string, config: ProjectConfig): Promise<string[]> {
+  const files = new Set<string>();
+  for (const directory of config.queryDirectories) {
+    try {
+      (await listFiles(root, config, [directory])).forEach((path) => files.add(path));
+    } catch (error) {
+      // A link or a file in place of the folder leaves the queries empty. The entries still work.
+      if (!(error instanceof ProjectPathError)) {
+        throw error;
+      }
+    }
+  }
+  return [...files].filter((path) => !isInside(path, getEntryDirectories(config)));
+}
+
+export async function isQueryPage(
+  root: string,
+  config: ProjectConfig,
+  relative: string,
+): Promise<boolean> {
+  return !isInside(relative, getEntryDirectories(config)) &&
+    isListed(root, config, config.queryDirectories, relative);
+}
+
+/** Applies the rules of listFiles to one path. */
+async function isListed(
+  root: string,
+  config: ProjectConfig,
+  directories: readonly string[],
+  relative: string,
+): Promise<boolean> {
+  if (!/\.md$/i.test(relative) || !isInside(relative, directories)) {
     return false;
   }
   const parts = relative.split('/');

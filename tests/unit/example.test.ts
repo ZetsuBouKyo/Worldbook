@@ -20,7 +20,7 @@ import { parseProjectConfig } from '../../src/core/project-config';
 import { buildProjectIndex, parseEntryFile } from '../../src/core/project-index';
 import { findMissingEntries, readProposal } from '../../src/core/proposal';
 import { parseQuery } from '../../src/core/query-parser';
-import { runQuery } from '../../src/core/query-run';
+import { findUnreadFolder, runQuery } from '../../src/core/query-run';
 import { toText } from '../../src/core/query-values';
 import { readProperties } from '../../src/core/properties';
 import type { Property } from '../../src/core/properties';
@@ -825,6 +825,20 @@ test('the example page lists entries as its guide describes', async () => {
   deepStrictEqual(queries.map(names), [['修鐘人', '賣燈人'], ['停鐘的人', '敲鐘的規矩']]);
   const { problem } = parseQuery(queries[0]!.replace('SORT name_zh_tw', 'SORT file.mtime'));
   deepStrictEqual([problem?.code, problem?.text, problem?.line], ['unsupported', 'file.mtime', 3]);
+});
+
+test('the example page lists files that are no entries as its guide describes', async () => {
+  const index = (await new ProjectIndexes().get('examples/clock-tower'))!;
+  const page = readFileSync('examples/clock-tower/notes/views/tasks.md', 'utf8')
+    .replace(/\r\n/g, '\n');
+  const { query } = parseQuery(/```dataview\n([\s\S]*?)```/.exec(page)![1]!);
+  deepStrictEqual(runQuery(index, query!).rows.map(({ entry, values }) =>
+    [entry!.name, ...values.map(toText)]),
+  [['整理燈的價格', 'T-002', 'ready', ''], ['補寫守夜會的排班', 'T-003', 'review', 'T-002']]);
+  deepStrictEqual(searchEntries(index, '整理燈的價格'), []);
+  const config = readFileSync('examples/clock-tower/.worldbook/config.yaml', 'utf8');
+  const without = parseProjectConfig(config.replace(/^query_directories.*$/m, ''));
+  deepStrictEqual(findUnreadFolder(without, query!), { path: 'notes/tasks' });
 });
 
 test('the example page counts characters as its guide describes', () => {

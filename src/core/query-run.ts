@@ -1,4 +1,6 @@
-import type { IndexedEntry, ProjectIndex } from './project-index';
+import type { ProjectConfig } from './project-config';
+import type { ProjectIndex } from './project-index';
+import type { QueryItem } from './query-page';
 import { readDate } from './query-parser';
 import type {
   Expression, Query, QueryColumn, QueryFunction, QuerySource, QueryStep,
@@ -11,7 +13,7 @@ import type { CompareText, QueryValue } from './query-values';
 
 export interface QueryRow {
   /** Undefined for a group. */
-  entry?: IndexedEntry;
+  entry?: QueryItem;
   /** What the first column shows: the entry, or the value of the group. */
   key: QueryValue;
   /** One value for each column. */
@@ -30,7 +32,7 @@ export interface QueryResult {
 interface Surroundings {
   compareText: CompareText;
   now: Date;
-  findEntry(target: string): IndexedEntry | undefined;
+  findEntry(target: string): QueryItem | undefined;
 }
 
 function isFrom(source: QuerySource, path: string): boolean {
@@ -47,24 +49,70 @@ function isFrom(source: QuerySource, path: string): boolean {
   }
 }
 
-/** Finds entries by ID, path or file name. Anything that fits more than one entry is left out. */
-function createEntryFinder({ entries, entriesById }: ProjectIndex): Surroundings['findEntry'] {
-  let places: Map<string, IndexedEntry | undefined> | undefined;
+/** Lists the folders that a source asks for, without those that it leaves out. */
+function listFolders(source: QuerySource): string[] {
+  switch (source.kind) {
+    case 'folder':
+      return [source.path];
+    case 'not':
+      return [];
+    default:
+      return [...listFolders(source.left), ...listFolders(source.right)];
+  }
+}
+
+/** A folder that queries do not read. `excluded` is the setting that keeps it out, if any. */
+export interface UnreadFolder {
+  path: string;
+  excluded?: string;
+}
+
+/** Explains an empty result: names a folder after `FROM`, but only when none of them is read. */
+export function findUnreadFolder(
+  { types, queryDirectories, exclude }: ProjectConfig,
+  { source }: Query,
+): UnreadFolder | undefined {
+  const isWithin = (path: string, folder: string) => (path + '/').startsWith(folder + '/');
+  const read = [...types.map(({ directory }) => directory), ...queryDirectories];
+  const folders = (source ? listFolders(source) : []).map((path) => ({
+    path,
+    excluded: exclude.find((folder) => isWithin(path.toLowerCase(), folder.toLowerCase())),
+    isRead: !path || read.some((folder) => isWithin(path, folder) || isWithin(folder, path)),
+  }));
+  if (folders.some(({ isRead, excluded }) => isRead && excluded === undefined)) {
+    return undefined;
+  }
+  const [first] = folders;
+  return first && {
+    path: first.path, ...first.excluded === undefined ? {} : { excluded: first.excluded },
+  };
+}
+
+/**
+ * Finds entries by ID, path or file name. Anything that fits more than one entry is left out.
+ * Other files are found by path or file name, unless an entry has the same.
+ */
+function createEntryFinder(
+  { entries, entriesById, pages }: ProjectIndex,
+): Surroundings['findEntry'] {
+  let places: Map<string, QueryItem | undefined> | undefined;
   const simplify = (path: string) => path.replace(/\.md$/i, '');
+  const listPlaces = (items: readonly QueryItem[]) => {
+    const found = new Map<string, QueryItem | undefined>();
+    for (const item of items) {
+      const path = simplify(item.path);
+      for (const place of new Set([path, path.slice(path.lastIndexOf('/') + 1)])) {
+        found.set(place, found.has(place) ? undefined : item);
+      }
+    }
+    return found;
+  };
   return (target) => {
     const [entry, ...others] = entriesById.get(target) ?? [];
     if (entry) {
       return others.length ? undefined : entry;
     }
-    if (!places) {
-      places = new Map();
-      for (const item of entries) {
-        const path = simplify(item.path);
-        for (const place of new Set([path, path.slice(path.lastIndexOf('/') + 1)])) {
-          places.set(place, places.has(place) ? undefined : item);
-        }
-      }
-    }
+    places ??= new Map([...listPlaces(pages), ...listPlaces(entries)]);
     return places.get(simplify(target));
   };
 }
@@ -300,13 +348,20 @@ function flattenLines(
   });
 }
 
-/** Lists the entries of one project. Without `SORT` they keep the order of their paths. */
+/**
+ * Lists the entries and query pages of one project. Without `SORT` they keep the order of their
+ * paths.
+ */
 export function runQuery(index: ProjectIndex, query: Query, now = new Date()): QueryResult {
   const surroundings: Surroundings = {
     compareText: createTextOrder(index.config.language), now, findEntry: createEntryFinder(index),
   };
   const { source } = query;
-  let lines = index.entries.filter(({ path }) => !source || isFrom(source, path))
+  const items: QueryItem[] = [...index.entries, ...index.pages];
+  if (index.pages.length) {
+    items.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  }
+  let lines = items.filter(({ path }) => !source || isFrom(source, path))
     .map((entry): Line => ({ key: new QueryLink(entry), row: new QueryRecord(entry) }));
   let groupTitle: string | undefined;
   for (const step of query.steps) {

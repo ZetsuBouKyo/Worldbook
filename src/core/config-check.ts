@@ -33,7 +33,7 @@ const NUMBER = ['label', 'min', 'max'];
 const SETTINGS: Readonly<Record<string, readonly string[]>> = {
   '': [
     'schema_version', 'project_id', 'language', 'name_field', 'search_fields', 'exclude',
-    'ignore_references', 'unique_fields', 'context', 'types',
+    'query_directories', 'ignore_references', 'unique_fields', 'context', 'types',
   ],
   'unique_fields.*': ['field', 'types'],
   context: ['depth', 'modes'],
@@ -147,20 +147,25 @@ export function checkSettings(doc: Document.Parsed, lines: LineCounter): ConfigW
   const exclude = isMap(doc.contents) ? doc.get('exclude') : undefined;
   const excluded = [PROPOSAL_DIRECTORY, ...(isSeq(exclude) ? exclude.items : []).flatMap((item) =>
     isScalar(item) && typeof item.value === 'string' ? [item.value.trim()] : [])];
+  const checkDirectory = (place: unknown) => {
+    if (!isScalar(place) || typeof place.value !== 'string') {
+      return;
+    }
+    const directory = place.value.trim();
+    // Excluding a folder inside the directory is a choice. Excluding all of it hides every file.
+    const other = excluded.find((folder) =>
+      folder && (directory + '/').toLowerCase().startsWith(folder.toLowerCase() + '/'));
+    if (other !== undefined) {
+      warnings.push({
+        code: 'directory-excluded', name: directory, other, ...getPlace(place, lines),
+      });
+    }
+  };
+  const queried = isMap(doc.contents) ? doc.get('query_directories') : undefined;
+  (isSeq(queried) ? queried.items : []).forEach(checkDirectory);
   const owners = new Map<string, string>();
   for (const { key, value } of isMap(types) ? types.items : []) {
-    const place = isMap(value) ? value.get('directory', true) : undefined;
-    if (isScalar(place) && typeof place.value === 'string') {
-      const directory = place.value.trim();
-      // Excluding a folder inside the directory is a choice. Excluding all of it hides every entry.
-      const other = excluded.find((folder) =>
-        folder && (directory + '/').toLowerCase().startsWith(folder.toLowerCase() + '/'));
-      if (other !== undefined) {
-        warnings.push({
-          code: 'directory-excluded', name: directory, other, ...getPlace(place, lines),
-        });
-      }
-    }
+    checkDirectory(isMap(value) ? value.get('directory', true) : undefined);
     const node = isMap(value) ? value.get('prefix', true) : undefined;
     if (isScalar(node) && typeof node.value === 'string') {
       const prefix = node.value.trim();

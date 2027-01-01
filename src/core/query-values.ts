@@ -1,4 +1,4 @@
-import type { IndexedEntry } from './project-index';
+import type { QueryItem } from './query-page';
 import { readDate } from './query-parser';
 
 export class QueryDate {
@@ -6,10 +6,10 @@ export class QueryDate {
   constructor(readonly text: string, readonly time: number) {}
 }
 
-/** Stands for the entry itself, so that the page can link to it. */
+/** Stands for the file itself, so that the page can link to it. */
 export class QueryLink {
   /** `label` is shown instead of the name. */
-  constructor(readonly entry: IndexedEntry, readonly label?: string) {}
+  constructor(readonly entry: QueryItem, readonly label?: string) {}
 }
 
 type QueryObject = { [key: string]: QueryValue };
@@ -22,7 +22,7 @@ export type QueryValue =
 export class QueryRecord {
   constructor(
     /** Undefined for a group. */
-    readonly entry: IndexedEntry | undefined,
+    readonly entry: QueryItem | undefined,
     /** Values with these names hide the fields of the entry. */
     private readonly added: ReadonlyMap<string, QueryValue> = new Map(),
   ) {}

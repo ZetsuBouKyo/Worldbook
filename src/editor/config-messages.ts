@@ -91,7 +91,7 @@ export function describeConfigWarning({ code, name, other }: ConfigWarning): str
       name, other ?? '');
   }
   if (code === 'directory-excluded') {
-    return l10n.t('Entries in "{0}" are not read, because the folder "{1}" is excluded.',
+    return l10n.t('Files in "{0}" are not read, because the folder "{1}" is excluded.',
       name, other ?? '');
   }
   if (code === 'category-unknown') {
